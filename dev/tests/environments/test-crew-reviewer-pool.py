@@ -85,6 +85,30 @@ class ReviewerPool(route_tests.Route):
             print("completion: review reclaimed, retained output, fresh validation")
             print("validation completed: both workers reclaimed; lead stays; pending=0")
 
+    def test_recorded_skip_in_review_file_starts_no_validate(self):  # #2075 AC3
+        def finish_review(text):
+            self.put("verdicts/pr12-%s-r1-review.md" % self.sha[:7], text)
+            self.put("status/vera-12-r1-review.status", "done: #12 %s review pass\n" % self.sha)
+            self.queue(self.status("vera-12-r1-review", "review pass"))
+            self.route()
+            self.pool()
+        marker = "<!-- crew:v1 role=reviewer-validator pass=%s pr=12 sha=%s base=%s round=1 verdict=pass%s -->\n"
+        review = "## Review\n\nVerdict: pass\n\n" + marker % ("review", self.sha, "b" * 40, "")
+        self.handoff("review", ["#12", self.sha, "1"])
+        self.pool()
+        self.assertIn("vera-12-r1-review", self.names())
+        finish_review(review + "\n## Validation\n\nVerdict: pass\n\n" + marker % ("validate", self.sha, "b" * 40,
+                      " validation=skipped") + "\nskipped (flavor standard)\nReason: wording only.\n")
+        self.assertEqual(self.names(), ["ash", "vera-lead"])
+        self.handoff("validate", ["#12", self.sha, "1"])  # a replayed validate handoff dedups the same way
+        self.pool()
+        self.assertEqual(self.names(), ["ash", "vera-lead"])
+        self.assertEqual(self.messages(), [])
+        self.put("verdicts/pr12-%s-r1-review.md" % self.sha[:7], review)  # negative control: no skip recorded
+        self.handoff("validate", ["#12", self.sha, "1"])
+        self.pool()
+        self.assertIn("vera-12-r1-validate", self.names())
+
     def test_resumed_fix_head_dispatches_the_round_poll_emits(self):  # #1005: vera-991-r4-review was round 1
         def marker(text, login="acme-reviewer", name="Vera"):
             return dict(author={"login": login}, body="<!-- crew:v1 %s -->\n— 🔍 %s (Role) · codex · m" % (text, name))

@@ -499,6 +499,10 @@ def review(args, state, pr, head, pass_, round_):
     if os.path.exists(section) and not pending:
         with open(section) as f:
             posted += markers(f.read())
+    retained = section[:-len("validate.md")] + "review.md"
+    if pass_ == "validate" and os.path.exists(retained) and not pending:  # the review actor recorded the skip (#2075)
+        with open(retained) as f:
+            posted += [m for m in markers(f.read()) if m.get("validation") == "skipped"]
     if any(m.get("role") == "reviewer-validator" and m.get("pr") == str(pr["number"]) and
            m.get("sha") == head and
            m.get("round") == str(round_) and m.get("pass") in (pass_, "verdict") for m in posted):
