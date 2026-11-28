@@ -21,7 +21,13 @@ and the reason/effective knobs in Validation (NAME=mixed if unnamed), with
 the normal head/round
 pass=validate verdict=pass marker plus validation=skipped; no independent
 worker runs. Review checks required evidence presence and AC claims.
-On tmux the dispatched validate session records the skip without running
+On tmux the review session alone records an eligible skip: it writes the
+skipped Validation section into its review file before `mdstack verdict`, and
+the reviewer lead starts no validate session after it. Under `behaviour`, a
+skip is eligible only when every changed path is Markdown under `docs/`, so a
+`changes/` fragment makes it ineligible. A dispatched validate session always
+runs bounded validation and never records a skip. The skip is recorded
+without running
 acceptance checks. A failed review uses "skipped: review failed" and changes;
 a failed validation never becomes a skip. Engine-disagreement/rereview
 checks still run. Add optional flavor=NAME only to the final verdict marker
