@@ -877,9 +877,12 @@ def route_record(args, values, state, w):
                 notify_land(args, state, repo, pr)
             waiting, complete = dependents(repo, pr), milestone_complete(repo, pr)
             if waiting and landed and lead.enabled(state, "builder"):
-                for d in [d for d in waiting if ready(values, repo, d)]:
-                    if lead.handoff(args, "builder", "build", ["#%d" % d]) not in (0, 4):
-                        raise RuntimeError("crew: builder lead handoff failed for dependent #%d" % d)
+                forwarded = w.get("forwarded", [])  # a retained record hands each dependent off once (#2036)
+                for d in [d for d in waiting if "#%d" % d in forwarded or ready(values, repo, d)]:
+                    if "#%d" % d not in forwarded:
+                        if lead.handoff(args, "builder", "build", ["#%d" % d]) not in (0, 4):
+                            raise RuntimeError("crew: builder lead handoff failed for dependent #%d" % d)
+                        w["forwarded"] = forwarded = forwarded + ["#%d" % d]
                     waiting.remove(d)
             if waiting:
                 w["dependents"] = ["#%d" % n for n in waiting]  # dispatched now, not at the backstop (#814)
