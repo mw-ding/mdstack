@@ -238,18 +238,26 @@ def silent_claim(state, session, name, rec, cls, now):
 def deliveries(state, session, windows, seen, mine):
     """Token-free re-probe of workers' pending deliveries (#1850, D2.4): one `delivery` wake when a message's delivery,
     worker or action changed since the last scan to one needing the lead (nudge, restart, escalate); a first sight,
-    busy or held waits, and an unchanged state never wake. The book in seen keeps only still-pending ids."""
+    busy or held waits, and an unchanged state never wake. A nudge wakes once per message and run, so a pane
+    flickering busy and idle wakes the lead once (#2072). The books in seen keep only still-pending ids."""
     book, live = seen.get("deliveries", {}), {}
+    nudged, kept = seen.get("nudge_runs", {}), {}
     wakes = []
     for name, rec in runs(state):
         for d in [] if remote_run.host_of(rec) else commands()["send"].pending(state, session, name, rec, windows, mine):
-            key, now = "%s %s" % (name, d["id"]), [d["delivery"], d["worker"], d["action"]]
+            key, now, run = "%s %s" % (name, d["id"]), [d["delivery"], d["worker"], d["action"]], run_identity(rec)
             live[key] = now
+            if key in nudged:
+                kept[key] = nudged[key]
+            if d["action"] == "nudge" and kept.get(key) == run:
+                continue
             if book.get(key, now) != now and d["action"] in ("nudge", "restart", "escalate"):
+                if d["action"] == "nudge":
+                    kept[key] = run
                 wakes.append({"reason": "delivery", "window": name, "id": d["id"], "delivery": d["delivery"],
                               "worker": d["worker"], "disposition": d["disposition"], "action": d["action"],
                               "event": "%s %s: %s, %s" % (name, d["id"], d["reason"], d["action"])})
-    seen["deliveries"] = live
+    seen["deliveries"], seen["nudge_runs"] = live, kept
     return wakes
 
 

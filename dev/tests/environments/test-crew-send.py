@@ -377,6 +377,19 @@ class BusyDelivery(DeliveryBase):  # #1850 D2.2, D2.3
                 self.assertEqual(self.typed(), typed)  # no key into a dead, replaced, dialog or unknown screen
                 self.assertEqual([m["id"] for m in self.inbox()], [msg_id])  # no discarded or duplicated work
 
+    def test_claude_busy_with_queued_steers_waits_and_its_idle_composer_nudges(self):  # #2072
+        """Captured Claude Code screens: mid-turn on the ✳ spinner frame with two steers queued as `❯` rows (busy, no
+        key), and the same pane once the turn ends (idle: the negative control)."""
+        self.show(self.BUSY)
+        self.assertEqual(self.send(*self.REFS).returncode, 0)
+        msg_id = self.inbox()[0]["id"]
+        for name, expect in [("claude-busy-queued", ("busy", "pending", "wait")),
+                             ("claude-idle-after-steers", ("idle", "pending", "nudge"))]:
+            with self.subTest(name):
+                self.show(screen(name))
+                d = self.delivery(msg_id)[1]
+                self.assertEqual((d["worker"], d["disposition"], d["action"]), expect)
+
     def test_interruption_at_each_durable_boundary_keeps_one_watchable_id(self):  # D2.4
         ledger = os.path.join(self.state, "runs", "ben-7.delivery.jsonl")
         self.show(self.BUSY)

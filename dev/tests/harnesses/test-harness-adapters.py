@@ -116,7 +116,9 @@ class ShippedTables(unittest.TestCase):
                     self.assertFalse(hasattr(h.ADAPTERS[engine], "builder_checks"))
         claude, codex = h.ADAPTERS["claude-code"], h.ADAPTERS["codex"]
         idle = "❯ \n  ? for shortcuts"
-        self.assertTrue(claude.BUSY.search("✽ recombobulating… (5s · ↓ 159 tokens)"))
+        for frame in "·✢✳✶✻✽*":  # Claude Code's spinner frames (macOS, then Linux's *); none prints esc to interrupt (#2072)
+            self.assertTrue(claude.BUSY.search(frame + " recombobulating… (5s · ↓ 159 tokens)"), frame)
+        self.assertFalse(claude.BUSY.search("✳ baked for 2m 22s · done 12:08 pm"))  # a finished turn's line
         self.assertTrue(codex.BUSY.search("• working (12s • esc to interrupt)"))
         self.assertFalse(claude.BUSY.search(idle) or codex.BUSY.search(idle))
         self.assertEqual((claude.COMPOSER, codex.COMPOSER), ("❯", "›"))
