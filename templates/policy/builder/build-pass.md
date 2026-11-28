@@ -30,3 +30,5 @@
    A CLI change that only runs against test fakes may use a named test
    command that invokes it and asserts exit, stdout and stderr as its repro
    pair (verification Q2).
+   Before `done:`, paste each new or changed guard's §3 fail-then-pass
+   pair as captured, via its shipped entry point, exits unmasked.

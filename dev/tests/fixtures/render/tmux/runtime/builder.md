@@ -115,6 +115,8 @@ Build pass:
    A CLI change that only runs against test fakes may use a named test
    command that invokes it and asserts exit, stdout and stderr as its repro
    pair (verification Q2).
+   Before `done:`, paste each new or changed guard's §3 fail-then-pass
+   pair as captured, via its shipped entry point, exits unmasked.
 5. Append `done: #<n> #<pr> <head-sha>` to `$CREW_STATUS`. Do not exit.
 
 CLI evidence: CLI, service and API proof must come from
@@ -125,7 +127,6 @@ hand-write, paraphrase or re-split a capture. Put any fake or temp repo in a
 timings) goes in a signed fix review before the next review.
 Bound each claim to its read; a changed fail-closed tool refuses bad input
 through its shipped entry point with a nonzero exit (verification Claim scope).
-A new or changed guard adds a negative control (protocol §3).
 
 Fix rounds arrive in this same window via your inbox. A typed line
 `inbox: <id>` names a line in `$CREW_INBOX`; append `ack: <id>` to

@@ -6,4 +6,3 @@ hand-write, paraphrase or re-split a capture. Put any fake or temp repo in a
 timings) goes in a signed fix review before the next review.
 Bound each claim to its read; a changed fail-closed tool refuses bad input
 through its shipped entry point with a nonzero exit (verification Claim scope).
-A new or changed guard adds a negative control (protocol §3).
