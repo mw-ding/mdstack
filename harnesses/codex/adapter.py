@@ -26,11 +26,16 @@ PERMISSION_PROMPTS = [(r"Would you like to .+\?", r"Press enter to confirm or es
 PROMPTS = PERMISSION_PROMPTS + [
            (r"Trust this folder\?", r"enter continue · esc "),
            (r"(?i:Hooks need review)$", r"enter confirm · esc skip$")]
-FATAL = r'■\s(?=.*"type": ?"error")(?=.*"status": ?[45]\d\d\b)'  # ■ {"type":"error","status":400,...}
+# ■ {"type":"error","status":400,...}, or a provider policy block: ■ unexpected status 403 Forbidden: Your resource has
+# been temporarily blocked ... content policy (#2089). Either fails the run; a policy block never moves engines (OD1).
+FATAL = (r'■\s(?:(?=.*"type": ?"error")(?=.*"status": ?[45]\d\d\b)|'
+         r'(?i:.*(?:\b403\b.*\bForbidden\b|content.policy|temporarily blocked)))')
 # Its own error banner only, a line opening with ■: never tool output, file names or quoted text (#1366).
 TRANSIENT = re.compile(r'^■\s.*(?:"status": ?(?:429|5\d\d)\b|\b(?:429|5\d\d)\b.*(?:Too Many Requests|Internal Server '
                        r"Error|Bad Gateway|Unavailable|Gateway Timeout|retry)|rate.?limit)", re.I)  # ■ … last status: 429 …
 QUOTA = re.compile(r"^■\s+You[’']ve hit your usage limit\b")  # ■ You've hit your usage limit. … try again in 2 days (#631)
+# A transport failure after Codex's own reconnects: ■ stream disconnected before completion: Transport error ... (#2089)
+TRANSPORT = re.compile(r"^■\s.*(?:stream disconnected|transport error|connection reset)", re.I)
 COMPOSER = "›"
 BUSY = re.compile(r"esc to interrupt")  # a lowercased screen mid-turn
 

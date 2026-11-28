@@ -370,6 +370,46 @@ class Watch(LivenessBase):
         self.put("runs/ben-7.json", json.dumps(rec))
         self.assertEqual([w["action"] for w in self.scan(NOW)], ["escalate"])  # after its one restart
 
+    def test_scan_policy_block_escalates_at_once_with_the_providers_line(self):  # #2089 N1 AC1
+        self.beat(NOW - 30)
+        block = "■ unexpected status 403 Forbidden: Your resource has been temporarily blocked because we detected " \
+                "behavior that may violate our content policy."
+        self.set_pane(10, screen=screen("codex-policy-block"))
+        self.assertEqual(self.probe(), "ambiguous")
+        wakes = self.scan(NOW)  # one scan, 30 s after the last progress
+        self.assertEqual([(w["reason"], w["action"], w.get("class"), w.get("prompt")) for w in wakes],
+                         [("dialog", "escalate", "fatal-error", block)])
+        self.assertEqual(self.mod.reason(wakes[0]), "dialog: ben-7 ambiguous, silent 30s, escalate, fatal-error: " + block)
+        self.assertEqual(self.scan(NOW + 1800, self.seen), [])  # no restart or stale wake behind it
+        self.assertEqual((self.record("ben-7")["engine"], "restarts" in self.record("ben-7")), ("codex", False))
+
+    def test_scan_transport_error_restarts_once_then_escalates(self):  # #2089 N1 AC2
+        self.beat(NOW - 30)
+        line = "■ stream disconnected before completion: Transport error: error decoding response body: " \
+               "Connection reset by peer (os error 54)"
+        self.set_pane(10, screen=screen("codex-transport"))
+        self.assertEqual(self.probe(), "alive")
+        wakes = self.scan(NOW)
+        self.assertEqual([(w["reason"], w["liveness"], w["action"], w["prompt"]) for w in wakes],
+                         [("transport", "alive", "restart", line)])
+        self.assertEqual(self.mod.reason(wakes[0]), "transport: ben-7 alive, silent 30s, restart, transport-error: " + line)
+        self.assertEqual(self.scan(NOW + 1800, self.seen), [])  # once per run, and no stale wake behind it
+        self.put("runs/ben-7.json", json.dumps(dict(self.record("ben-7"), restarts=1)))
+        self.assertEqual([(w["reason"], w["action"]) for w in self.scan(NOW)], [("transport", "escalate")])
+
+    def test_scan_screen_without_a_policy_or_transport_line_keeps_the_stale_path(self):  # #2089 N1 AC3
+        moved_on = screen("codex-transport").replace("\n\n› Ask Codex", "\n• Ran gh pr view 12\n\n› Ask Codex")
+        busy = screen("codex-transport") + "\n• Working (3s • esc to interrupt)\n"
+        for name, text in [("idle", screen("codex-idle")), ("moved on", moved_on), ("mid-turn", busy),
+                           ("no composer", "■ stream disconnected before completion")]:
+            with self.subTest(name):
+                self.beat(NOW - 30)
+                self.set_pane(10, screen=text)
+                self.assertEqual(self.scan(NOW), [])  # fresh: nothing, as today
+                self.beat(NOW - 1000)
+                self.set_pane(10, command="node", screen=text)  # silent past --stale: today's stale escalation
+                self.assertEqual([(w["reason"], w["action"]) for w in self.scan(NOW)], [("stale", "escalate")])
+
     def test_scan_records_adapter_transient_text_once(self):  # #621
         claude = "  ⎿  API Error (529 {\"type\":\"error\"}) · Retrying in 2 seconds… (attempt 1/10)"
         codex = "■ exceeded retry limit, last status: 429 Too Many Requests"
@@ -839,7 +879,8 @@ class Watch(LivenessBase):
 
     def test_watch_never_types_into_a_coordinator_prompt(self):  # #315
         source = ["--source", "printf 'pr-merged #9\\n'"]
-        prompts = [n for n in STUCK if not n.endswith("-api-error")]  # an API error over a composer is no prompt (#1346)
+        # a fatal line (API error, policy block) over a composer is no prompt (#1346, #2089)
+        prompts = [n for n in STUCK if not n.endswith(("-api-error", "-policy-block"))]
         for name in prompts:  # idle coordinator showing a prompt: queue a dialog wake instead of the wake line
             with self.subTest(name):
                 self.set_pane(0, command="claude", screen=screen(name))

@@ -872,6 +872,22 @@ def quota_line(screen, harness):
     return next((line.strip() for line in screen.splitlines() if pattern and pattern.search(line)), None)
 
 
+TRANSPORT = {e: a.TRANSPORT for e, a in harnesses.BY_EXECUTABLE.items() if getattr(a, "TRANSPORT", None)}
+
+
+def transport_line(screen, harness):
+    """The harness's own transport-error line when it is the last transcript line above an idle composer
+    (harness-adapters.md TRANSPORT), else None: a later line or a mid-turn screen means the run moved on (#2089)."""
+    adapter, pattern = harnesses.BY_EXECUTABLE.get(harness), TRANSPORT.get(harness)
+    lines = [line.strip() for line in screen.splitlines() if line.strip()]
+    glyph = getattr(adapter, "COMPOSER", None)
+    composer = max((i for i, line in enumerate(lines) if glyph and line.startswith(glyph)), default=None)
+    busy = getattr(adapter, "BUSY", None)
+    if not pattern or not composer or busy and busy.search(screen.lower()):
+        return None
+    return lines[composer - 1] if pattern.search(lines[composer - 1]) else None
+
+
 def transient_lines(screen, harness):
     pattern = TRANSIENT.get(harness)
     return [line.strip() for line in screen.splitlines() if pattern and pattern.search(line)]
