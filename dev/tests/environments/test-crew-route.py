@@ -48,7 +48,7 @@ class Route(SpawnBase):
                     "    pr['labels'] = [{'name': n} for n in names]; json.dump(pr, open(%r, 'w'))\n"
                     "elif args[:2] == ['repo', 'view']: print(json.dumps({'defaultBranchRef': {'name': 'main'}}))\n"
                     "elif args[:2] == ['issue', 'view']: print(json.dumps(dict({'url': 'https://github.com/acme/widgets/issues/' + args[2], "
-                    "'comments': []}, **pr.get('_issue', {'labels': [{'name': 'crew:ready'}], 'state': 'CLOSED', 'stateReason': 'COMPLETED'}))))\n"
+                    "'comments': []}, **pr.get('_issue_by', {}).get(args[2], pr.get('_issue', {'labels': [{'name': 'crew:ready'}], 'state': 'CLOSED', 'stateReason': 'COMPLETED'})))))\n"
                     "elif args[:1] == ['api'] and '/files' in args[1]: print(json.dumps(pr.get('_files', [])))\n"
                     "elif args[:1] == ['api'] and '/milestones/' in args[1]: print(json.dumps(pr.get('_milestone', {})))\n"
                     "elif args[:1] == ['api'] and '/actions/jobs/' in args[1]: print(json.dumps(pr.get('_job', {})))\n"
@@ -1250,6 +1250,29 @@ class Route(SpawnBase):
         self.queue(self.event("pr-merged"))
         self.route()
         self.assertEqual(self.pending(), [dict(self.event("pr-merged"), consumer="coordinator", dependents=["#9"])])
+
+    def test_retained_merge_hands_each_dependent_off_once(self):  # #2036
+        self.synthesizer_lead()
+        self.put("render/runtime/builder-lead.md", "Manage the builder pool.\n")
+        self.live.update(state="MERGED", _open=[dict(number=9, body="## Depends on\n\n#7.\n"),
+                                                dict(number=10, body="## Depends on\n\n#7.\n")],
+                         _issue_by={"10": {"labels": []}})  # #10 not released yet: the record is retained
+        self.save()
+        self.queue(self.event("pr-merged"))
+
+        def builds():
+            with open(os.path.join(self.state, "inbox", "ben-lead.jsonl")) as f:
+                return [(m["kind"], m["refs"]) for m in map(json.loads, f)]
+        for _ in range(3):  # every watcher pass re-routes the retained record
+            self.route()
+            self.assertEqual(builds(), [("build", ["#9"])])
+            self.assertEqual(self.pending(), [self.event("pr-merged", consumer="coordinator", dependents=["#10"],
+                                                         forwarded=["#9"])])
+        self.live["_issue_by"] = {}  # #10 becomes ready on a later pass: handed off then, #9 not again
+        self.save()
+        self.route()
+        self.assertEqual(builds(), [("build", ["#9"]), ("build", ["#10"])])
+        self.assertEqual(self.pending(), [])
 
     def test_dependency_merge_reaches_coordinator_after_cleanup(self):
         self.live.update(state="MERGED", _open=[dict(number=9, body="## Depends on\n\n#7. Start after.\n\n## AC\n#1"),
