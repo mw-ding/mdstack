@@ -3676,7 +3676,7 @@ lessons are in [M65 outcome and lessons](#m65-outcome-and-lessons).
 | E1 | #2044 | Guard negative control before `done:` (PR #2106) | #2093 | default | done |
 | E2 | #2061 | Builder brief names the `PROOF` forms (PR #2110) | #2044 | default | done |
 | N1 | #2089 | Policy block fails the run; transport error restarts once (PR #2108) | #2093 | default | done |
-| S1 | #2094 | Status sync and acceptance ledger (PR TBD) | Every admitted member landed | default | done |
+| S1 | #2094 | Status sync and acceptance ledger (PR #2126) | Every admitted member landed | default | done |
 
 #### M65 outcome and lessons
 
