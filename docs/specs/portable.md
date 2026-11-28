@@ -3659,20 +3659,73 @@ The settled fixes, member ACs and the order between members are in
 [v8-crew-reliability.md](v8-crew-reliability.md); this table holds the
 statuses. S0 is recorded as done for this opening slice, effective on merge.
 
+Statuses below are synced by #2094: every admitted member landed with the PR
+shown, and no member was added after S0 or dropped. The acceptance ledger and
+lessons are in [M65 outcome and lessons](#m65-outcome-and-lessons).
+
 | ID | Issue | Scope | Depends on | Tier | Status |
 |---|---|---|---|---|---|
-| S0 | #2093 | [v8-crew-reliability.md](v8-crew-reliability.md) and this section | Owner plan-ok | default | done |
-| A1 | #2032 | Issue-assigned admission | #2093 | default | open |
-| A2 | #2036 | Dependent handoff once; drain takes the route lock | #2032 | default | open |
-| W1 | #2050 | Watcher survives a transient spawn failure | #2093 | default | open |
-| W2 | #2072 | Delivery probe busy-pane classification | #2050 | default | open |
-| W3 | #2081 | Owner-answer count skips crew-signed posts | #2093 | default | open |
-| V1 | #2075 | Validation skip actor and eligibility alignment | #2093 | default | open |
-| V2 | #2076 | Kill retains a finished validate section | #2075 | default | open |
-| E1 | #2044 | Guard negative control before `done:` | #2093 | default | open |
-| E2 | #2061 | Builder brief names the `PROOF` forms | #2044 | default | open |
-| N1 | #2089 | Policy block fails the run; transport error restarts once | #2093 | default | open |
-| S1 | #2094 | Status sync and acceptance ledger | Every admitted member landed | default | open |
+| S0 | #2093 | [v8-crew-reliability.md](v8-crew-reliability.md) and this section (PR #2099) | Owner plan-ok | default | done |
+| A1 | #2032 | Issue-assigned admission (PR #2105) | #2093 | default | done |
+| A2 | #2036 | Dependent handoff once; drain takes the route lock (PR #2122) | #2032 | default | done |
+| W1 | #2050 | Watcher survives a transient spawn failure (PR #2107) | #2093 | default | done |
+| W2 | #2072 | Delivery probe busy-pane classification (PR #2123) | #2050 | default | done |
+| W3 | #2081 | Owner-answer count skips crew-signed posts (PR #2104) | #2093 | default | done |
+| V1 | #2075 | Validation skip actor and eligibility alignment (PR #2111) | #2093 | default | done |
+| V2 | #2076 | Kill retains a finished validate section (PR #2124) | #2075 | default | done |
+| E1 | #2044 | Guard negative control before `done:` (PR #2106) | #2093 | default | done |
+| E2 | #2061 | Builder brief names the `PROOF` forms (PR #2110) | #2044 | default | done |
+| N1 | #2089 | Policy block fails the run; transport error restarts once (PR #2108) | #2093 | default | done |
+| S1 | #2094 | Status sync and acceptance ledger (PR #2126) | Every admitted member landed | default | done |
+
+#### M65 outcome and lessons
+
+**Tracker.** S0 (#2093, PR #2099) and every admitted member landed:
+A1 #2032 (PR #2105), A2 #2036 (PR #2122), W1 #2050 (PR #2107), W2 #2072
+(PR #2123), W3 #2081 (PR #2104), V1 #2075 (PR #2111), V2 #2076 (PR #2124),
+E1 #2044 (PR #2106), E2 #2061 (PR #2110) and N1 #2089 (PR #2108). Each issue
+is closed. No member was added after S0 and none was dropped. The declared
+orders held: A1 before A2, W1 before W2, V1 before V2 and E1 before E2; N1
+landed after W1. #2094 closes on this change's merge, then the tracker #2095
+and the M65 milestone close. Rounds: S0, A1, A2, W1, W2, W3, V2, E1 and E2
+passed in round 1; V1 and N1 in round 2.
+
+**Acceptance ledger.** S1 ran the tests each member AC names at `main`
+`44be569`, with every member landed, and records the commands, results and
+SHA on #2094. The 16 test files named by A1–N1 (route, schedule, drain,
+watch, send, harness-adapters, poll, render-parity, crew-render,
+reviewer-pool, verdict, lead, kill, tmux-briefs, restart and campaign-run)
+pass under `scripts/run-tests.py`. No check was left unrun.
+
+**Settled at S1.** W2's delivery wake: the watcher queues at most one
+`delivery … nudge` wake per message and run, as #2123 built it; the S0
+wording named it a `worker idle` wake. W2's cause, open at S0, is confirmed:
+current Claude Code drops `esc to interrupt` from its spinner line, and the
+adapter's busy pattern missed the `✳` frame.
+[v8-crew-reliability.md](v8-crew-reliability.md) now says so.
+
+**Source delivery and release.** Every M65 unit is on `main`. None is in a
+release: v8.2.0 predates them, and their fragments wait in
+`changes/unreleased/`. Per the tracker, they ship as 8.3.0 after S1;
+completing M65 is not a release cut. OD1 (engine fallback after a policy
+block) stays with the owner, and the `mdstack kill` refusal on
+`.crew-resolved-config.tmp` is its own card, #2100.
+
+**Lessons.** E1 extended the existing
+[inline guard-control lesson](../lessons/2026-11-15-inline-guard-controls.md)
+to the initial build; no member added a lesson file. From the milestone
+itself:
+
+- Each new guard needs its own negative control: V1's round 1 failed because
+  its only control exercised the dispatch test, not the new rendered-brief
+  test, even after E1 put the step in the build pass.
+- A "same engine" rule must hold on every path that reaches it: N1's first
+  head pinned the engine only for a dirty worktree, and its test's untracked
+  file hid the clean path. Test the clean path with a different preferred
+  engine.
+- Sample a flickering screen many times before classifying it: W2's busy
+  pane read idle on one spinner frame in about nine, which a single capture
+  would miss.
 
 ## 6. Decisions
 
