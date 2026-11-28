@@ -1146,6 +1146,51 @@ class Watch(LivenessBase):
         self.assertIn("renudge: wake/queue.jsonl not drained", lines)
         self.assertFalse(os.path.exists(os.path.join(self.state, "wake", "watcher.pid")))
 
+    def spawn_fails_once(self, code):
+        """The watcher's first spawn of a `spawn-marker` source raises OSError(code): a sitecustomize shim (#2050)."""
+        site, flag = os.path.join(self.tmp, "spawn-shim"), os.path.join(self.tmp, "spawn-failed")
+        os.makedirs(site, exist_ok=True)
+        with open(os.path.join(site, "sitecustomize.py"), "w") as f:
+            f.write("import os, subprocess\n"
+                    "real = subprocess.Popen._execute_child\n"
+                    "def fail_once(self, args, *rest):\n"
+                    "    if 'spawn-marker' in str(args) and not os.path.exists(%r):\n"
+                    "        open(%r, 'w').close()\n"
+                    "        raise OSError(%d, os.strerror(%d))\n"
+                    "    return real(self, args, *rest)\n"
+                    "subprocess.Popen._execute_child = fail_once\n" % (flag, flag, code, code))
+        log = os.path.join(self.tmp, "watch.out")
+        with open(log, "w") as out:
+            p = subprocess.Popen([sys.executable, CREW, "watch", "--project", self.project, "--interval", "0.05",
+                                  "--source-interval", "3600", "--persistent", "--source",
+                                  "sh -c %s" % shlex.quote("printf 'pr-merged #9\\n' # spawn-marker")],
+                                 stdout=out, stderr=subprocess.PIPE, text=True, env=dict(self.env, PYTHONPATH=site))
+        self.addCleanup(lambda: p.poll() is None and p.kill())
+        self.wait_for(lambda: os.path.exists(flag))
+        return p, log
+
+    def test_persistent_watcher_survives_a_transient_spawn_failure(self):  # #2050
+        import errno
+        p, log = self.spawn_fails_once(errno.EAGAIN)
+        self.set_pane(0, command="claude")
+        self.wait_for(lambda: "poll: pr-merged #9" in self.read(log))  # the source ran on the next scan
+        self.assertIsNone(p.poll())
+        self.assertEqual(self.read(os.path.join(self.state, "wake", "watcher.pid")).strip(), str(p.pid))
+        self.assertRegex(self.read(log), r"^crew: transient spawn failure \(\[Errno %d\] [^)]*\); retrying in 2s\n"
+                         % errno.EAGAIN)
+        p.send_signal(signal.SIGTERM)
+        p.wait(timeout=10)
+        self.assertFalse(os.path.exists(os.path.join(self.state, "wake", "watcher.pid")))
+
+    def test_persistent_watcher_still_exits_on_a_non_transient_spawn_failure(self):  # #2050 negative control
+        import errno
+        p, log = self.spawn_fails_once(errno.EACCES)
+        _, err = p.communicate(timeout=10)
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("PermissionError: [Errno %d]" % errno.EACCES, err)
+        self.assertNotIn("transient spawn failure", self.read(log))
+        self.assertFalse(os.path.exists(os.path.join(self.state, "wake", "watcher.pid")))
+
     def test_detach_starts_one_persistent_watcher_that_outlives_its_caller(self):  # #1346
         r = self.crew("watch", "--project", self.project, "--interval", "0.05", "--detach")
         self.assertEqual(r.returncode, 0, r.stderr)

@@ -56,12 +56,16 @@ While every recorded run's item is held or owner-blocked (an open ask, or `held`
 pending work, the backstop waits its idle cap, at least 4 h from arming; each scan recomputes this both ways, so work
 becoming held extends the wait and a run or lead message that can move restores the short backstop; ask deadlines and
 poll wakes are unchanged, and `mdstack poll`'s `hold-released` wakes the coordinator when the owner lifts a hold (#394).
+A `--persistent` watcher whose scan fails to spawn a process (BlockingIOError, or EAGAIN or ENOMEM) prints one line,
+sleeps 2, 4, ... up to 60 s and scans again with its PID file kept, re-running that scan's sources; any other error
+still ends it (#2050).
 
 Usage: mdstack watch --project FILE [--org-profile FILE]
 """
 import argparse
 import contextlib
 import datetime
+import errno
 import fcntl
 import glob
 import hashlib
@@ -676,6 +680,11 @@ def reexec(lock):
     os.execv(sys.executable, [sys.executable, *sys.argv])
 
 
+def spawn_transient(exc):
+    """A fork failure from a transient per-user process or memory shortage (#2050)."""
+    return isinstance(exc, BlockingIOError) or exc.errno in (errno.EAGAIN, errno.ENOMEM)
+
+
 def rate_hold(error, now):
     """Epoch until which a rate-limited source's reset holds every --source, capped at RATE_HOLD_MAX; 0 for none."""
     if m := RATE_LIMITED.search(error):
@@ -840,128 +849,145 @@ def run(args):
     flight, armed_at, deadline = backstop_deadline(state, seen, backstop, backoff)  # backs off when idle
     code = code_sig()
     source_interval = values["runtime.options.poll_interval"] if args.source_interval is None else args.source_interval
+    spawn_fails = 0
     try:
         while True:
-            hold = paused(state) is not None  # observation mode: no timer, scan, route or nudge (#1714)
-            if not hold:
-                docs_tick(values, state, time.time(), args.project, args.org_profile)
-                commands()["up"].scale_down(values, session, state, time.time())  # idle lifecycle instances (#1231)
-            missed = [] if hold else commands()["up"].routine_tick(args, values, state, time.time())  # (#1247)
-            found = commands()["notify"].tick(values, state, time.time())
-            found = [w for w in found if seen["keys"].get("notify-digest") != [w["entry"], w["slot"]]]
-            for w in found:
-                seen["keys"]["notify-digest"] = [w["entry"], w["slot"]]
-            found += missed
-            due = args.source and time.time() >= seen.get("sources_next", 0)
-            if due:  # GitHub reads at most once per source interval, however short the scan --interval (#1300)
-                seen["sources_next"] = time.time() + source_interval
-                if args.persistent and ownership_module.status(values) == "lost":  # prompt stop (#212)
-                    print("crew: ownership: lost; persistent watcher stopped", flush=True)
-                    return 1
-            for cmd in args.source if due else []:  # one-shot commands, each cut off at the source timeout
-                before = queue_sig(wake)
-                try:
-                    r = subprocess.run(shlex.split(cmd), capture_output=True, text=True, timeout=args.source_timeout)
-                except subprocess.TimeoutExpired:
-                    found += source_failure(wake, seen, cmd, "timed out after %gs" % args.source_timeout,
-                                            args.source_failures)
+            due_at = seen.get("sources_next", 0)
+            try:
+                hold = paused(state) is not None  # observation mode: no timer, scan, route or nudge (#1714)
+                if not hold:
+                    docs_tick(values, state, time.time(), args.project, args.org_profile)
+                    commands()["up"].scale_down(values, session, state, time.time())  # idle lifecycle instances (#1231)
+                missed = [] if hold else commands()["up"].routine_tick(args, values, state, time.time())  # (#1247)
+                found = commands()["notify"].tick(values, state, time.time())
+                found = [w for w in found if seen["keys"].get("notify-digest") != [w["entry"], w["slot"]]]
+                for w in found:
+                    seen["keys"]["notify-digest"] = [w["entry"], w["slot"]]
+                found += missed
+                due = args.source and time.time() >= seen.get("sources_next", 0)
+                if due:  # GitHub reads at most once per source interval, however short the scan --interval (#1300)
+                    seen["sources_next"] = time.time() + source_interval
+                    if args.persistent and ownership_module.status(values) == "lost":  # prompt stop (#212)
+                        print("crew: ownership: lost; persistent watcher stopped", flush=True)
+                        return 1
+                for cmd in args.source if due else []:  # one-shot commands, each cut off at the source timeout
+                    before = queue_sig(wake)
+                    try:
+                        r = subprocess.run(shlex.split(cmd), capture_output=True, text=True, timeout=args.source_timeout)
+                    except subprocess.TimeoutExpired:
+                        found += source_failure(wake, seen, cmd, "timed out after %gs" % args.source_timeout,
+                                                args.source_failures)
+                        continue
+                    out = r.stdout
+                    if r.returncode == os.EX_TEMPFAIL:
+                        error = (out.strip().splitlines() or ["exit %d" % r.returncode])[-1]
+                        seen["sources_next"] = max(seen["sources_next"], rate_hold(error, time.time()))
+                        found += source_failure(wake, seen, cmd, error, args.source_failures)
+                        continue
+                    seen.get("source_failures", {}).pop(cmd, None)
+                    if queue_sig(wake) == before:  # a source that queues its own records (mdstack poll) is not re-queued
+                        found += [{"reason": "poll", "event": line} for line in out.splitlines() if line.strip()]
+                if hold:  # the events stay queued for after mdstack resume; status lines and host pulls wait
+                    if found:
+                        with queue_lock(state), open(os.path.join(wake, "queue.jsonl"), "a") as f:
+                            for w in found:
+                                f.write(json.dumps(dict(w, at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))) + "\n")
+                        seen["queue"] = queue_sig(wake)
+                    save(seen)
+                    spawn_fails = 0
+                    sleeping = True
+                    if held:
+                        leave(held[0])
+                    time.sleep(pause(state, time.time(), args.interval))
+                    sleeping = False
                     continue
-                out = r.stdout
-                if r.returncode == os.EX_TEMPFAIL:
-                    error = (out.strip().splitlines() or ["exit %d" % r.returncode])[-1]
-                    seen["sources_next"] = max(seen["sources_next"], rate_hold(error, time.time()))
-                    found += source_failure(wake, seen, cmd, error, args.source_failures)
-                    continue
-                seen.get("source_failures", {}).pop(cmd, None)
-                if queue_sig(wake) == before:  # a source that queues its own records (mdstack poll) is not re-queued
-                    found += [{"reason": "poll", "event": line} for line in out.splitlines() if line.strip()]
-            if hold:  # the events stay queued for after mdstack resume; status lines and host pulls wait
-                if found:
+                # after the sources: the timer reads the queue this scan's mdstack poll wrote, not a pre-pause one (#1098)
+                triage_tick(values, state, time.time(), args.project, args.org_profile)
+                commands()["reflection"].tick(values, state, time.time(), args.project, args.org_profile)  # #1521
+                commands()["status"].status_shared.tick(values, args.project, args.org_profile, seen, time.time())  # #1313
+                if time.time() >= seen.get("pulls_next", 0):  # role hosts' status lines into their mirrors (#346)
+                    seen["pulls_next"] = time.time() + values["runtime.options.host_scan_interval"]
+                    found += pull_hosts(values, state, seen, time.time(), args.stale)
+                trial = json.loads(json.dumps(seen))  # committed only once its wakes are queued
+                wakes = scan(state, session, time.time(), args.stale, trial, values["runtime.options.idle_builder_ttl"],
+                             values["runtime.options.stuck_after"], args.idle_stall, home, repo,
+                             commands()["send"].ours(args.project, args.org_profile, values),
+                             values["runtime.options.permission_mode"]) + found
+                others = queued(state, wake, trial)
+                if code_sig() != code and not held:  # before route resolves the live profile with old code (#702)
+                    reexec(lock)  # trial is not committed, so the new image finds this scan's status lines and records again
+                if (now_flight := in_flight(state)) != flight:  # recomputed each scan, both ways (#394)
+                    if now_flight == "work":  # live work again: the short backstop from now
+                        trial["idle"] = 0
+                        deadline = min(deadline, time.monotonic() + backstop)
+                    else:
+                        deadline = armed_at + backstop_wait(now_flight, trial["idle"], backstop, backoff)
+                    flight = now_flight
+                if not wakes and not others and time.monotonic() > deadline:
+                    trial["idle"] += 0 if flight == "work" else 1
+                    wakes = [{"reason": "backstop", "event": "due (%s in flight)" % flight}]
+                    if args.persistent:  # the next backstop, as a re-armed one-shot watcher would start it
+                        flight, armed_at, deadline = backstop_deadline(state, trial, backstop, backoff)
+                if wakes:
                     with queue_lock(state), open(os.path.join(wake, "queue.jsonl"), "a") as f:
-                        for w in found:
+                        for w in wakes:
                             f.write(json.dumps(dict(w, at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))) + "\n")
-                    seen["queue"] = queue_sig(wake)
-                save(seen)
+                        f.flush()
+                        trial["queue"] = queue_sig(wake)
+                save(trial)
+                seen = trial
+                spawn_fails = 0
+                if wakes or others:
+                    candidates = [{k: v for k, v in w.items() if k not in ROUTE_NOTES}
+                                  for w in wakes + others]
+                    commands()["route"].route_queue(argparse.Namespace(
+                        project=args.project, org_profile=args.org_profile, timeout=15))
+                    trial["queue"] = queue_sig(wake)
+                    save(trial)
+                    with queue_lock(state):
+                        queue = os.path.join(wake, "queue.jsonl")
+                        remaining = []
+                        if os.path.exists(queue):
+                            with open(queue) as f:
+                                remaining = [json.loads(line) for line in f if line.strip()]
+                    wakes = []
+                    for w in reversed(remaining):
+                        key = {k: v for k, v in w.items() if k not in ROUTE_NOTES}
+                        if key in candidates:
+                            wakes.insert(0, w)
+                            candidates.remove(key)
+                    others = []
+                    if wakes and not args.persistent:
+                        break
+                    if wakes:  # persistent: wake the coordinator by its nudge and keep scanning (#1346)
+                        announce(args, session, state, wake, seen, wakes, home)
+                        seen["nudged"] = time.time()
+                        flight, armed_at, deadline = backstop_deadline(state, seen, backstop, backoff)
+                        save(seen)
+                if args.persistent and not wakes and time.time() - seen.get("nudged", 0) >= args.renudge and \
+                        os.path.exists(queue := os.path.join(wake, "queue.jsonl")) and os.path.getsize(queue):
+                    # a coordinator turn that ended without draining (a gateway error, #1346) is nudged again
+                    announce(args, session, state, wake, seen, [{"reason": "renudge", "event": "wake/queue.jsonl not drained"}],
+                             home)
+                    seen["nudged"] = time.time()
+                    save(seen)
                 sleeping = True
                 if held:
                     leave(held[0])
                 time.sleep(pause(state, time.time(), args.interval))
                 sleeping = False
-                continue
-            # after the sources: the timer reads the queue this scan's mdstack poll wrote, not a pre-pause one (#1098)
-            triage_tick(values, state, time.time(), args.project, args.org_profile)
-            commands()["reflection"].tick(values, state, time.time(), args.project, args.org_profile)  # #1521
-            commands()["status"].status_shared.tick(values, args.project, args.org_profile, seen, time.time())  # #1313
-            if time.time() >= seen.get("pulls_next", 0):  # role hosts' status lines into their mirrors (#346)
-                seen["pulls_next"] = time.time() + values["runtime.options.host_scan_interval"]
-                found += pull_hosts(values, state, seen, time.time(), args.stale)
-            trial = json.loads(json.dumps(seen))  # committed only once its wakes are queued
-            wakes = scan(state, session, time.time(), args.stale, trial, values["runtime.options.idle_builder_ttl"],
-                         values["runtime.options.stuck_after"], args.idle_stall, home, repo,
-                         commands()["send"].ours(args.project, args.org_profile, values),
-                         values["runtime.options.permission_mode"]) + found
-            others = queued(state, wake, trial)
-            if code_sig() != code and not held:  # before route resolves the live profile with old code (#702)
-                reexec(lock)  # trial is not committed, so the new image finds this scan's status lines and records again
-            if (now_flight := in_flight(state)) != flight:  # recomputed each scan, both ways (#394)
-                if now_flight == "work":  # live work again: the short backstop from now
-                    trial["idle"] = 0
-                    deadline = min(deadline, time.monotonic() + backstop)
-                else:
-                    deadline = armed_at + backstop_wait(now_flight, trial["idle"], backstop, backoff)
-                flight = now_flight
-            if not wakes and not others and time.monotonic() > deadline:
-                trial["idle"] += 0 if flight == "work" else 1
-                wakes = [{"reason": "backstop", "event": "due (%s in flight)" % flight}]
-                if args.persistent:  # the next backstop, as a re-armed one-shot watcher would start it
-                    flight, armed_at, deadline = backstop_deadline(state, trial, backstop, backoff)
-            if wakes:
-                with queue_lock(state), open(os.path.join(wake, "queue.jsonl"), "a") as f:
-                    for w in wakes:
-                        f.write(json.dumps(dict(w, at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))) + "\n")
-                    f.flush()
-                    trial["queue"] = queue_sig(wake)
-            save(trial)
-            seen = trial
-            if wakes or others:
-                candidates = [{k: v for k, v in w.items() if k not in ROUTE_NOTES}
-                              for w in wakes + others]
-                commands()["route"].route_queue(argparse.Namespace(
-                    project=args.project, org_profile=args.org_profile, timeout=15))
-                trial["queue"] = queue_sig(wake)
-                save(trial)
-                with queue_lock(state):
-                    queue = os.path.join(wake, "queue.jsonl")
-                    remaining = []
-                    if os.path.exists(queue):
-                        with open(queue) as f:
-                            remaining = [json.loads(line) for line in f if line.strip()]
-                wakes = []
-                for w in reversed(remaining):
-                    key = {k: v for k, v in w.items() if k not in ROUTE_NOTES}
-                    if key in candidates:
-                        wakes.insert(0, w)
-                        candidates.remove(key)
-                others = []
-                if wakes and not args.persistent:
-                    break
-                if wakes:  # persistent: wake the coordinator by its nudge and keep scanning (#1346)
-                    announce(args, session, state, wake, seen, wakes, home)
-                    seen["nudged"] = time.time()
-                    flight, armed_at, deadline = backstop_deadline(state, seen, backstop, backoff)
-                    save(seen)
-            if args.persistent and not wakes and time.time() - seen.get("nudged", 0) >= args.renudge and \
-                    os.path.exists(queue := os.path.join(wake, "queue.jsonl")) and os.path.getsize(queue):
-                # a coordinator turn that ended without draining (a gateway error, #1346) is nudged again
-                announce(args, session, state, wake, seen, [{"reason": "renudge", "event": "wake/queue.jsonl not drained"}],
-                         home)
-                seen["nudged"] = time.time()
-                save(seen)
-            sleeping = True
-            if held:
-                leave(held[0])
-            time.sleep(pause(state, time.time(), args.interval))
-            sleeping = False
+            except OSError as e:  # a transient fork failure backs off and scans again (#2050)
+                if not args.persistent or not spawn_transient(e):
+                    raise
+                spawn_fails += 1
+                wait = min(60, 2 ** spawn_fails)
+                print("crew: transient spawn failure (%s); retrying in %ds" % (e, wait), flush=True)
+                seen["sources_next"] = due_at  # a source that could not start runs on the next scan
+                sleeping = True
+                if held:
+                    leave(held[0])
+                time.sleep(wait)
+                sleeping = False
         if held:  # held during the last scan, whose wakes are queued
             leave(held[0])
         announce(args, session, state, wake, seen, wakes + others, home)
