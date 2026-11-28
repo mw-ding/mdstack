@@ -300,6 +300,14 @@ class CurrentBriefs(unittest.TestCase):
         self.assertIn(step, builder)
         self.assertLess(builder.index(step), builder.index("5. Append `done: #<n> #<pr> <head-sha>`"))
 
+    def test_builder_names_proof_presence_forms(self):  # #2061
+        briefs = render()[0]
+        build, fix = (" ".join(briefs[name].split()) for name in ("builder.md", "builder-fix.md"))
+        self.assertIn("Note proof is a fenced block, an attachment URL or `N/A — because …`; inline backticks "
+                      "alone fail `PROOF`.", build)
+        self.assertIn("capture the note's proof at the committed head (a fenced block, an attachment URL or "
+                      "`N/A — because …`; inline backticks alone fail `PROOF`)", fix)
+
     def test_builder_lead_deferral_and_block_reporting(self):
         text = " ".join(render()[0]["builder-lead.md"].split())
         for rule in ("lead report builder REASON REF...",
