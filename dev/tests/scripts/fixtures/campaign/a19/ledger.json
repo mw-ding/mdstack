@@ -121,6 +121,10 @@
       "harnesses/test-harness-adapters.py:test_quota_lines_per_adapter"
      ]
     },
+    "TRANSPORT": {
+     "gap": "Gap: none declared, so a transport error on this harness's pane leaves the run idle until the stale escalation; no same-engine restart (#2089).",
+     "tests": []
+    },
     "install_targets": {
      "oracle": true,
      "tests": [
@@ -257,6 +261,14 @@
       "environments/test-crew-restart.py:test_quota_run_restarts_once_on_the_next_engine"
      ]
     },
+    "TRANSPORT": {
+     "oracle": true,
+     "tests": [
+      "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter",
+      "environments/test-crew-watch.py:test_scan_transport_error_restarts_once_then_escalates",
+      "environments/test-crew-restart.py:test_transport_error_run_restarts_once_on_the_same_engine"
+     ]
+    },
     "install_targets": {
      "oracle": true,
      "tests": [
@@ -369,6 +381,10 @@
     },
     "QUOTA": {
      "gap": "Gap: none declared, so a usage-limit screen on this harness's pane never probes quota and gets no next-engine restart.",
+     "tests": []
+    },
+    "TRANSPORT": {
+     "gap": "Gap: none declared, so a transport error on this harness's pane leaves the run idle until the stale escalation; no same-engine restart (#2089).",
      "tests": []
     },
     "install_targets": {
@@ -485,6 +501,10 @@
       "harnesses/test-harness-adapters.py:test_quota_lines_per_adapter"
      ]
     },
+    "TRANSPORT": {
+     "gap": "Gap: none declared, so a transport error on this harness's pane leaves the run idle until the stale escalation; no same-engine restart (#2089).",
+     "tests": []
+    },
     "install_targets": {
      "gap": "Gap: `mdstack bootstrap --harness cursor` is not implemented.",
      "tests": []
@@ -598,6 +618,10 @@
      "gap": "Gap: none declared, so a usage-limit screen on this harness's pane never probes quota and gets no next-engine restart.",
      "tests": []
     },
+    "TRANSPORT": {
+     "gap": "Gap: none declared, so a transport error on this harness's pane leaves the run idle until the stale escalation; no same-engine restart (#2089).",
+     "tests": []
+    },
     "install_targets": {
      "gap": "Gap: `mdstack bootstrap --harness muse` is unimplemented.",
      "tests": []
@@ -685,6 +709,9 @@
      "unsupported": "with no interactive launch"
     },
     "QUOTA": {
+     "unsupported": "with no interactive launch"
+    },
+    "TRANSPORT": {
      "unsupported": "with no interactive launch"
     },
     "install_targets": {

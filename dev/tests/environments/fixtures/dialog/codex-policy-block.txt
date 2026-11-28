@@ -1,0 +1,15 @@
+
+  >_ OpenAI Codex (v0.164.0)
+     /tmp/wt/probe
+
+
+› Read your brief at $CREW_BRIEF and follow it.
+
+
+■ unexpected status 403 Forbidden: Your resource has been temporarily blocked because we detected behavior that may violate our content policy.
+
+
+› Ask Codex to do anything
+
+  gpt-6.1-sol medium · /tmp/wt/probe
+  ? for shortcuts

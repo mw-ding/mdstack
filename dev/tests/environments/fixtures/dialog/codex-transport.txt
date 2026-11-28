@@ -1,0 +1,15 @@
+
+  >_ OpenAI Codex (v0.164.0)
+     /tmp/wt/probe
+
+
+› Read your brief at $CREW_BRIEF and follow it.
+
+
+■ stream disconnected before completion: Transport error: error decoding response body: Connection reset by peer (os error 54)
+
+
+› Ask Codex to do anything
+
+  gpt-6.1-sol medium · /tmp/wt/probe
+  ? for shortcuts

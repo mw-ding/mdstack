@@ -25,7 +25,7 @@ import time
 from crew_shared import (
     BANDS, brief_src, commands, coordinator_dir, coordinator_harness, coordinator_launch, coordinator_window, CREW_BIN, crew_render, ENGINE_CMD, fetch, finished,
     harness, harnesses, heartbeat, identity, kill_run, LAUNCH, load, main, own_pane, POINTER, probe, profile, receipts, remote_run, repo_id, ROLES, runs,
-    sandbox_env, refuse_paused, show_icon, stop_pane, team_module, tmux, unlanded, wait_harness, window_alias, window_env)
+    sandbox_env, refuse_paused, show_icon, stop_pane, team_module, tmux, transport_line, unlanded, wait_harness, window_alias, window_env)
 
 confine = load("crew_confine", "environments/terminal/crew.d/_confine.py")
 
@@ -226,7 +226,8 @@ def register(sub):
 
 
 def run(args):
-    """Restart a dead or missing run once: fresh worktree when clean, else its own worktree (tmux.md Q7)."""
+    """Restart a dead, missing, quota or transport-error run once: fresh worktree when clean, else its own worktree
+    (tmux.md Q7); a transport-error run keeps its engine (#2089)."""
     values, session, state = profile(args, "worktree_root")
     if window_alias(values, args.window) == coordinator_window(values):
         return relaunch_coordinator(values, session, state, args)
@@ -239,8 +240,11 @@ def run(args):
     host = remote_run.host_of(rec)
     cls = remote_run.probe(values, args.window, rec) if host else \
         probe(session, args.window, rec, dict((n, i) for i, n in tmux.list_windows(session)))
+    if cls == "alive" and not host and transport_line(tmux.capture(session, rec["index"]), rec["harness"]):
+        cls = "transport"  # idle on its harness's transport error: one restart on the same engine (#2089)
     last = heartbeat(state, args.window)[0]
-    problem = ("%s is %s; only dead, missing or quota runs restart" % (args.window, cls) if cls not in ("dead", "missing", "quota")
+    problem = ("%s is %s; only dead, missing, quota or transport-error runs restart" % (args.window, cls)
+               if cls not in ("dead", "missing", "quota", "transport")
                else "%s finished (%s); use mdstack kill" % (args.window, last) if finished(rec, last)
                else "%s already restarted once; escalate (crew:escalated, owner channel)" % args.window
                if rec.get("restarts") and not getattr(args, "unpause", False) else "a quota run on a role host is not relaunched here; escalate"
@@ -278,10 +282,15 @@ def run(args):
             items = unlanded(values, rec, wt) if wt and os.path.isdir(wt) else []
         except RuntimeError as e:
             items = ["unchecked: %s" % e]
+    if cls == "transport" and not items:  # a clean run too stays in place: a fresh spawn would re-pick the engine
+        items = ["transport-error restart on %s" % rec["engine"]]
     foreign = [i for i, n in tmux.list_windows(session) if n == args.window and not own_pane(session, i, rec)]
     if items and not host and team_module.root(state) and foreign:  # a successor in its pane survives (#1858)
         print("crew: refusing restart: window %s is not this repo's run %s (another process in its pane); "
               "worktree, claim and run record kept" % (args.window, rec.get("run_id")))
+        return 1
+    if items and cls == "transport" and stop_pane(session, rec["index"]):  # kill-window alone leaves Codex (#139 F2)
+        print("crew: refusing restart: %s's process group survived the stop" % args.window)
         return 1
     if items:  # never delete unlanded work (#172): relaunch in the same worktree and claim instead
         if done:

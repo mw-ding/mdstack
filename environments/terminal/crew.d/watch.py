@@ -15,7 +15,10 @@ in `metrics/observations.jsonl` keyed by run, and that run's next status line cl
 Each live run's screen is matched against its harness adapter's transient-error text; each new match is a line in
 `schedule/errors.jsonl` (docs/scheduling.md#inputs). A run whose harness shows its adapter's usage-limit line probes
 `quota` and wakes once per run as `quota` (action restart: `mdstack restart` moves it to the next eligible engine, #631;
-escalate after its one restart). Finishing work deferred by the scheduler past `stuck_after` is one
+escalate after its one restart). An alive run whose last line above its idle composer is its adapter's transport-error
+line wakes once per run as `transport` with that line (action restart: `mdstack restart` relaunches it on the same
+engine; escalate after its one restart); a `dialog` wake over an adapter's fatal line (an API error or a provider policy
+block) carries it as `class: fatal-error`, never a restart (#2089). Finishing work deferred by the scheduler past `stuck_after` is one
 `schedule-stuck` wake per (pool, ref, first deferral), and the exit line is followed by `mdstack schedule summary`'s line
 (docs/scheduling.md#observability).
 While the project is paused (`pause.json`, mdstack pause, #1714) the watcher only observes: each scan runs the sources
@@ -77,7 +80,7 @@ import signal
 import subprocess
 import sys
 import time
-from crew_shared import BUSY, checkout, commands, CREW_BIN, dialog, ownership_module, ENGINE_CMD, foreground_matches, finished, GLYPHS, PROMPTS, gateway_error, harnesses, HERE, heartbeat, idle_builder, paused, probe, proc, profile, queue_lock, receipts, remember_pr, remote_run, ROOT, runs, TRANSIENT, tmux, transient_lines
+from crew_shared import BUSY, checkout, commands, CREW_BIN, dialog, ownership_module, ENGINE_CMD, foreground_matches, finished, GLYPHS, PROMPTS, gateway_error, harnesses, HERE, heartbeat, idle_builder, paused, probe, proc, profile, queue_lock, receipts, remember_pr, remote_run, ROOT, runs, TRANSIENT, tmux, transient_lines, transport_line, FATAL
 
 # Fields route adds to a record it leaves queued; a kept record still matches its candidate and wakes window 0 (#814).
 ROUTE_NOTES = ("at", "route_error", "consumer", "dependents")
@@ -330,6 +333,14 @@ def scan(state, session, now, stale, seen, idle_ttl=1800, stuck_after=1800, idle
                 wakes.append({"reason": "quota", "window": name, "liveness": cls, "engine": rec.get("engine"),
                               "run": identity, "action": "escalate" if rec.get("restarts") else "restart"})
             continue
+        if cls == "alive" and not finished(rec, last) and \
+                (line := transport_line(tmux.capture(session, rec["index"]), rec["harness"])):
+            if seen["keys"].get(name) != "transport":  # once per run: a new identity clears the key
+                seen["keys"][name] = "transport"
+                wakes.append({"reason": "transport", "window": name, "liveness": cls, "silent": int(now - beat),
+                              "run": identity, "class": "transport-error", "prompt": line,
+                              "action": "escalate" if rec.get("restarts") else "restart"})
+            continue
         idle = idle_builder(state, name) if rec["role"] == "builder" and cls == "alive" else None
         if idle_ttl and idle is not None and now - idle >= idle_ttl:
             key = "idle %s" % idle
@@ -343,6 +354,8 @@ def scan(state, session, now, stale, seen, idle_ttl=1800, stuck_after=1800, idle
                 w = {"reason": "dialog", "window": name, "liveness": cls, "silent": int(now - beat), "action": "escalate"}
                 if permission_mode == "bypass" and (line := permission_prompt(session, rec["index"])):
                     w.update({"class": "permission-dialog", "prompt": line})
+                elif line := fatal_line(session, rec["index"]):  # the provider's own line, never a restart (#2089)
+                    w.update({"class": "fatal-error", "prompt": line})
                 wakes.append(w)
             continue
         p = tmux.pane(session, rec["index"]) if cls == "alive" and idle_stall else None
@@ -622,6 +635,12 @@ def permission_prompt(session, index):
     lines = [line.strip().lstrip(GLYPHS + "> ") for line in tmux.capture(session, index).splitlines() if line.strip()]
     return next((line for head, foot in PERMISSION_PROMPTS if lines and foot.match(lines[-1])
                  for line in lines if head.match(line)), None)
+
+
+def fatal_line(session, index):
+    """The first adapter FATAL line on the pane (a fatal API error or provider policy block), else None (#2089)."""
+    lines = [line.strip().lstrip(GLYPHS + "> ") for line in tmux.capture(session, index).splitlines() if line.strip()]
+    return next((line for line in lines if any(f.match(line) for f in FATAL)), None)
 
 
 def reason(w):

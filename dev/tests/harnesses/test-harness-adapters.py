@@ -13,6 +13,7 @@ import importlib.util
 from importlib.machinery import SourceFileLoader
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -123,6 +124,19 @@ class ShippedTables(unittest.TestCase):
         self.assertRegex('■ {"type":"error","status":503,"message":"x"}', codex.FATAL)
         self.assertNotRegex('■ {"type":"error","status":503}', claude.FATAL)
         self.assertNotRegex('⎿  API Error: 400 {"type":"error"}', codex.FATAL)
+        for line in ["■ unexpected status 403 Forbidden: Your resource has been temporarily blocked",  # #2089
+                     "■ Request blocked: violates our content policy", "■ Your resource has been temporarily blocked"]:
+            self.assertRegex(line, codex.FATAL)
+            self.assertNotRegex(line, codex.TRANSPORT)
+        for line in ["• gh issue view 2089: 403 Forbidden, temporarily blocked", "  └ content policy quoted from #2089",
+                     "■ stream disconnected before completion: Transport error: Connection reset by peer"]:
+            self.assertIsNone(re.match(codex.FATAL, line))  # tool output, quoted text, or a transport error
+        for line in ["■ stream disconnected before completion: Transport error: Connection reset by peer (os error 54)",
+                     "■ Connection reset by peer", "■ stream disconnected before completion: idle timeout"]:
+            self.assertRegex(line, codex.TRANSPORT)
+        for line in ["• stream disconnected before completion", "  └ curl: (56) Connection reset by peer",
+                     '■ {"type":"error","status":503}']:
+            self.assertNotRegex(line, codex.TRANSPORT)  # its own banner only (#1366)
         for line in ["  ⎿  API Error (529 …) · Retrying in 2 seconds…", "  ⎿  API Error: Connection lost mid-response",
                      "429 The shared model capacity behind AI Gateway is temporarily exhausted upstream",
                      "  ⎿  API Error: 429 The shared model capacity behind AI Gateway is temporarily exhausted upstream"]:

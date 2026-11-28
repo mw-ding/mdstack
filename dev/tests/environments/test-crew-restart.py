@@ -16,7 +16,7 @@ import os
 import unittest
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # dev/tests/: crew_testlib
-from crew_testlib import DeliveryBase, HEAD, LivenessBase
+from crew_testlib import DeliveryBase, HEAD, LivenessBase, screen
 
 
 class Restart(LivenessBase):
@@ -273,6 +273,45 @@ class Restart(LivenessBase):
         r = self.crew("restart", "ben-7", "--project", self.project, "--timeout", "1")
         self.assertEqual(r.returncode, 1)  # once: a second quota escalates
         self.assertIn("already restarted once; escalate", r.stdout)
+
+    def test_transport_error_run_restarts_once_on_the_same_engine(self):  # #2089 N1 AC2
+        before = self.record("ben-7")
+        with open(os.path.join(before["worktree"], "notes.txt"), "w") as f:
+            f.write("draft\n")  # unlanded: an in-place relaunch, which must stop the live Codex pane first
+        transport = screen("codex-transport")
+        self.set_pane(10, screen=screen("codex-idle"))  # alive with no transport line: refused, as today
+        r = self.crew("restart", "ben-7", "--project", self.project, "--timeout", "1")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("ben-7 is alive; only dead, missing, quota or transport-error runs restart", r.stdout)
+        self.set_pane(10, screen=transport)
+        r = self.crew("restart", "ben-7", "--project", self.project, "--timeout", "1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("keeping unlanded work", r.stdout)
+        self.assertIn("exec codex -m", self.windows()[-1][-1])
+        rec = self.record("ben-7")
+        self.assertEqual((rec["engine"], rec["model"], rec["worktree"], rec["restarts"], "exhausted" in rec),
+                         (before["engine"], before["model"], before["worktree"], 1, False))
+        self.set_pane(10, screen=transport)
+        r = self.crew("restart", "ben-7", "--project", self.project, "--timeout", "1")
+        self.assertEqual(r.returncode, 1)  # a second transport failure escalates
+        self.assertIn("already restarted once; escalate", r.stdout)
+        self.set_pane(10, screen=screen("codex-policy-block"))  # a policy block never restarts
+        r = self.crew("restart", "ben-7", "--project", self.project, "--timeout", "1")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("ben-7 is ambiguous; only dead", r.stdout)
+
+    def test_clean_transport_error_run_keeps_its_engine_when_another_is_preferred(self):  # #2089 r1 finding 1
+        before = self.record("ben-7")
+        with open(self.project, "a") as f:  # a fresh spawn would now pick claude-code first
+            f.write('\n[engines.roles]\nbuilder = { order = ["claude-code/sonnet", "codex/gpt-6.1-sol"] }\n')
+        self.set_pane(10, screen=screen("codex-transport"))
+        r = self.crew("restart", "ben-7", "--project", self.project, "--timeout", "1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("crew: restarted ben-7 (window 10) in its worktree", r.stdout)
+        self.assertIn("exec codex -m", self.windows()[-1][-1])
+        rec = self.record("ben-7")
+        self.assertEqual((rec["engine"], rec["model"], rec["harness"], rec["worktree"], rec["claim"], rec["restarts"]),
+                         (before["engine"], before["model"], "codex", before["worktree"], before["claim"], 1))
 
     def test_quota_run_with_unlanded_work_relaunches_in_its_worktree_on_the_next_engine(self):  # #631
         before = self.record("ben-7")
