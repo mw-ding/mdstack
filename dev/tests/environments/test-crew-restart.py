@@ -300,6 +300,19 @@ class Restart(LivenessBase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("ben-7 is ambiguous; only dead", r.stdout)
 
+    def test_clean_transport_error_run_keeps_its_engine_when_another_is_preferred(self):  # #2089 r1 finding 1
+        before = self.record("ben-7")
+        with open(self.project, "a") as f:  # a fresh spawn would now pick claude-code first
+            f.write('\n[engines.roles]\nbuilder = { order = ["claude-code/sonnet", "codex/gpt-6.1-sol"] }\n')
+        self.set_pane(10, screen=screen("codex-transport"))
+        r = self.crew("restart", "ben-7", "--project", self.project, "--timeout", "1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("crew: restarted ben-7 (window 10) in its worktree", r.stdout)
+        self.assertIn("exec codex -m", self.windows()[-1][-1])
+        rec = self.record("ben-7")
+        self.assertEqual((rec["engine"], rec["model"], rec["harness"], rec["worktree"], rec["claim"], rec["restarts"]),
+                         (before["engine"], before["model"], "codex", before["worktree"], before["claim"], 1))
+
     def test_quota_run_with_unlanded_work_relaunches_in_its_worktree_on_the_next_engine(self):  # #631
         before = self.record("ben-7")
         wt = before["worktree"]

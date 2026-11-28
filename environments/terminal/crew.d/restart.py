@@ -282,6 +282,8 @@ def run(args):
             items = unlanded(values, rec, wt) if wt and os.path.isdir(wt) else []
         except RuntimeError as e:
             items = ["unchecked: %s" % e]
+    if cls == "transport" and not items:  # a clean run too stays in place: a fresh spawn would re-pick the engine
+        items = ["transport-error restart on %s" % rec["engine"]]
     foreign = [i for i, n in tmux.list_windows(session) if n == args.window and not own_pane(session, i, rec)]
     if items and not host and team_module.root(state) and foreign:  # a successor in its pane survives (#1858)
         print("crew: refusing restart: window %s is not this repo's run %s (another process in its pane); "
