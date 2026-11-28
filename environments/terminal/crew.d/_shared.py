@@ -466,6 +466,8 @@ def kill_run(values, session, state, name, reason=None):
         team_module.release(top, rec["run_id"], repo_id(values))
     if rec.get("copy_claim"):  # the run is gone: its holder releases the working-copy claim (#391)
         copy_claim.release(rec["copy_claim"], state, name)
+    if reason is None:
+        retain_validate(state, name, rec)
     scratch = [p for p in glob.glob(os.path.join(state, "runs", "**", glob.escape(name) + "[.-]*"), recursive=True)
                if os.path.isfile(p)]  # record, brief, PR body, also under subdirectories (#139 F7, N6)
     for p in scratch + [os.path.join(state, "inbox", name + ".jsonl"),
@@ -508,6 +510,24 @@ def verdict_files(state, name, rec):
     keep = rec["pass"] == "review"
     base = own[:-len("validate.md")]  # validate also writes the round's -verdict file (#139 N6)
     return ([] if keep else [own]) + ([base + "verdict.md"] if rec["pass"] == "validate" else [])
+
+
+def retain_validate(state, name, rec):
+    """Kill without a discard reason moves a validate run's finished section and its round -verdict file under
+    retained/reviewer/ with the run's start as suffix, so a same-named respawn cannot reuse their paths (#2076)."""
+    if rec.get("pass") != "validate":
+        return
+    suffix = re.sub(r"[^0-9A-Za-z]", "", rec.get("start") or time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()))
+    dest = os.path.join(state, "retained", "reviewer")
+    for p in verdict_files(state, name, rec):
+        if os.path.isfile(p) and os.path.getsize(p):
+            os.makedirs(dest, exist_ok=True)
+            stem, n = os.path.join(dest, "%s-%s" % (os.path.basename(p)[:-len(".md")], suffix)), 1
+            target = stem + ".md"
+            while os.path.exists(target):  # a same-second respawn never overwrites an earlier run's copy
+                n += 1
+                target = "%s-%d.md" % (stem, n)
+            os.replace(p, target)
 
 
 def sandbox_env(values):

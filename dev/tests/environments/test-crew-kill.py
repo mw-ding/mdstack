@@ -1,13 +1,15 @@
 """Tests for mdstack kill, moved from test-crew.py; fixtures in crew_testlib.py (stdlib only).
 
 Covers: removes only its own run, refuses the coordinator, removes a reviewer's verdict files
-(review sections retained for re-validation), refuses unlanded work (uncommitted, untracked,
+(review sections retained for re-validation; without
+`--discard` validate sections move under `retained/reviewer/`, #2076), refuses unlanded work (uncommitted, untracked,
 local-only commit; pushed or merged work is removed), `--discard --reason` removes and posts
 the reason, step summaries excluded at spawn, scratch files under `runs/` removed, ends a real
 pane process that ignores SIGHUP. Run in CI.
 """
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -29,13 +31,45 @@ class Kill(SpawnBase):
         self.assertEqual(self.crew("kill", "vera-9-r1-review", "--project", self.project).returncode, 0)
         exists = lambda k: os.path.exists(os.path.join(self.state, files[k]))
         self.assertTrue(exists("r1-review"))  # validation and re-validation still read it
+        start = re.sub(r"[^0-9A-Za-z]", "", self.record("vera-9-r1-validate")["start"])
         self.assertEqual(self.crew("kill", "vera-9-r1-validate", "--project", self.project).returncode, 0)
         self.assertEqual([exists(k) for k in ["r1-review", "r1-validate", "r1-verdict", "r2-review", "r2-verdict"]],
                          [True, False, False, True, True])  # #139 N6: validate's own -verdict file too
+        self.assertEqual(sorted(os.listdir(os.path.join(self.state, "retained", "reviewer"))), sorted(
+            "pr9-%s-%s-%s.md" % (sha[:7], p, start) for p in ["r1-validate", "r1-verdict"]))  # #2076: moved, kept
         self.assertEqual(self.spawn("reviewer", "--pr", "9", "--round", "2").returncode, 0)
         self.put("status/vera-9-r2-review.status", "done: #9 %s review changes\n" % sha)
         self.assertEqual(self.crew("kill", "vera-9-r2-review", "--project", self.project).returncode, 0)
         self.assertTrue(exists("r2-review"))
+
+    def test_kill_then_respawn_keeps_finished_validate_section(self):  # #2076: vera-2074-r2-validate lost its section
+        sha = self.pr(9, "claude-code opus-5.5 default")
+        name, section = "vera-9-r1-validate", "verdicts/pr9-%s-r1-validate.md" % sha[:7]
+        body = "## Validation\n\nVerdict: pass\n<!-- crew:v1 role=reviewer-validator pass=validate -->\n"
+        retained = os.path.join(self.state, "retained", "reviewer")
+        self.assertEqual(self.spawn("reviewer", "--pr", "9", "--pass", "validate").returncode, 0)
+        first = self.record(name)["start"]
+        self.put(section, body)
+        self.assertEqual(self.crew("kill", name, "--project", self.project).returncode, 0)
+        self.assertEqual(self.spawn("reviewer", "--pr", "9", "--pass", "validate").returncode, 0)  # same name, same path
+        self.put(section, "second run\n")
+        self.assertEqual(self.crew("kill", name, "--project", self.project).returncode, 0)
+        kept = sorted(os.listdir(retained))
+        self.assertEqual(len(kept), 2, kept)  # the respawn's copy never overwrites the first, even in the same second
+        with open(os.path.join(retained, "pr9-%s-r1-validate-%s.md" % (sha[:7], re.sub(r"[^0-9A-Za-z]", "", first))),
+                  "rb") as f:
+            self.assertEqual(f.read(), body.encode())  # byte-identical
+        self.assertFalse(os.path.exists(os.path.join(self.state, section)))
+
+    def test_discard_deletes_validate_section(self):  # #2076 negative control: --discard still deletes
+        sha = self.pr(9, "claude-code opus-5.5 default")
+        self.assertEqual(self.spawn("reviewer", "--pr", "9", "--pass", "validate").returncode, 0)
+        for p in ["r1-validate", "r1-verdict"]:
+            self.put("verdicts/pr9-%s-%s.md" % (sha[:7], p), "section\n")
+        r = self.crew("kill", "vera-9-r1-validate", "--project", self.project, "--discard", "--reason", "owner: scratch")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(os.listdir(os.path.join(self.state, "verdicts")), [])
+        self.assertFalse(os.path.exists(os.path.join(self.state, "retained", "reviewer")))
 
     def test_kill_removes_only_its_own_run(self):
         self.pr(9, "claude-code opus-5.5 default")
