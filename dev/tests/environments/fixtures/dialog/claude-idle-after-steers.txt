@@ -1,0 +1,21 @@
+
+❯ Run exactly this bash command in the foreground with a 200000 ms timeout, it is a test fixture: python3 -c 'import
+  time; time.sleep(120)'  Then reply done.
+  Thought for 3s, ran 1 shell command
+
+❯ steer one: please also report the date
+
+❯ steer two: and the hostname
+
+⏺ done
+
+  Today's date: 2026-11-28
+
+  Hostname: host.local
+
+✻ Baked for 2m 22s · done 12:08 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent

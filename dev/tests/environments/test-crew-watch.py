@@ -1401,6 +1401,31 @@ class DeliveryProgress(DeliveryBase):  # #1850 D2.4
         self.assertEqual(self.deliveries(NOW + 840, seen), [])
         self.assertEqual(seen["deliveries"], {})  # acked: the book keeps no settled id
 
+    def test_idle_or_flickering_worker_wakes_one_nudge_per_message_and_run(self):  # #2072
+        self.show(self.BUSY)
+        self.assertEqual(self.send("fix", "#12", "a" * 40).returncode, 0)
+        msg = self.inbox()[0]
+        nudge = [("ben-7", msg["id"], "submitted", "idle", "nudge")]
+        for name, screens in [("idle across ten scans", [self.IDLE] * 10),
+                              ("busy and idle flicker", [self.IDLE, self.BUSY] * 5)]:
+            with self.subTest(name):
+                self.show(self.BUSY)
+                seen = {"offsets": {}, "keys": {}}
+                self.assertEqual(self.deliveries(NOW, seen), [])  # first sight: busy
+                wakes = []
+                for i, text in enumerate(screens):
+                    self.show(text)
+                    wakes += self.deliveries(NOW + 60 * (i + 1), seen)
+                self.assertEqual(wakes, nudge)
+                self.show(self.IDLE, dead="1")  # another action still wakes
+                self.assertEqual(self.deliveries(NOW + 900, seen), [("ben-7", msg["id"], "submitted", "dead", "restart")])
+                self.show(self.IDLE)
+                with open(os.path.join(self.state, "runs", "ben-7.json")) as f:
+                    rec = json.load(f)
+                self.put("runs/ben-7.json", json.dumps(dict(rec, start="respawned")))  # a new run: one nudge again
+                self.assertEqual(self.deliveries(NOW + 960, seen), [("ben-7", msg["id"], "recorded", "idle", "nudge")])
+                self.put("runs/ben-7.json", json.dumps(rec))
+
     def test_delivery_wake_is_handed_to_the_pool_lead(self):
         self.put("render/runtime/builder-lead.md", "Manage the builder pool; never build.\n")
         wake = dict(reason="delivery", window="ben-7", id="20331118T031000Z-abc123", delivery="submitted",

@@ -1888,7 +1888,9 @@ no local inbox and refuses the same way. The watcher re-probes each worker's
 pending ledger messages on every scan with no model turn and queues one
 `delivery` wake, routed to the run's pool lead, when a message's delivery,
 worker or action changes to `nudge`, `restart` or `escalate`; a first sight,
-a busy or held wait and an unchanged state never wake. A pool lead's own
+a busy or held wait and an unchanged state never wake, and a `nudge` wakes at
+most once per message and run however often the pane flips between busy and
+idle (#2072). A pool lead's own
 handoff re-nudge and backstop retry type nothing while the lead is busy.
 
 ### mdstack action

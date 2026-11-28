@@ -34,7 +34,7 @@ TRANSIENT = re.compile(r"^ {0,2}(?:⎿\s+API Error\W{1,3}(?:(?:429|5\d\d)\b|Conn
 QUOTA = re.compile(r"^ {0,2}⎿\s+(?:Claude (?:AI )?usage limit reached|You[’']ve hit your (?:\w+ )?limit|\d+-hour limit reached|"
                    r"Weekly limit reached)\b")
 COMPOSER = "❯"
-BUSY = re.compile(r"esc to interrupt|^[✽✻✶✢·*] .+… \([^\n]+\)", re.M)  # a lowercased screen mid-turn
+BUSY = re.compile(r"esc to interrupt|^[✽✻✶✳✢·*] .+… \([^\n]+\)", re.M)  # a lowercased screen mid-turn; ✳ is a frame (#2072)
 INSTALL_ROLES = ("coordinator", "builder", "reviewer", "synthesizer")
 INSTALL_TARGETS = [".claude/agents/crew-%s.md" % r for r in ("builder", "reviewer", "synthesizer")] + [
     ".claude/skills/crew-coordinator/SKILL.md", ".claude/settings.local.json"]
