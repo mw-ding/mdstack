@@ -11,9 +11,9 @@
    Pin the toolchain: `export PATH=<toolchain-bin>:$PATH`. Work only in your
    worktree, on a branch `builder/<n>-` plus a short slug.
    <local-checks>
-3. Run `$CREW_BIN action heartbeat` (it refreshes the claim
-   file's `heartbeat:` line; where it answers `unsupported`, as in a session
-   run, edit that line yourself) at least every 5 min and after each commit,
+3. Run `$CREW_BIN action heartbeat` (it refreshes the claim's
+   `heartbeat:` line; on `unsupported`, as in a session run, edit it
+   yourself) at least every 5 min and after each commit,
    push and post (§6).
    Never start a background loop that refreshes the claim, heartbeat or
    status file; for a long wait (CI, a test rerun) use the harness's own

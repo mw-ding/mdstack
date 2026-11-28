@@ -61,5 +61,4 @@ stop.
 <include:policy/builder/fix-rounds.md>
 
 Write `done:` or `blocked:` (with refs) to `$CREW_STATUS`; never ask the owner
-in this run. Never merge, approve or force-push. Never start a line with
-the steering prefix.
+in this run. Never start a line with the steering prefix.

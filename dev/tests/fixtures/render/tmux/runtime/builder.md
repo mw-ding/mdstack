@@ -90,9 +90,9 @@ Build pass:
    test named for a changed script; render and parity tests when templates or
    fixtures conflicted); PR CI and the recheck pass cover the rest. The
    merge-up note lists the tests run and why that set covers the conflict.
-3. Run `$CREW_BIN action heartbeat` (it refreshes the claim
-   file's `heartbeat:` line; where it answers `unsupported`, as in a session
-   run, edit that line yourself) at least every 5 min and after each commit,
+3. Run `$CREW_BIN action heartbeat` (it refreshes the claim's
+   `heartbeat:` line; on `unsupported`, as in a session run, edit it
+   yourself) at least every 5 min and after each commit,
    push and post (§6).
    Never start a background loop that refreshes the claim, heartbeat or
    status file; for a long wait (CI, a test rerun) use the harness's own
