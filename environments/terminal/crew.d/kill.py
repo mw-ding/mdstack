@@ -1,5 +1,6 @@
 """`mdstack kill` removes a role window with its own worktree (SIGTERM then SIGKILL the pane process group first),
-then dequeues the oldest spawn in the freed band.
+then dequeues the oldest spawn in the freed band. Without --discard, a validate run's finished section and round
+-verdict file move under retained/reviewer/ with a run suffix (#2076); --discard deletes them.
 
 Usage: mdstack kill WINDOW [--discard --reason TEXT] --project FILE [--org-profile FILE]
 """
