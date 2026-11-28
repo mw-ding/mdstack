@@ -1,7 +1,11 @@
 # Spec: 8.x crew reliability fixes
 
-**Status: open (M65, [#2095](https://github.com/mw-ding/mdstack/issues/2095)).**
-This spec is the opening slice S0 ([#2093](https://github.com/mw-ding/mdstack/issues/2093)).
+**Status: built (M65, [#2095](https://github.com/mw-ding/mdstack/issues/2095));
+every member landed, and the closing slice S1
+([#2094](https://github.com/mw-ding/mdstack/issues/2094)) ran the acceptance ledger.**
+Outcome, ledger summary and lessons:
+[portable spec, M65 outcome](portable.md#m65-outcome-and-lessons).
+This spec was the opening slice S0 ([#2093](https://github.com/mw-ding/mdstack/issues/2093)).
 It records each member's settled fix, its numbered acceptance criteria and the
 order between members that touch the same code. Member statuses live in
 [portable spec, M65](portable.md#m65-8x-crew-reliability). Plan-ok:
@@ -92,8 +96,9 @@ the render and parity tests.
 - **W2 (#2072).** Fix: the cause is unconfirmed, so the member first
   captures the busy pane (spinner line with steers queued in the composer)
   as an adapter fixture. `worker()` classifies that fixture busy, and the
-  watcher emits at most one `delivery … worker idle` wake per message and
-  run. (1) The captured fixture classifies busy. (2) A real idle composer
+  watcher emits at most one `delivery … nudge` wake per message and run
+  (settled at S1: the S0 text said `worker idle`; the cause, confirmed by
+  #2123, is a `✳` spinner frame the Claude Code busy pattern missed). (1) The captured fixture classifies busy. (2) A real idle composer
   still classifies idle (negative control). (3) A test with a worker idle
   across ten scans emits one delivery wake.
 - **W3 (#2081).** Fix: a comment or review counts as an owner answer only
