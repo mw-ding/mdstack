@@ -9,7 +9,13 @@ No merge-ok or standing grant overrides ownership.
 <include:policy/shared/flavor.md>
 
 <include:policy/reviewer/flavor-validation.md>
-On tmux the dispatched validate session records the skip without running
+On tmux the review session alone records an eligible skip: it writes the
+skipped Validation section into its review file before `mdstack verdict`, and
+the reviewer lead starts no validate session after it. Under `behaviour`, a
+skip is eligible only when every changed path is Markdown under `docs/`, so a
+`changes/` fragment makes it ineligible. A dispatched validate session always
+runs bounded validation and never records a skip. The skip is recorded
+without running
 <include:policy/reviewer/flavor-validation-end.md>
 
 Sign every authored post and owner-facing reply with

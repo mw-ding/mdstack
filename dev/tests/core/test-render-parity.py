@@ -358,6 +358,21 @@ class Parity(unittest.TestCase):
             for rule in rules:
                 self.assertIn(rule, text, name)
 
+    def test_tmux_reviewer_skip_actor_and_eligibility(self):  # #2075 AC1: the brief matches verdict.py's rules
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        code, stdout = render(example_profile(tmp), INPUTS, tmp)
+        self.assertEqual(code, 0, stdout)
+        with open(os.path.join(tmp, "runtime", "reviewer.md")) as f:
+            text = " ".join(f.read().split())
+        for rule in ("the review session alone records an eligible skip",
+                     "skip is eligible only when every changed path is Markdown under `docs/`, so a `changes/` "
+                     "fragment makes it ineligible",
+                     "A dispatched validate session always runs bounded validation and never records a skip",
+                     "the reviewer lead starts no validate session after it"):
+            self.assertIn(rule, text)
+        self.assertNotIn("dispatched validate session records the skip", text)
+
     def test_grok_dispatch_appends_crew_brief(self):  # #778
         """B1, B2 and V2 build every build, fix, review and validate worker turn's run block with mdstack brief."""
         parser = argparse.ArgumentParser()
