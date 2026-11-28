@@ -57,6 +57,7 @@ PR_FIELDS = "number,state,headRefOid,labels,statusCheckRollup,reviews,closingIss
 HOLDS = {"crew:hold", "crew:escalated"}  # a known hold: an approved, green, mergeable PR is still not ready (#1524)
 OWNER_BLOCKED = HOLDS | {"crew:needs-md"}  # nothing moves until the owner answers (#394)
 CREW_LINE = re.compile(r"<!-- crew:v1 ([^>]*?) -->")
+CREW_SIGNATURE = re.compile(r"^— .+ \([^()\n]+\) · ", re.M)  # a role post's visible signature line (#2081)
 CI_OK, CI_BAD = {"SUCCESS", "NEUTRAL", "SKIPPED"}, {"FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED",
                                                     "STARTUP_FAILURE"}
 TRANSIENT_GH = re.compile(r"HTTP 5\d\d|time(d ?)?out|connection reset|unexpected EOF|TLS handshake", re.IGNORECASE)
@@ -204,13 +205,19 @@ def held_numbers(prs, issues):
     return sorted(held)
 
 
+def crew_post(body):
+    """A crew role post: it carries a crew signature line or a crew:v1 marker, so a shared owner login's post is no
+    owner answer (#2081)."""
+    return bool(CREW_SIGNATURE.search(body) or CREW_LINE.search(body))
+
+
 def owner_answers(prs, issues, owners, read, asked=()):
     """{"#n": owner comments (and PR reviews) on n} for each held n and each n with an open ask (asked) only, so the
     extra reads stay bounded (#394)."""
     pr_numbers, answers = {pr["number"] for pr in prs}, {}
     for n in sorted(set(held_numbers(prs, issues)) | set(asked)):
         item = read("pr" if n in pr_numbers else "issue", n, ["comments", "reviews"] if n in pr_numbers else ["comments"])
-        answers["#%d" % n] = sum((c.get("author") or {}).get("login") in owners
+        answers["#%d" % n] = sum((c.get("author") or {}).get("login") in owners and not crew_post(c.get("body") or "")
                                  for c in item.get("comments", []) + item.get("reviews", []))
     return answers
 
