@@ -293,6 +293,13 @@ class CurrentBriefs(unittest.TestCase):
         self.assertIn("Re-run each CLI repro pair at head and diff it; a named test command is the pair "
                       "for a command that only runs against test fakes (verification Q2).", reviewer)
 
+    def test_builder_pastes_guard_control_before_done(self):  # #2044
+        builder = " ".join(render()[0]["builder.md"].split())
+        step = ("Before `done:`, paste each new or changed guard's §3 fail-then-pass pair as captured, "
+                "via its shipped entry point, exits unmasked.")
+        self.assertIn(step, builder)
+        self.assertLess(builder.index(step), builder.index("5. Append `done: #<n> #<pr> <head-sha>`"))
+
     def test_builder_lead_deferral_and_block_reporting(self):
         text = " ".join(render()[0]["builder-lead.md"].split())
         for rule in ("lead report builder REASON REF...",

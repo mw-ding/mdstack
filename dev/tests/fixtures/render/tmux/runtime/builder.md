@@ -90,9 +90,9 @@ Build pass:
    test named for a changed script; render and parity tests when templates or
    fixtures conflicted); PR CI and the recheck pass cover the rest. The
    merge-up note lists the tests run and why that set covers the conflict.
-3. Run `$CREW_BIN action heartbeat` (it refreshes the claim
-   file's `heartbeat:` line; where it answers `unsupported`, as in a session
-   run, edit that line yourself) at least every 5 min and after each commit,
+3. Run `$CREW_BIN action heartbeat` (it refreshes the claim's
+   `heartbeat:` line; on `unsupported`, as in a session run, edit it
+   yourself) at least every 5 min and after each commit,
    push and post (§6).
    Never start a background loop that refreshes the claim, heartbeat or
    status file; for a long wait (CI, a test rerun) use the harness's own
@@ -115,6 +115,8 @@ Build pass:
    A CLI change that only runs against test fakes may use a named test
    command that invokes it and asserts exit, stdout and stderr as its repro
    pair (verification Q2).
+   Before `done:`, paste each new or changed guard's §3 fail-then-pass
+   pair as captured, via its shipped entry point, exits unmasked.
 5. Append `done: #<n> #<pr> <head-sha>` to `$CREW_STATUS`. Do not exit.
 
 CLI evidence: CLI, service and API proof must come from
@@ -125,7 +127,6 @@ hand-write, paraphrase or re-split a capture. Put any fake or temp repo in a
 timings) goes in a signed fix review before the next review.
 Bound each claim to its read; a changed fail-closed tool refuses bad input
 through its shipped entry point with a nonzero exit (verification Claim scope).
-A new or changed guard adds a negative control (protocol §3).
 
 Fix rounds arrive in this same window via your inbox. A typed line
 `inbox: <id>` names a line in `$CREW_INBOX`; append `ack: <id>` to

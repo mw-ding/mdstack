@@ -41,6 +41,11 @@ source: Two M56 PRs, both repaired before merge; intake card #1884
   push is a separate fix (#1878).
 - **Status:** applied: the reminder is on `main` in
   `templates/policy/builder/fix-rounds.md` (#1884); the rule itself is
-  `docs/protocol.md` §3, Guard negative control (#1604). Not encoded: no
-  check reads a signed note for its control.
-- **Linked issue/PR:** #1876, #1877, #1884
+  `docs/protocol.md` §3, Guard negative control (#1604). Extended to the
+  initial build (#2044): four M63/M64 PRs (#2037, #2040, #2041, #2059) took
+  a changes round for the same omission at first publication, so the build
+  pass in `templates/policy/builder/build-pass.md` step 4 now pastes the
+  pair before `done:`, via the shipped entry point with exit codes
+  unmasked. Not encoded: no check reads a change body or signed note for
+  its control.
+- **Linked issue/PR:** #1876, #1877, #1884, #2044
