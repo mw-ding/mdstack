@@ -193,6 +193,27 @@ class Verdict(ack.Ack):
         self.save()
         self.refused()
 
+    def test_docs_plus_fragment_takes_real_validation_from_the_validate_actor(self):  # #2075 AC2
+        docs_and_fragment = [{'filename': 'docs/guide.md', 'status': 'modified'},
+                             {'filename': 'changes/unreleased/7-guide.md', 'status': 'added'}]
+        self.skip()
+        self.data['files'] = docs_and_fragment
+        self.save()
+        self.assertIn('ineligible or unjustified validation skip', self.refused().stdout)
+        self.rec['pass'] = 'validate'
+        self.review_file.write_text(self.section('Review', 'review'))
+        Path(self.rec['verdict']).write_text(self.section('Validation', 'validate', extra=' validation=skipped') +
+                                             '\nskipped (flavor standard)\nReason: wording only.\n')
+        self.save()
+        self.assertIn('wrong actor pass', self.refused().stdout)
+        Path(self.rec['verdict']).write_text(self.section('Validation', 'validate') +
+                                             '\nBounded validation: check-repo.py and the docs tests for these paths.\n')
+        r = self.verdict()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        body = self.effects()[0]['body']
+        self.assertIn('pass=verdict pr=9 sha=%s base=%s round=1 verdict=pass' % (self.head, self.base), body)
+        self.assertNotIn('validation=skipped', body)
+
     def test_path_tightening_including_rename_source_refuses_skip(self):
         self.skip()
         with open(self.project, 'a') as out:
