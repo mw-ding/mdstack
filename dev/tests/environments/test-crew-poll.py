@@ -202,6 +202,17 @@ class PollDecide(unittest.TestCase):
         self.assertEqual(self.crew.owner_answers(prs, [], {"mw"}, read), {"#41": 0, "#171": 2})
         self.assertEqual(reads, [("issue", 41, ["comments"]), ("pr", 171, ["comments", "reviews"])])  # PR #300 is not held: unread
 
+    def test_owner_answers_skip_crew_posts_from_a_shared_owner_login(self):  # #2081
+        prs = fixture("prs-pending.json")
+        prs[0]["labels"] = [{"name": "crew:hold"}]
+        signed = {"author": {"login": "md-mt"}, "body": "TL;DR: x\n\n— 🔥 Ash (CTO) · md-mt · Claude Code · claude-opus-5-5\n"}
+        marked = {"author": {"login": "md-mt"}, "body": "x\n<!-- crew:v1 role=researcher pass=triage issue=171 -->"}
+        unsigned, owner = {"author": {"login": "md-mt"}, "body": "Yes, go ahead."}, {"author": {"login": "mw-ding"}, "body": "OK"}
+        owners, posts = {"mw-ding", "md-mt"}, {"comments": [signed, marked], "reviews": [signed]}
+        self.assertEqual(self.crew.owner_answers(prs, [], owners, lambda kind, n, fields: posts), {"#171": 0})
+        posts = {"comments": [signed, unsigned, owner], "reviews": [marked]}
+        self.assertEqual(self.crew.owner_answers(prs, [], owners, lambda kind, n, fields: posts), {"#171": 2})
+
     def test_changes_verdict_to_builder(self):
         self.assertEqual(self.only("prs-ci-passed.json", "prs-changes.json"),
                          [("review-changes-requested", "builder", ["#171", HEAD])])
