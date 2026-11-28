@@ -117,6 +117,8 @@ Build pass:
    pair (verification Q2).
    Before `done:`, paste each new or changed guard's §3 fail-then-pass
    pair as captured, via its shipped entry point, exits unmasked.
+   Note proof is a fenced block, an attachment URL or `N/A — because …`;
+   inline backticks alone fail `PROOF`.
 5. Append `done: #<n> #<pr> <head-sha>` to `$CREW_STATUS`. Do not exit.
 
 CLI evidence: CLI, service and API proof must come from
