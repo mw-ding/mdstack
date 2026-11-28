@@ -124,6 +124,43 @@ class Route(SpawnBase):
         self.assertEqual([e["event"] for e in events], ["builder-message", "builder-queued"])
         self.assertEqual(self.pending(), [])
 
+    def test_ready_issue_assigned_is_a_build_handoff_the_scheduler_ranks(self):  # #2032
+        bindir = os.path.join(self.tmp, "bin")
+        os.rename(os.path.join(bindir, "tmux"), os.path.join(bindir, "tmux-base"))
+        for name, text in (("tmux", FAKE_TMUX_PANES), ("ps", FAKE_PS)):
+            with open(os.path.join(bindir, name), "w") as f:
+                f.write(text)
+            os.chmod(os.path.join(bindir, name), 0o755)
+        self.env.update(FAKE_PANES=os.path.join(self.tmp, "panes.json"), FAKE_PS=os.path.join(self.tmp, "ps.json"))
+        self.put("render/runtime/builder-lead.md", "Manage the builder pool.\n")
+        inbox = os.path.join(self.state, "inbox", "ben-lead.jsonl")
+
+        def messages():
+            if not os.path.exists(inbox):
+                return []
+            with open(inbox) as f:
+                return [(m["kind"], m["refs"]) for m in map(json.loads, f)]
+        self.live["_issue"] = {"labels": [{"name": "crew:ready"}, {"name": "crew:solo"}]}  # solo: unchanged, no handoff
+        self.save()
+        self.queue(dict(event="issue-assigned", refs=["#7"]))
+        self.route()
+        self.assertEqual((messages(), self.pending()), ([], []))
+        self.live["_issue"] = {"labels": []}  # not ready: a work event, never a build (negative control)
+        self.save()
+        self.queue(dict(event="issue-assigned", refs=["#8"]))
+        self.route()
+        self.assertEqual([kind for kind, _ in messages()], ["work"])
+        self.live["_issue"] = {"labels": [{"name": "crew:ready"}]}
+        self.save()
+        self.queue(dict(event="issue-assigned", refs=["#7"]))
+        self.route()
+        self.assertEqual(messages()[1:], [("build", ["#7"])])
+        self.assertEqual(self.pending(), [])
+        r = self.crew("schedule", "decide", "--pool", "builder", "--project", self.project)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual([(a["ref"], a["kind"], a["class"]) for a in out["admit"] + out["deferred"]], [("#7", "build", 7)])
+
     def other_repo(self):
         """Repo B, acme/gadgets, beside A (acme/widgets): its own config and state; same issue 7, change 12, head, round."""
         path = os.path.join(self.project_dir, "gadgets.toml")

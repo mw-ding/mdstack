@@ -41,7 +41,8 @@ Its waiting gate-status blocks are consumed like a synthesizer's; its other
 `blocked:` lines (owner merge-ok, sensitive, holds, `main red`) stay queued for the coordinator; a clean
 `train-report` (all landed, `dropped=none stop=none`) is consumed. After its land's close-out, route queues the
 away-only Slack `land` message itself and hands `crew:ready` dependents to the builder lead; only dependents that are
-not ready still wake the coordinator.
+not ready still wake the coordinator. An `issue-assigned` record for a `crew:ready` item gets the same builder-lead
+`build` handoff (#2032); any other one stays a `work` event.
 Before any action a record must qualify (#1856): its `context` envelope is closed and names this team and repo
 (another project reference resolving to them) and agrees with its refs; without one, a team file's record must come
 from a run or lead in this repo's state, and a `done:` completion line must match the run it came from. The item or
@@ -809,6 +810,9 @@ def route_record(args, values, state, w):
                 return True
             w["consumer"] = "coordinator"
             return False
+        if event == "issue-assigned" and lead.enabled(state, "builder") and \
+                ready(values, "%s/%s" % (values["repo.owner"], values["repo.name"]), n):
+            return lead.handoff(args, "builder", "build", ["#%d" % n]) in (0, 4)  # as a ready dependent (#2032)
     if lead.enabled(state, pool) and (event in ("issue-assigned", "builder-message", "builder-queued") or w.get("reason") in ("stale", "dialog", "quota", "delivery")):
         return lead.event(args, pool, w) == 0
     if event == "pr-closed" and lead.enabled(state, "reviewer"):
