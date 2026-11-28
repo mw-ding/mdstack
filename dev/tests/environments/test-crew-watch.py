@@ -1179,7 +1179,7 @@ class Watch(LivenessBase):
         self.assertRegex(self.read(log), r"^crew: transient spawn failure \(\[Errno %d\] [^)]*\); retrying in 2s\n"
                          % errno.EAGAIN)
         p.send_signal(signal.SIGTERM)
-        p.wait(timeout=10)
+        p.communicate(timeout=10)
         self.assertFalse(os.path.exists(os.path.join(self.state, "wake", "watcher.pid")))
 
     def test_persistent_watcher_still_exits_on_a_non_transient_spawn_failure(self):  # #2050 negative control
