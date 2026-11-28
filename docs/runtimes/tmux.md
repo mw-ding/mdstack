@@ -48,7 +48,7 @@ binding claims no installed crew or live terminal adoption.
 | Q3 coordinator engine | Claude Code or Codex, chosen by profile; role engines by tier routing | [Q3](#q3-coordinator-engine) |
 | Q5 identities | Per-role identity from the profile, token derived inside the window at launch; single-identity rule from #111 | [Q5](#q5-identities) |
 | Q6 concurrency | Per-band caps, default 5 busy builders and 2 reviewer passes; serial land under `flock` | [Q6](#q6-concurrency) |
-| Q7 failure | Liveness probe from tmux that matches the run identity recorded at spawn (pane id, pane pid and that process's start time), plus watcher stale timers; restart only on `dead` / `missing` / `quota` (on the next eligible engine), plus one synthesizer respawn after a failed nudge | [Q7](#q7-failure) |
+| Q7 failure | Liveness probe from tmux that matches the run identity recorded at spawn (pane id, pane pid and that process's start time), plus watcher stale timers; restart only on `dead` / `missing` / `quota` (on the next eligible engine) / an idle transport error (same engine, #2089), plus one synthesizer respawn after a failed nudge | [Q7](#q7-failure) |
 | Worktree root, cleanup and provider (#316) | One root, `paths.worktree_root`, for every local run (`<n>-<sha7>-<role>-<pass>/`) in both runtimes; lifecycle reaping stays, plus the merged-only, dry-run-first [mdstack gc](#mdstack-gc) backstop; Git stays the only provider (treehouse considered, deferred) | [mdstack gc](#mdstack-gc) |
 
 ## Layout and naming
@@ -405,7 +405,8 @@ default starts at 2, still within the ceiling.
 | `dead` | Window present with the recorded pane id and pid, pane dead or harness gone, no `failed:` (nor `done:` for a reviewer or synthesizer run) | Restart once |
 | `missing` | Run record or claim present, and no window, or a window whose pane id, pane pid or that pid's start time differs from the run record | Restart once |
 | `quota` | Window present with the recorded run identity, pane live, and the run's own harness adapter's usage-limit line (`QUOTA`) on screen (#631) | Restart once, in place (same worktree, head, claim and inbox), on the next eligible engine in the role's order, skipping every engine the run exhausted; a reviewer whose PR head moved, or none left, refuses and escalates |
-| `ambiguous` | Probe failed, unexpected foreground process, a blocking prompt (trust, hooks review, Codex approval, Claude Code permission) or a fatal API error on screen, or wedge timer expired | Re-probe; after a bounded time escalate to the coordinator; never restart, except one kill-and-respawn of the synthesizer after a failed nudge (below) |
+| `alive`, transport error | `alive`, and the last line above the harness's idle composer is its adapter's transport-error line (`TRANSPORT`: a dropped stream or reset connection, never a refusal; #2089) | `mdstack watch` wakes `transport` once per run; restart once, on the same engine (in place when its worktree holds unlanded work); a second failure escalates |
+| `ambiguous` | Probe failed, unexpected foreground process, a blocking prompt (trust, hooks review, Codex approval, Claude Code permission) or a fatal API error or provider policy block on screen (the `dialog` wake carries the line; never restarted or moved to another engine, #2089), or wedge timer expired | Re-probe; after a bounded time escalate to the coordinator; never restart, except one kill-and-respawn of the synthesizer after a failed nudge (below) |
 
 **Failed nudge** (#308, #312). A window that `mdstack send` could not nudge
 (exit 4; a `dialog:` reason is a dialog, which this rule leaves alone) or
@@ -2988,7 +2989,9 @@ first: run it from the owner's terminal), for a team reference
 (`--project <team>.toml#<repo>`) and for an engine that cannot resume. Use it after
 setting `runtime.options.sandbox_env` on a crew that started without it.
 
-Restarts a run once: it refuses unless the run probes `dead` or `missing`,
+Restarts a run once: it refuses unless the run probes `dead`, `missing` or
+`quota`, or `alive` idle on its harness's transport-error line (same
+engine, #2089),
 refuses a run whose last status line is `failed:`, or `done:` for a
 reviewer or synthesizer run (a builder stays for fix rounds after `done:`,
 so a dead one restarts), and refuses a
