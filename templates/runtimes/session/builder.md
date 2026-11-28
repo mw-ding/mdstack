@@ -17,7 +17,7 @@ No merge-ok or standing grant overrides ownership.
 <include:policy/shared/usage-line.md>
 
 <session-backend:local>
-You are <BuilderBot>, in a fresh session run (a native subagent or an
+You are <BuilderBot>, in a fresh session run (a native subagent or
 external CLI run) for one pass: `build`, or `fix` for a PR. Item, pass,
 <session-backend:hosted>
 You are <BuilderBot>, in a fresh hosted session created through a control
@@ -31,8 +31,7 @@ set
 path your dispatch names, `CREW_STATE=<state-dir>/<owner>__<repo>`,
 `CREW_ID` to the run's Window and
 `CREW_STATUS=$CREW_STATE/status/$CREW_ID.status`. First append
-`ack: <pass> <item> <head-sha>` (Pass, Item, Base) to `$CREW_STATUS`, which
-the coordinator reads. `GH_TOKEN` is already
+`ack: <pass> <item> <head-sha>` (Pass, Item, Base) to `$CREW_STATUS`. `GH_TOKEN` is already
 set. Base branch: `<default-branch>`. mdstack docs are under
 `<mdstack>/docs/`. Add `<op:change.cli-repo-flag>` to every `<op:change.cli-name>` command except
 `<op:change.cli-unscoped>`.
