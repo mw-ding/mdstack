@@ -204,6 +204,7 @@ class Probe(LivenessBase):  # AC5
         self.assertEqual(self.probe(), "ambiguous")
 
     def test_quota_probes_quota_and_restarts_once_on_the_next_engine(self):  # G4 AC2 (#631)
+        fake_agy(os.path.join(self.tmp, "bin"))  # a host without agy would spawn the next engine instead
         sha = self.pr(9, "codex gpt-6.1-sol medium")
         with open(self.project, "a") as f:
             f.write('\n[engines.roles.reviewer]\norder = ["antigravity/gemini-4-neon", "claude-code/sonnet"]\n')
