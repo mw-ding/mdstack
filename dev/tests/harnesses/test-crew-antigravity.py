@@ -1,8 +1,9 @@
-"""Antigravity adapter tests (docs/specs/agy-runtime.md G1, #2115) using a fake `agy` and the tmux fixtures."""
+"""Antigravity adapter tests (docs/specs/agy-runtime.md G1 #2115, G4 #2118) using a fake `agy` and the tmux fixtures."""
 import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -62,6 +63,31 @@ class Fields(unittest.TestCase):
                                "core", "environments", "actions", "scripts", "harnesses/crew-harness.py"],
                               cwd=ROOT_DIR, capture_output=True, text=True).stdout
         self.assertEqual(hits, "")
+
+    def test_quota_and_transient_lines(self):  # G4 AC1: its own lines only (U3, U4 unverified)
+        mod = module()
+        quota = [line for line in screen("agy-quota").splitlines() if line.startswith("✕")] + [
+            "✕ [API Error: 429 individual quota reached for gemini-4-neon. Try again later.]"]
+        transient = [line for line in screen("agy-transient").splitlines() if "retrying" in line] + [
+            "Model unavailable (attempt 10/10), retrying in 60s", "✕ [API Error: 503 Service Unavailable]",
+            "✕ [API Error: 429 RESOURCE_EXHAUSTED: Resource has been exhausted (e.g. check quota).]"]
+        for line in quota:
+            self.assertRegex(line, mod.QUOTA)
+            self.assertNotRegex(line, mod.TRANSIENT)  # a quota is never retried
+            self.assertIsNone(re.match(mod.FATAL, line))
+        for line in transient:
+            self.assertRegex(line, mod.TRANSIENT)
+            self.assertNotRegex(line, mod.QUOTA)
+        for line in ["  ✕ Usage limit reached. Your quota resets in 4h 12m.",  # tool output, indented
+                     "+✕ Usage limit reached", "-✕ [API Error: 503 Service Unavailable]",  # a diff
+                     "> ✕ Usage limit reached", '"✕ [API Error: 429 individual quota reached"',  # quoted text
+                     "grep: Model unavailable (attempt 2/10), retrying in 12s", "Usage limit reached",
+                     "  ⠋ Model unavailable (attempt 2/10), retrying in 12s"]:
+            self.assertNotRegex(line, mod.QUOTA)
+            self.assertNotRegex(line, mod.TRANSIENT)
+
+    def test_no_usage_reader(self):  # G4 AC3: no token log (U5), so run-usage.py prints tokens n/a
+        self.assertFalse(hasattr(module(), "usage"))
 
 
 class Login(unittest.TestCase):  # AC3: option 3, Pro login or API key or Cloud; fails closed with a named cause
@@ -183,6 +209,30 @@ class Probe(LivenessBase):  # AC5
                 self.assertEqual(self.probe(), "ambiguous")
         self.set_pane(10, command="node")
         self.assertEqual(self.probe(), "ambiguous")
+
+    def test_quota_probes_quota_and_restarts_once_on_the_next_engine(self):  # G4 AC2 (#631)
+        fake_agy(os.path.join(self.tmp, "bin"))  # a host without agy would spawn the next engine instead
+        sha = self.pr(9, "codex gpt-6.1-sol medium")
+        with open(self.project, "a") as f:
+            f.write('\n[engines.roles.reviewer]\norder = ["antigravity/gemini-4-neon", "claude-code/sonnet"]\n')
+        name = "vera-9-r1-review"
+        r = self.spawn("reviewer", "--pr", "9", "--head", sha)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        index = self.record(name)["index"]
+        self.set_pane(index, command="agy", screen=screen("agy-transient"))
+        self.assertEqual(self.probe(name), "alive")  # a retry is not quota
+        self.set_pane(index, command="agy", screen=screen("agy-quota"))
+        self.assertEqual(self.probe(name), "quota")
+        r = self.crew("restart", name, "--project", self.project, "--timeout", "1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("exec claude --model sonnet", self.windows()[-1][-1])
+        rec = self.record(name)
+        self.assertEqual((rec["engine"], rec["harness"], rec["restarts"], rec["exhausted"]),
+                         ("claude-code", "claude", 1, ["antigravity"]))
+        self.set_pane(rec["index"], command="claude", screen="  ⎿  You've hit your limit · resets 3pm")
+        r = self.crew("restart", name, "--project", self.project, "--timeout", "1")
+        self.assertEqual(r.returncode, 1)  # once: a second quota escalates
+        self.assertIn("already restarted once; escalate", r.stdout)
 
 
 def agy_record(test, name="ben-7"):
