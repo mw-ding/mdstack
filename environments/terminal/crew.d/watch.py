@@ -84,7 +84,7 @@ import signal
 import subprocess
 import sys
 import time
-from crew_shared import BUSY, checkout, commands, CREW_BIN, dialog, ownership_module, ENGINE_CMD, foreground_matches, finished, GLYPHS, PROMPTS, gateway_error, harnesses, HERE, heartbeat, idle_builder, lead_state, load, paused, probe, proc, profile, queue_lock, quota_line, receipts, remember_pr, remote_run, ROOT, runs, TRANSIENT, tmux, transient_lines, transport_line, FATAL
+from crew_shared import BUSY, checkout, commands, CREW_BIN, dialog, ownership_module, ENGINE_CMD, foreground_matches, finished, GLYPHS, PROMPTS, gateway_error, harnesses, HERE, heartbeat, idle_builder, lead_state, load, paused, probe, proc, profile, queue_lock, quota_line, receipts, remember_pr, remote_run, ROOT, runs, team_module, TRANSIENT, tmux, transient_lines, transport_line, FATAL
 
 quota = load("crew_quota", "environments/terminal/crew.d/_quota.py")  # usage-limit records (#2143)
 
@@ -454,10 +454,14 @@ def scan(state, session, now, stale, seen, idle_ttl=1800, stuck_after=1800, idle
 
 
 def sessions(state):
-    """Every local session's (role, engine) by window, leads included: the sessions one account shares (#2143)."""
+    """Every local session's (role, engine) by window, leads included, across every repo registered in the team root:
+    the sessions one account shares (#2143)."""
     by_cmd = {cmd: engine for engine, cmd in ENGINE_CMD.items()}
+    top = team_module.root(state)
+    states = dict.fromkeys([state] + ([r["state"] for r in team_module.read(top)["repos"].values()] if top else []))
+    found = [run for s in states if os.path.isdir(s) for run in runs(s)] + list(commands()["lead"].records(state))
     return {name: (rec["role"], rec.get("engine") or by_cmd.get(rec.get("harness")))
-            for name, rec in list(runs(state)) + list(commands()["lead"].records(state)) if not remote_run.host_of(rec)}
+            for name, rec in found if not remote_run.host_of(rec)}
 
 
 def record_quota(state, session, name, rec, now, tz):

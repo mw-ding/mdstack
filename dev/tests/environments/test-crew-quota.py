@@ -84,6 +84,20 @@ class Quota(LivenessBase):
         capped = self.quota.next_probe(dict(unknown, probe_step=9), now + 900)
         self.assertEqual(capped["probe_at"], "2026-11-29T13:19:00Z")  # never past the 5-hour window
 
+    def test_detection_marks_same_account_sessions_in_every_team_repo(self):
+        top, beta = os.path.dirname(self.state), os.path.join(os.path.dirname(self.state), "acme__gadgets")
+        os.makedirs(os.path.join(beta, "runs"))
+        with open(os.path.join(beta, "runs", "ben-9.json"), "w") as f:
+            json.dump(dict(self.record("ben-7"), item="issue #9"), f)  # another repo's codex builder
+        with open(os.path.join(top, "team.json"), "w") as f:
+            json.dump({"team": "t", "repos": {"acme/widgets": {"project": self.project, "state": self.state},
+                                              "acme/gadgets": {"project": self.project, "state": beta}}}, f)
+        self.set_pane(10, screen=pane("codex-at"))
+        with mock.patch.dict(os.environ, self.env):
+            self.watch.record_quota(self.state, "crew-acme-widgets", "ben-7", self.record("ben-7"),
+                                    utc(2026, 11, 29, 8, 19), PT)
+        self.assertEqual(self.quota.waiting(top), {"ben-7": "2026-11-29T11:45:00Z", "ben-9": "2026-11-29T11:45:00Z"})
+
     def order(self, *engines):
         with open(self.project, "a") as f:
             f.write("\n[engines.default]\norder = [%s]\n" % ", ".join('"%s"' % e for e in engines))
@@ -177,21 +191,32 @@ class Quota(LivenessBase):
         rec = self.quota.records(self.state)["sam-lead"]
         self.assertEqual((rec["probe_step"], rec["probe_at"]), (1, "2026-11-29T09:04:05Z"))
 
-    def test_spawn_skips_an_account_out_of_quota(self):
-        self.order("codex/gpt-6.1-sol", "claude-code/opus")
+    def exhaust_codex(self):
         self.quota.detect(self.state, "sam-lead", "synthesizer-lead", "codex", "■ You've hit your usage limit. "
                           "Upgrade to Pro or try again in 2 days.", self.mod.time.time(), None, {})
+
+    def test_spawn_and_restart_skip_an_account_out_of_quota(self):
+        self.assertEqual(self.record("ben-7")["engine"], "codex")  # the tier's first engine
+        self.exhaust_codex()
+        r = self.spawn("builder", "--issue", "8")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotEqual(self.record("ben-8")["engine"], "codex")  # spawn never re-hits the wall
         with mock.patch.dict(os.environ, self.env):
-            spawn = self.mod.commands()["spawn"]
-            out = self.quota.exhausted(self.state, self.mod.time.time())
-            self.assertEqual(spawn.engine_order(self.mod.profile(self.args)[0], "default", out)[0][0], "claude-code")
-            self.assertEqual(self.mod.commands()["schedule"].lead_states(
-                "crew-acme-widgets", self.state, self.mod.profile(self.args)[0])["builder"], "missing")
+            values, _, state = self.mod.profile(self.args)
+            engine, _ = self.mod.commands()["restart"].next_engine(values, state, self.record("ben-7"), [])
+        self.assertNotEqual(engine, "codex")  # nor does a restart, with nothing exhausted by the run itself
+
+    def test_scheduler_counts_a_lead_in_quota_wait_as_down(self):
+        schedule = self.mod.commands()["schedule"]
+        self.exhaust_codex()
+        with mock.patch.dict(os.environ, self.env):
+            self.assertEqual(schedule.lead_states("crew-acme-widgets", self.state, self.mod.profile(self.args)[0])[
+                "builder"], "missing")
         self.quota.save(self.state, "ben-lead", dict(self.quota.records(self.state)["sam-lead"], window="ben-lead"))
         with mock.patch.dict(os.environ, self.env):
-            self.assertEqual(self.mod.commands()["schedule"].lead_states(
-                "crew-acme-widgets", self.state, self.mod.profile(self.args)[0])["builder"], "quota-wait")
-        self.assertIn("quota-wait", self.mod.commands()["schedule"].LEAD_DOWN)
+            self.assertEqual(schedule.lead_states("crew-acme-widgets", self.state, self.mod.profile(self.args)[0])[
+                "builder"], "quota-wait")
+        self.assertIn("quota-wait", schedule.LEAD_DOWN)
 
 
 if __name__ == "__main__":
