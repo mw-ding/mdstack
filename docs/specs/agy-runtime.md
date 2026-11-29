@@ -189,19 +189,23 @@ run writes `ack`, heartbeat and `done:` lines that `mdstack status` reads.
 
 ### G4: usage and quota (#2118)
 
-- **`QUOTA`:** `agy`'s own usage-limit line under the API key or Cloud mode
-  (U3), anchored as the Claude Code and Codex lines are. The run probes
-  `quota` and `mdstack restart` relaunches it once on the next eligible
-  engine in its role's order (#631). The Pro 5-hour and weekly quota does
-  not apply: the crew never runs on that login.
-- **`TRANSIENT`:** the retried 429 or 5xx line (U4), anchored so tool
-  output, file names, diffs and quoted text never match. A provider
-  `RESOURCE_EXHAUSTED` that `agy` retries is transient, not quota.
-- **`usage(directory, start)`:** reads the local session log (U5) for
-  `{input, cached, output, model}` since `start`, or returns `None`, so
-  `run-usage.py` prints `tokens n/a`. The interactive `/usage` command is
-  not driven: typing into a role pane competes with its turn. If U5 finds no
-  machine-readable log, `usage` stays undeclared and the docs say so.
+- **`QUOTA`:** `agy`'s own usage-limit line (U3), anchored at the line
+  start as the Codex line is: under the Pro login, its 5-hour limit and
+  weekly cap, shared across the family group; under the API key or Cloud
+  mode, the daily quota or spend cap `agy` reports at once instead of
+  retrying. The run probes `quota` and `mdstack restart` relaunches it once
+  on the next eligible engine in its role's order (#631).
+- **`TRANSIENT`:** the retried 429 or 5xx line and the retry countdown
+  (U4), anchored so tool output, file names, diffs and quoted text never
+  match. A provider `RESOURCE_EXHAUSTED` that `agy` retries is transient,
+  not quota.
+- **`usage(directory, start)`:** undeclared, so `run-usage.py` prints
+  `tokens n/a`. On `agy` 1.5.19 (U5, read on mbp2018 for #2118) an
+  interactive session writes no token log: its text log carries no counts,
+  and its conversation store is SQLite with protobuf blobs that have no
+  published schema. The interactive `/usage` command is not driven: typing
+  into a role pane competes with its turn. A reader waits for a documented,
+  machine-readable source.
 - **`TRANSPORT`:** not declared in M66 (a gap, as for Claude Code).
 
 ACs: (1) Recorded quota and transient pane fixtures match; tool output,
@@ -209,6 +213,12 @@ a diff and quoted text carrying the same words do not (negative controls).
 (2) A quota fixture probes `quota` and a restart test moves the run once to
 the next engine in its order. (3) A recorded log fixture yields the totals;
 an empty or missing log yields `None` and `tokens n/a`.
+
+**Build note (#2118):** the pane fixtures are composed from strings in the
+`agy` 1.5.19 binary until S1 records them live. With no token log (U5),
+`usage` is undeclared as above: every `antigravity` run prints
+`tokens n/a`, AC (3)'s second half, and its log fixture half waits for a
+readable source.
 
 ### G5: docs (#2119)
 
