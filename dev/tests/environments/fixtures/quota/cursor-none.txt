@@ -1,0 +1,6 @@
+  Cursor Agent
+  ~/wt/probe
+
+  > Read your brief at $CREW_BRIEF and follow it.
+
+Error: Monthly usage limit reached.

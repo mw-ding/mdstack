@@ -21,10 +21,11 @@ import re
 import shlex
 import time
 from crew_shared import (
-    commands, coordinator_window, ENGINE_CMD, harness, identity, LAUNCH, lead_state, probe, proc, profile,
+    commands, coordinator_window, ENGINE_CMD, harness, identity, LAUNCH, lead_state, load, probe, proc, profile,
     queue_lock, receipts, remember_pr, refuse_paused, repo_id, require_ownership, runs, show_icon, stop_pane, team_module, tmux,
     wait_harness, window_env, work_context)
 
+quota = load("crew_quota", "environments/terminal/crew.d/_quota.py")
 
 POOLS = {"builder": 2, "reviewer": 3, "synthesizer": 1}
 DEFERRALS = {"capacity", "load", "suites", "probe-unavailable"}
@@ -117,7 +118,12 @@ def ensure(args, role):
         name = values["identities.%s.name" % role].lower() + "-lead"
         index = POOLS[role]
         if rec:
-            action = recovery(probe(session, name, rec, windows), rec.get("restarts", 0))
+            liveness = probe(session, name, rec, windows)
+            if liveness == "quota" and name in quota.waiting(lead_state(state)):  # the watcher resumes it (#2143)
+                print("crew: lead %s in quota-wait until %s; its inbox is re-delivered on resume" % (
+                    name, quota.waiting(lead_state(state))[name] or "its next retry"))
+                return 0
+            action = recovery(liveness, rec.get("restarts", 0))
             if action == "none":
                 return 0
             if action == "blocked":
@@ -138,10 +144,11 @@ def ensure(args, role):
     return 0
 
 
-def start(args, values, session, state, role, name, restarts):
-    """Launch the pool lead in its window on the first engine of the default order and record it."""
+def start(args, values, session, state, role, name, restarts, pick=None):
+    """Launch the pool lead in its window on pick (engine, model, effort), else the first engine of the default
+    order, and record it with its engine."""
     home, path, index = lead_state(state), record_path(state, role), POOLS[role]
-    engine, model, effort = commands()["spawn"].pick_engine(values, "default")
+    engine, model, effort = pick or commands()["spawn"].pick_engine(values, "default")
     cwd = os.path.dirname(os.path.abspath(args.project.partition("#")[0]))
     brief = os.path.join(home, "leads", role + ".brief.md")
     os.makedirs(os.path.dirname(brief), exist_ok=True)
@@ -152,7 +159,7 @@ def start(args, values, session, state, role, name, restarts):
     env = window_env(values, home, role, name, brief, team_file or args.project)
     env.update(CREW_ROLE=role + "-lead", CREW_POOL=role, **{"CREW_TEAM": os.path.abspath(team_file)} if team_file else {})
     argv = harness(engine, model, effort, cwd, state, values["runtime.options.permission_mode"], values)
-    new = dict(name=name, index=index, role=role + "-lead", harness=ENGINE_CMD[engine],
+    new = dict(name=name, index=index, role=role + "-lead", harness=ENGINE_CMD[engine], engine=engine, model=model,
                restarts=restarts, start=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     save_record(path, new)
     try:
@@ -164,6 +171,25 @@ def start(args, values, session, state, role, name, restarts):
         raise
     new.update(identity(session, index))
     save_record(path, new)
+
+
+def relaunch(args, role, avoid=()):
+    """Relaunch the pool lead in place after a usage limit (#2143) on the first engine of the default order outside
+    avoid, keeping its inbox, acks and status and spending no restart; returns that engine. RuntimeError, with the
+    window untouched, when no engine is left."""
+    values, session, state = profile(args)
+    if not require_ownership(values, "write"):
+        raise RuntimeError("crew: ownership refuses a lead relaunch")
+    name = values["identities.%s.name" % role].lower() + "-lead"
+    with queue_lock(lead_state(state)):
+        pick = commands()["spawn"].pick_engine(values, "default", set(avoid) or None)
+        windows = dict((n, i) for i, n in tmux.list_windows(session))
+        if name in windows:
+            if stop_pane(session, windows[name]):
+                raise RuntimeError("crew: %s's process group survived the stop" % name)
+            tmux.kill_window(session, windows[name])
+        start(args, values, session, state, role, name, dict(records(state)).get(name, {}).get("restarts", 0), pick)
+    return pick[0]
 
 
 def handoff(args, role, kind, refs):
@@ -340,7 +366,7 @@ def retry_pending(args, name=None, recheck=False, admission=False):
     for worker, rec in records(state):
         if name is not None and worker != name:
             continue
-        messages = actionable(state, worker)
+        messages = [] if worker in quota.waiting(lead_state(state)) else actionable(state, worker)  # resumed (#2143)
         if messages and (recheck or admission):
             deferred = deferred_ids(state, worker)
             waiting = [m for m in messages if m["id"] in deferred]

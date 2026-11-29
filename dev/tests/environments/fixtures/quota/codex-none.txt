@@ -1,0 +1,11 @@
+  >_ OpenAI Codex (v0.164.0)
+     /tmp/wt/probe
+
+
+› Read your brief at $CREW_BRIEF and follow it.
+
+■ You've hit your usage limit.
+
+› Ask Codex to do anything
+
+  ? for shortcuts
