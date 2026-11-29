@@ -64,6 +64,8 @@ Non-blocking (yellow, follow-up, do not request changes for these):
 
 - CHANGELOG wording and non-normative prose;
 - template phrasing that does not change gate behaviour;
+- change size alone: a line count is never a finding, while scope creep
+  and mixed concerns still are (#2133);
 - adversarial script edge cases beyond the ACs. Defer them to the next
   milestone, unless an AC says the script must fail closed.
 
