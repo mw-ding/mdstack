@@ -337,8 +337,8 @@ Existing columns (`open_to_merge_min`, `ci_fix_rounds`, `escaped_defects`,
 
 ## Build issues
 
-Proposed follow-ups for the coordinator to file, about 100 lines each plus
-tests, in dependency order. Each adds its own CHANGELOG fragment. X1 and X2
+Proposed follow-ups for the coordinator to file, each with its tests, in
+dependency order. Each adds its own CHANGELOG fragment. X1 and X2
 change gates: they are `crew:sensitive` in mdstack and need the owner's
 per-change merge-ok (F6, F7).
 

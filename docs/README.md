@@ -240,10 +240,10 @@ the approval and principle 11 are in the
 8. **Sensitivity survives structural-only status.** A move touching a
    sensitive path still needs `crew:sensitive` and per-change owner merge-ok.
    Why: unchanged wording in a new place can still change gate reading.
-9. **Sequence by dependencies and changed hunks.** Aim near 100 authored
-   changed lines per PR, under 200 where practical, counting both sides of a
-   move; serialize overlapping hunks. Why: small, ordered slices review well
-   and avoid parallel rewrites.
+9. **Sequence by dependencies and changed hunks.** Serialize overlapping
+   hunks; one PR per issue in logical commits. Line count is information,
+   never a reason to split (#2133). Why: ordered moves avoid parallel
+   rewrites.
 10. **Guardrails prove mechanics, not meaning.** Green `check-repo.py` and
     link checks do not prove fragments, ownership or preserved meaning; keep
     old anchors and check destination headings by hand. Why: the checks do not
