@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -16,12 +17,13 @@ from crew_testlib import DeliveryBase, FAKE_COMPOSER, LivenessBase, ROOT_DIR, sc
 ADAPTER = os.path.join(ROOT_DIR, "harnesses", "antigravity", "adapter.py")
 POINTER = '"Read your brief at $CREW_BRIEF and follow it."'
 SENTINEL = "AIza" + "SentinelKeyValue000000000000000000000"  # built at run time; never in a file
-# auth status as the fake prints it per $FAKE_AGY_AUTH (U7 wording, unverified).
-AUTH = {"pro": "Signed in with Google as md@example.com (Google AI Pro)",
-        "api-key": "Authenticated with a Gemini API key",
-        "cloud": "Authenticated with Vertex AI (Google Cloud)",
-        "signed-out": "Not signed in. Run agy to sign in.",
-        "garbage": "\x1b[2Kunexpected"}
+# The --log-file line `agy models` writes per $FAKE_AGY_AUTH, as agy 1.5.20 logs it signed in (U7); api_key and gcp are
+# unverified (U14). Signed out it prints SIGN_IN_ERROR and exits 1, its log carrying no authMethod.
+AUTH = {"pro": "consumer", "api-key": "api_key", "cloud": "gcp", "garbage": ""}
+SIGN_IN_ERROR = "Error: Please sign in to view available models. Launch the CLI without arguments to sign in."
+LOG = ("W1129 15:09:37.738768 67 cache.go:169] error getting token source: You are not logged into Antigravity.\n"
+       "I1129 15:09:37.907323 1 server_oauth.go:221] applyAuthResult: email=md@example.com, authMethod=%s, "
+       "quotaProject=\n")
 
 
 def module(path=ADAPTER, name="antigravity_adapter"):
@@ -32,34 +34,44 @@ def module(path=ADAPTER, name="antigravity_adapter"):
 
 
 def fake_agy(bindir):
-    """agy: `auth status` prints $FAKE_AGY_AUTH's line and exits $FAKE_AGY_EXIT. A launch with --add-dir is a run's
-    turn under bypass: it acks its newest inbox id and appends a heartbeat and done: to $CREW_STATUS (U12). Anything
-    else exits 0."""
+    """agy: `--log-file <log> models` logs $FAKE_AGY_AUTH's method and exits $FAKE_AGY_EXIT, or signed out prints
+    agy's sign-in error and exits 1. A launch with --add-dir is a run's turn under bypass: it acks its newest inbox id
+    and appends a heartbeat and done: to $CREW_STATUS (U12). Anything else exits 0."""
     path = Path(bindir, "agy")
-    path.write_text("#!%s\nimport json, os, sys\nauth = %r\n"
-                    "if sys.argv[1:] == ['auth', 'status']:\n"
-                    " print(auth.get(os.environ.get('FAKE_AGY_AUTH', ''), ''))\n"
+    path.write_text("#!%s\nimport json, os, sys\nauth, log = %r, %r\n"
+                    "if sys.argv[1] == '--log-file' and sys.argv[3:] == ['models']:\n"
+                    " mode = os.environ.get('FAKE_AGY_AUTH', '')\n"
+                    " open(sys.argv[2], 'w').write(log %% auth[mode] if auth.get(mode) else log.splitlines()[0])\n"
+                    " if mode == 'signed-out':\n"
+                    "  sys.exit(print(%r, file=sys.stderr) or 1)\n"
+                    " print('gemini-4-neon-medium\\tGemini 4 Neon (Medium)')\n"
                     " sys.exit(int(os.environ.get('FAKE_AGY_EXIT', '0')))\n"
                     "if '--add-dir' in sys.argv:\n"
                     " msg = json.loads(open(os.environ['CREW_INBOX']).read().splitlines()[-1])['id']\n"
                     " with open(os.environ['CREW_STATUS'], 'a') as f:\n"
                     "  f.write('ack: %%s\\nheartbeat: 2026-11-29T08:00:00Z\\ndone: #7 #12 %%s\\n' %% (msg, 'a' * 40))\n"
-                    % (sys.executable, AUTH))
+                    % (sys.executable, AUTH, LOG, SIGN_IN_ERROR))
     path.chmod(0o755)
 
 
 class Fields(unittest.TestCase):
-    def test_role_argv_is_exact_with_no_secret_looking_argument(self):  # AC1
+    def test_role_argv_is_exact_with_no_secret_looking_argument(self):  # AC1; -i takes the pointer (U13)
         argv = module().role_argv("gemini-4-neon", "medium", "/w", "/s", ["--dangerously-skip-permissions"])
         self.assertEqual(argv, ["agy", "--model", "gemini-4-neon", "--effort", "medium", "--add-dir", "/s",
-                                "--dangerously-skip-permissions"])
+                                "--settings", '{"trustedWorkspaces": ["/w"]}', "--dangerously-skip-permissions", "-i"])
         self.assertFalse([a for a in argv if "key" in a.lower() or "=" in a])
+
+    def test_trust_screen_probe_pattern(self):  # U9: the 1.5.20 trust screen ends on the bare mode footer
+        head, foot = [tuple(map(re.compile, p)) for p in module().PROMPTS if "trust" in p[0]][0]
+        self.assertTrue(head.match("Do you trust the contents of this project?"))
+        self.assertTrue(foot.match("auto · Gemini 4 Neon · low"))
+        self.assertIsNone(foot.match("? for shortcuts                auto · Gemini 4 Neon · low".strip()))
 
     def test_discovered_and_no_core_module_names_it(self):  # AC6
         h = module(os.path.join(ROOT_DIR, "harnesses", "crew-harness.py"), "crew_harness_t")
         self.assertIn("antigravity", h.ENGINES)
         self.assertEqual(h.ENGINE_CMD["antigravity"], "agy")
-        self.assertEqual(h.login_status("antigravity"), ["agy", "auth", "status"])
+        self.assertEqual(h.login_status("antigravity"), ["agy", "models"])
         hits = subprocess.run(["git", "grep", "-l", "-i", "-w", "-e", "antigravity", "-e", "agy", "--", "cli",
                                "core", "environments", "actions", "scripts", "harnesses/crew-harness.py"],
                               cwd=ROOT_DIR, capture_output=True, text=True).stdout
@@ -116,9 +128,8 @@ class Login(unittest.TestCase):  # AC3: option 3, Pro login or API key or Cloud;
         self.assertEqual(self.check("cloud", GOOGLE_CLOUD_PROJECT="p"), ("ok", "agy login", "Google Cloud"))
 
     def test_fails_closed_with_a_named_cause(self):  # negative controls
-        self.assertEqual(self.check("signed-out", code="1"), ("fail", "agy login", "agy is not signed in"))
         self.assertEqual(self.check("signed-out"), ("fail", "agy login", "agy is not signed in"))
-        unreadable = ("fail", "agy login", "auth state unreadable from agy auth status")
+        unreadable = ("fail", "agy login", "auth state unreadable from agy models")
         self.assertEqual(self.check("garbage"), unreadable)
         self.assertEqual(self.check("pro", code="2"), unreadable)
         self.assertEqual(self.check("pro", path=os.path.join(self.tmp.name, "none")), unreadable)
@@ -143,8 +154,9 @@ class Spawn(SpawnBase):
         result = self.spawn("reviewer", "--pr", "9")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         launch = self.windows()[-1][-1]
-        self.assertTrue(launch.endswith("exec agy --model gemini-4-neon --effort medium --add-dir %s "
-                                        "--dangerously-skip-permissions %s" % (self.state, POINTER)), launch)
+        trust = shlex.quote(json.dumps({"trustedWorkspaces": [self.record("vera-9-r1-review")["worktree"]]}))
+        self.assertTrue(launch.endswith("exec agy --model gemini-4-neon --effort medium --add-dir %s --settings %s "
+                                        "--dangerously-skip-permissions -i %s" % (self.state, trust, POINTER)), launch)
         self.assertNotIn(SECRET, launch)
         self.assertEqual(self.record("vera-9-r1-review")["harness"], "agy")
 
@@ -273,9 +285,9 @@ class WakeComposer(SendBase):  # G3 AC1: a typed wake into the idle composer, co
         self.composer = os.path.join(self.tmp, "composer.json")
         self.env["FAKE_COMPOSER"] = self.composer
         idle = screen("agy-idle").splitlines()
-        self.placeholder = idle[-3].removeprefix("❱ ")
+        self.placeholder = idle[-3].removeprefix("> ")
         Path(self.composer).write_text(json.dumps({"history": idle[:-3], "draft": [], "enters": ["submit"],
-                                                   "glyph": "❱", "placeholder": self.placeholder,
+                                                   "glyph": ">", "placeholder": self.placeholder,
                                                    "below": idle[-2:]}))
 
     def test_idle_agy_composer_takes_the_wake_and_send_confirms_it(self):
@@ -284,7 +296,7 @@ class WakeComposer(SendBase):  # G3 AC1: a typed wake into the idle composer, co
         nudge = "inbox: " + self.inbox()[0]["id"]
         self.assertEqual([c[3:] for c in self.calls() if c[0] == "send-keys"], [["-l", nudge], ["Enter"]])
         c = json.loads(Path(self.composer).read_text())
-        self.assertEqual((c["draft"], c["history"][-1]), ([], "❱ " + nudge))  # left the composer, into the transcript
+        self.assertEqual((c["draft"], c["history"][-1]), ([], "> " + nudge))  # left the composer, into the transcript
         self.assertIn("sent ", r.stdout)
 
     def test_unsubmitted_wake_is_reported_not_retyped(self):  # negative control: the composer still holds it
