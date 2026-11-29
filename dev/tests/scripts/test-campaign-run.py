@@ -485,7 +485,7 @@ class A19LedgerTest(unittest.TestCase):
         ledger = os.path.join(self.A19, "ledger.json")
         p = self.replay(ledger)
         self.assertEqual(p.returncode, 0, p.stdout)
-        self.assertIn("A19: 6 harness x 21 rows, 2 backends x 10 rows;", p.stdout)
+        self.assertIn("A19: 7 harness x 21 rows, 2 backends x 10 rows;", p.stdout)
         with open(ledger) as fh:
             d = json.load(fh)
         d["harness"]["adapters"]["cursor"]["TRANSIENT"] = {"oracle": True, "tests": [
@@ -525,7 +525,7 @@ class A19LedgerTest(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(tmp, "runs")))
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         recs = [json.loads(line) for line in p.stdout.splitlines() if line.startswith("{")]
-        self.assertEqual(len(recs), 12)
+        self.assertEqual(len(recs), 14)
         self.assertTrue(all(r["result"] == "blocked" and r["block"].startswith("installation: ") for r in recs))
 
     def smoke_claude(self, tmp, trusted):

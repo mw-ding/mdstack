@@ -23,7 +23,7 @@ import shlex
 import subprocess
 import time
 from crew_shared import (
-    BANDS, brief_src, commands, coordinator_dir, coordinator_harness, coordinator_launch, coordinator_window, CREW_BIN, crew_render, ENGINE_CMD, fetch, finished,
+    BANDS, brief_src, commands, coordinator_dir, coordinator_harness, coordinator_launch, coordinator_window, CREW_BIN, crew_render, ENGINE_CMD, engine_env, fetch, finished,
     harness, harnesses, heartbeat, identity, kill_run, LAUNCH, load, main, own_pane, POINTER, probe, profile, receipts, remote_run, repo_id, ROLES, runs,
     sandbox_env, refuse_paused, show_icon, stop_pane, team_module, tmux, transport_line, unlanded, wait_harness, window_alias, window_env)
 
@@ -168,7 +168,9 @@ def relaunch(values, session, state, name, rec, items, timeout, project, restart
     if confined:
         env["TMPDIR"] = confine.tmpdir(wt)
     cwd = getattr(adapter, "role_cwd", lambda wt: wt)(wt)
-    tmux.new_window(session, index, name, cwd, env, LAUNCH % (shlex.join(argv), POINTER))
+    private = engine_env(values, rec["engine"])
+    tmux.new_window(session, index, name, cwd, env, LAUNCH % (shlex.join(argv), POINTER),
+                    **({"private_env": private} if private else {}))
     try:
         show_icon(values, session, index, rec["role"])
         wait_harness(session, index, name, rec["harness"], timeout)

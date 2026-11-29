@@ -117,12 +117,18 @@ def kill_session(name):
     tmux("kill-session", "-t", "=" + name)
 
 
-def new_window(name, index, window, cwd, env, command):
+def new_window(name, index, window, cwd, env, command, private_env=None):
     """Background window (focus stays on the coordinator); env holds names, paths and logins only, never tokens. Its
     $TMUX is WORKER_TMUX, so a bare `tmux kill-server` from the agent's shell misses the crew's server (#1475, #817);
-    crew commands never follow $TMUX (server())."""
-    flags = [x for k, v in dict(env, TMUX=WORKER_TMUX).items() for x in ("-e", "%s=%s" % (k, v))]
-    r = tmux("new-window", "-d", "-t", "=%s:%d" % (name, index), "-n", window, "-c", cwd, *flags, command)
+    crew commands never follow $TMUX (server()). private_env joins the window's environment across stdin, never
+    argv or a file (#2115)."""
+    flags = [x for k, v in dict(env, TMUX=WORKER_TMUX, **(private_env or {})).items() for x in ("-e", "%s=%s" % (k, v))]
+    args = ["new-window", "-d", "-t", "=%s:%d" % (name, index), "-n", window, "-c", cwd, *flags, command]
+    if private_env:
+        r = subprocess.run(["tmux", *server(), "source-file", "-"], input=shlex.join(args) + "\n", capture_output=True,
+                           text=True, env={k: v for k, v in os.environ.items() if k != "MDSTACK_INTERNAL"})
+    else:
+        r = tmux(*args)
     if r.returncode:
         raise RuntimeError("tmux new-window failed: " + r.stderr.strip())
 

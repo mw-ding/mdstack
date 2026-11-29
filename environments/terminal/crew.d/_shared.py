@@ -241,11 +241,23 @@ def launch_policy(engine, mode, values):
     return adapter, adapter.PERMISSION[mode]
 
 
+def engine_env(values, engine):
+    """The engine's [engines.env] variables from this environment, for the role window's private environment only,
+    never argv; RuntimeError naming the first unset one (#2115)."""
+    names = values.get("engines.env." + engine, [])
+    unset = [n for n in names if not os.environ.get(n)]
+    if unset:
+        raise RuntimeError("crew: %s needs %s set in the environment mdstack runs in ([engines.env])" % (
+            harnesses.ADAPTERS[engine].TITLE, unset[0]))
+    return {n: os.environ[n] for n in names}
+
+
 def harness(engine, model, effort, wt, state, mode, values, local=True, confined=False):
-    """Role window argv from the engine's adapter, after the core's launch policy. A local launch also asks the
-    adapter's launch_refusal for this host's effective uid; a remote one leaves that to the execution host (#738).
-    A confined builder run adds the adapter's CONFINED flags (#1252)."""
+    """Role window argv from the engine's adapter, after the core's launch policy and its [engines.env] check. A local
+    launch also asks the adapter's launch_refusal for this host's effective uid; a remote one leaves that to the
+    execution host (#738). A confined builder run adds the adapter's CONFINED flags (#1252)."""
     adapter, flags = launch_policy(engine, mode, values)
+    engine_env(values, engine)
     refusal = local and getattr(adapter, "launch_refusal", lambda *_: None)(mode, os.geteuid())
     if refusal:
         raise RuntimeError(refusal)

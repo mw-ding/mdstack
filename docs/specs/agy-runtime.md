@@ -26,18 +26,21 @@ it needs one stops and gets its own approval.
 
 - **Engine id:** `antigravity`. **Executable:** `agy`. **Title:** `Antigravity`.
   The id names the product, not the binary, as `claude-code` does.
-- **Auth mode:** the owner decision on
-  [#2113](https://github.com/mw-ding/mdstack/issues/2113#issuecomment-7247418445)
-  (option 2). Crew sessions use only a Gemini API key or Google Cloud
-  pay-as-you-go. The Google AI Pro login stays for MD's own interactive use.
+- **Auth mode:** option 3, the owner change on
+  [#2112](https://github.com/mw-ding/mdstack/issues/2112#issuecomment-7251540416)
+  ([#985 c7251540199](https://github.com/mw-ding/mdstack/issues/985#issuecomment-7251540199)),
+  which supersedes option 2 on
+  [#2113](https://github.com/mw-ding/mdstack/issues/2113#issuecomment-7247418445).
+  Crew sessions on mbp2018 run the local `agy` on MD's Google AI Pro login,
+  and the Gemini API key or Google Cloud pay-as-you-go path stays supported.
   Google's consumer-plan terms call wrapping `agy` in third-party agents
-  unsupported and a possible cause of account suspension, so the crew never
-  runs on that login. Option 3 (also allow the Pro login, at MD's risk) is an
-  additive follow-up on MD's word, not part of M66.
-- **Login check:** passes only when `agy` would authenticate with the
-  API key or Cloud credentials. It fails closed, with a message naming the
-  cause, when the active `agy` auth is a consumer Google login, when the
-  named variables are unset, or when the auth state cannot be read.
+  unsupported and a possible cause of account suspension; running on the Pro
+  login is MD's call.
+- **Login check:** passes when `agy` reports either a signed-in Google (Pro)
+  login or API-key or Cloud credentials, and names the active mode. It fails
+  closed, with a message naming the cause, only when `agy` is not signed in,
+  when the auth state cannot be read, or when the reported API-key or Cloud
+  mode has a named variable unset.
 - **Key source:** the profile names the environment variables by name only,
   in a new generic `[engines.env]` table: `antigravity = ["GEMINI_API_KEY"]`
   for the API key, or the Cloud variables U14 confirms. Values come only from
@@ -112,10 +115,11 @@ adapters, no `LAUNCH_RANK`; `LOGIN_STATUS` and `host_checks()`;
   and Muse do. Mapping them to `--mode accept-edits` and `--sandbox` is a
   follow-up after the live proof shows those modes can write `$CREW_STATUS`.
   `--mode plan` is never used: a plan-mode run cannot write state.
-- **Login:** the check runs `agy`'s read-only auth status (U7) with the
-  named variables present, and passes only on the API-key or Cloud method.
-  A consumer login, a missing variable or unreadable output fails, naming
-  the cause; the value is never printed.
+- **Login:** `host_checks()` runs `agy`'s read-only auth status (U7) and
+  passes on a Google (Pro) login or on the API-key or Cloud method, naming
+  the mode. A signed-out `agy`, unreadable output, or an unset variable in
+  the reported API-key or Cloud mode fails, naming the cause; neither the
+  output nor a value is printed.
 - **Key forwarding:** a generic `[engines.env]` table in `crew-config.py`
   (names only; any engine may use it, none is named in core). Spawn and
   restart hand each named variable to the role window without putting its
@@ -129,9 +133,10 @@ adapters, no `LAUNCH_RANK`; `LOGIN_STATUS` and `host_checks()`;
 ACs: (1) A unit test asserts the exact `role_argv` for one model and effort,
 with the pointer last and no secret-looking argument. (2) `auto` and `safe`
 are refused by `mdstack spawn` before a window opens, with the message.
-(3) The login check passes on a fake reporting API-key auth, and fails with
-a named cause on a fake reporting a consumer login, on an unset variable and
-on unreadable output (negative controls). (4) A spawn test with a sentinel
+(3) The login check passes on a fake reporting Pro login and on a fake
+reporting API-key auth, and fails with a named cause on a signed-out fake,
+on unreadable output and on an unset variable in API-key mode (negative
+controls). (4) A spawn test with a sentinel
 value in the named variable finds it in the window's environment and in no
 recorded argv, brief, log or status line; with the variable unset, spawn
 refuses. (5) Each `PROMPTS` fixture probes `ambiguous`, never `alive`.
@@ -290,7 +295,7 @@ in `[engines.env]` in the environment the crew starts from.
 
 ## 6. Not in M66
 
-The Pro login for crew sessions (option 3), the `auto` and `safe` permission
-modes, `antigravity` builders, leads, synthesizer or coordinator, the
-`xhigh` effort, a `TRANSPORT` line, a code-review skill,
-`mdstack bootstrap --harness antigravity`, and any default tier order change.
+The `auto` and `safe` permission modes, `antigravity` builders, leads,
+synthesizer or coordinator, the `xhigh` effort, a `TRANSPORT` line, a
+code-review skill, `mdstack bootstrap --harness antigravity`, and any
+default tier order change.

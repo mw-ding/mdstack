@@ -729,6 +729,129 @@
       "scripts/test-run-usage.py:test_no_reader_or_no_log_is_na"
      ]
     }
+   },
+   "antigravity": {
+    "spec": "docs/specs/agy-runtime.md#g1-adapter-2115",
+    "EXECUTABLE": {
+     "oracle": true,
+     "tests": [
+      "harnesses/test-crew-antigravity.py:test_discovered_and_no_core_module_names_it"
+     ]
+    },
+    "ENGINE_RANK": {
+     "oracle": true,
+     "tests": [
+      "harnesses/test-crew-antigravity.py:test_discovered_and_no_core_module_names_it"
+     ]
+    },
+    "LOGIN_STATUS": {
+     "oracle": true,
+     "tests": [
+      "harnesses/test-crew-antigravity.py:test_discovered_and_no_core_module_names_it"
+     ]
+    },
+    "PERMISSION": {
+     "oracle": true,
+     "tests": [
+      "harnesses/test-crew-antigravity.py:test_auto_and_safe_refuse_before_a_window"
+     ]
+    },
+    "role_argv": {
+     "oracle": true,
+     "tests": [
+      "harnesses/test-crew-antigravity.py:test_role_argv_is_exact_with_no_secret_looking_argument",
+      "harnesses/test-crew-antigravity.py:test_reviewer_launch_line_has_the_pointer_last"
+     ]
+    },
+    "role_cwd": {
+     "default": true,
+     "tests": [
+      "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter"
+     ]
+    },
+    "builder_checks": {
+     "default": true,
+     "tests": [
+      "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter"
+     ]
+    },
+    "launch_refusal": {
+     "default": true,
+     "tests": [
+      "harnesses/test-harness-adapters.py:test_claude_root_bypass_refused_locally_not_for_remote"
+     ]
+    },
+    "coordinator_argv": {
+     "unsupported": "No `coordinator_argv` and no `RESUME` (§2)."
+    },
+    "coordinator_setup": {
+     "unsupported": "No turn-end guard and no `coordinator_setup`: no coordinator runs on `agy`.",
+     "spec": "docs/specs/agy-runtime.md#g3-wake-idle-and-status-2117"
+    },
+    "host_checks": {
+     "oracle": true,
+     "tests": [
+      "harnesses/test-crew-antigravity.py:test_passes_naming_the_active_mode",
+      "harnesses/test-crew-antigravity.py:test_fails_closed_with_a_named_cause",
+      "environments/test-crew-doctor.py:test_doctor_passes_naming_the_mode",
+      "environments/test-crew-doctor.py:test_doctor_fails_closed_with_a_named_cause",
+      "environments/test-crew-doctor.py:test_up_refuses_on_a_signed_out_agy"
+     ]
+    },
+    "PROCESS": {
+     "default": true,
+     "tests": [
+      "harnesses/test-crew-antigravity.py:test_dialogs_and_fatal_line_probe_ambiguous"
+     ]
+    },
+    "PROMPTS": {
+     "oracle": true,
+     "tests": [
+      "harnesses/test-crew-antigravity.py:test_dialogs_and_fatal_line_probe_ambiguous"
+     ]
+    },
+    "PERMISSION_PROMPTS": {
+     "default": true,
+     "tests": [
+      "environments/test-crew-watch.py:test_scan_bypass_permission_prompt_names_class_and_line"
+     ]
+    },
+    "BUSY": {
+     "gap": "`COMPOSER` (U1) and `BUSY` (U2)",
+     "spec": "docs/specs/agy-runtime.md#g3-wake-idle-and-status-2117",
+     "tests": []
+    },
+    "TRANSIENT": {
+     "gap": "the retried 429 or 5xx line (U4)",
+     "spec": "docs/specs/agy-runtime.md#g4-usage-and-quota-2118",
+     "tests": []
+    },
+    "QUOTA": {
+     "gap": "`agy`'s own usage-limit line under the API key or Cloud mode (U3)",
+     "spec": "docs/specs/agy-runtime.md#g4-usage-and-quota-2118",
+     "tests": []
+    },
+    "TRANSPORT": {
+     "gap": "not declared in M66 (a gap, as for Claude Code).",
+     "spec": "docs/specs/agy-runtime.md#g4-usage-and-quota-2118",
+     "tests": []
+    },
+    "install_targets": {
+     "gap": "`mdstack bootstrap --harness antigravity`",
+     "spec": "docs/specs/agy-runtime.md#6-not-in-m66",
+     "tests": []
+    },
+    "sandbox_roots": {
+     "default": true,
+     "tests": [
+      "environments/test-crew-doctor.py:test_adapter_declared_roots"
+     ]
+    },
+    "usage": {
+     "gap": "reads the local session log (U5)",
+     "spec": "docs/specs/agy-runtime.md#g4-usage-and-quota-2118",
+     "tests": []
+    }
    }
   }
  },
@@ -1081,6 +1204,26 @@
  },
  "live": {
   "spec": "docs/campaign-scenarios/A19.md#a19",
+  "antigravity/herdr": {
+   "block": {
+    "installation": "not installed: agy is not on the build hosts' PATH (docs/specs/agy-runtime.md §4)",
+    "version": "agy 1.5.19 per #2112 (not launched)",
+    "account": "not checked",
+    "sandbox": "not reached",
+    "policy": "the S1 live smoke on mbp2018 runs it (#2121)"
+   },
+   "link": "https://github.com/mw-ding/mdstack/issues/2121"
+  },
+  "antigravity/tmux": {
+   "block": {
+    "installation": "not installed: agy is not on the build hosts' PATH (docs/specs/agy-runtime.md §4)",
+    "version": "agy 1.5.19 per #2112 (not launched)",
+    "account": "not checked",
+    "sandbox": "not reached",
+    "policy": "the S1 live smoke on mbp2018 runs it (#2121)"
+   },
+   "link": "https://github.com/mw-ding/mdstack/issues/2121"
+  },
   "claude-code/herdr": {
    "fail": "ready: no ready line (run missing); the run exits 71 under the shared herdr server's inherited seatbelt sandbox, from an owner shell too",
    "finding": "https://github.com/mw-ding/mdstack/issues/1469",

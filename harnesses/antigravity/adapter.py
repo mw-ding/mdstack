@@ -1,0 +1,52 @@
+"""Antigravity harness adapter (docs/specs/agy-runtime.md G1). Values marked (Un) are unverified on the real CLI until
+the S1 live smoke (spec §4): the launch flags (U10, U12, U13), bypass (U11), the auth status command and its wording
+(U7, U8, U14), the dialog screens (U9) and the fatal error line (U4). The foreground name is `agy` (U6); a Node
+launcher's `node` probes ambiguous. No coordinator_argv and no RESUME: no coordinator runs on agy (spec §2)."""
+import os
+import re
+import subprocess
+
+EXECUTABLE = "agy"
+TITLE = "Antigravity"
+ENGINE_RANK = 6
+LOGIN_STATUS = ["auth", "status"]  # (U7)
+PERMISSION = {"bypass": ["--dangerously-skip-permissions"]}  # (U11)
+PERMISSION_REFUSAL = ("crew: Antigravity supports only permission_mode=bypass; auto and safe wait for a live proof "
+                      "that --mode accept-edits and --sandbox can write the run's status file")
+# First-run, workspace-trust and sign-in screens (U9): a run waiting at one probes ambiguous; none is answered.
+PROMPTS = [(r"Welcome to Antigravity\b.*", r"Press Enter to continue$"),
+           (r"Do you trust the files in this (?:folder|workspace)\?$", r"Enter to confirm · Esc to cancel$"),
+           (r"Sign in with Google\b.*", r"Esc to cancel$")]
+FATAL = r"✕ \[API Error: 4(?!29)\d\d\b"  # its own non-retried API error line (U4)
+# auth status wording (U7): signed out first, so "not signed in with Google" never reads as a login.
+SIGNED_OUT = re.compile(r"\bnot (?:signed|logged) in\b", re.I)
+AUTH_MODES = [(re.compile(r"\b(?:signed|logged) in (?:as|with Google)\b", re.I), "Google (Pro) login", ()),
+              (re.compile(r"\bGemini API key\b", re.I), "Gemini API key", ("GEMINI_API_KEY",)),
+              (re.compile(r"\b(?:Vertex AI|Google Cloud)\b", re.I), "Google Cloud", ("GOOGLE_CLOUD_PROJECT",))]  # U14
+
+
+def role_argv(model, effort, wt, state, flags):
+    """--add-dir state: the run reads its brief and writes $CREW_STATUS there (U12). The core's launch line appends
+    the pointer last (U13)."""
+    return ["agy", "--model", model, "--effort", effort, "--add-dir", state, *flags]
+
+
+def host_checks():
+    """The login check (spec §1, option 3): passes on a signed-in Google (Pro) login or on API-key or Cloud auth,
+    naming the active mode. Fails closed, naming the cause, when agy is signed out, its auth state cannot be read, or
+    the reported API-key or Cloud mode has a variable unset. Neither the output nor a value is printed."""
+    hint = "run agy once and sign in, or export the API-key or Cloud variables before mdstack up"
+    try:
+        r = subprocess.run([EXECUTABLE, *LOGIN_STATUS], capture_output=True, text=True, timeout=30)
+        out = r.stdout + r.stderr
+    except (OSError, subprocess.TimeoutExpired):
+        r, out = None, ""
+    if r is not None and SIGNED_OUT.search(out):
+        return [("fail", "agy login", "agy is not signed in", hint)]
+    mode = next((m for m in AUTH_MODES if m[0].search(out)), None) if r is not None and r.returncode == 0 else None
+    if mode is None:
+        return [("fail", "agy login", "auth state unreadable from agy %s" % " ".join(LOGIN_STATUS), hint)]
+    unset = [name for name in mode[2] if not os.environ.get(name)]
+    if unset:
+        return [("fail", "agy login", "%s mode with %s unset" % (mode[1], ", ".join(unset)), hint)]
+    return [("ok", "agy login", mode[1], "")]

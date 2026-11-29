@@ -76,7 +76,9 @@ def pane_id(name, index):
     return panes[0]["pane_id"]
 
 
-def new_window(name, index, window, cwd, env, command):
+def new_window(name, index, window, cwd, env, command, private_env=None):
+    if private_env:
+        raise RuntimeError("herdr: private role environment unsupported")
     if workspace(name, index):
         raise RuntimeError("herdr: run index occupied")
     flags = [a for k, v in env.items() for a in ("--env", "%s=%s" % (k, v))]
