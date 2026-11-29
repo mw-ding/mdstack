@@ -395,6 +395,18 @@ def check_choice(err, path, value, choices):
         err(path, "unknown value %r (expected one of: %s)" % (value, ", ".join(choices)))
 
 
+def engine_refusal(engine, model=None, role=None):
+    """Why an engine's adapter refuses this slot, else None: a model outside its MODELS, when it declares them, or,
+    when it declares ROLES, any slot but one of those roles' own orders (role None: a tier order or fallback_engine)."""
+    adapter = harnesses.ADAPTERS.get(engine)
+    models, roles = getattr(adapter, "MODELS", None), getattr(adapter, "ROLES", None)
+    if model is not None and models and model not in models:
+        return "unknown %s model %r (known: %s)" % (engine, model, ", ".join(models))
+    if roles and role not in roles:
+        return "%s runs only in the %s orders (engines.roles.<role>.order)" % (engine, " and ".join(roles))
+    return None
+
+
 def check_choices(err, path, values, choices):
     for i, value in enumerate(values):
         check_choice(err, "%s[%d]" % (path, i), value, choices)
@@ -754,6 +766,8 @@ def validate_flavor(profile, err):
             for i, entry in enumerate(route.get("order", [])):
                 if entry.partition("/")[0] not in ENGINES or not entry.partition("/")[2]:
                     err(path + ".engines.%s.order[%d]" % (tier, i), "expected an allowed <engine>/<model>; never Cursor")
+                elif (why := engine_refusal(*entry.split("/", 1))):
+                    err(path + ".engines.%s.order[%d]" % (tier, i), why)
         if knobs.get("base") in FLAVOR_PRESETS and name not in FLAVOR_PRESETS:
             resolved[name] = dict(FLAVOR_PRESETS[knobs["base"]], **{k: v for k, v in knobs.items() if k != "base"})
     check_choice(err, "flavor.name", flavor.get("name"), list(resolved))
@@ -1107,6 +1121,8 @@ def validate(profile, err, backends=BACKENDS, pack_dir=None, item=None, status_i
                                                                env=(dict, None), **{t: req for t in TIER_EFFORT}))
         for source in sources:
             check_choice(err, "engines." + source, eng.get(source), harnesses.LAUNCHABLE)
+            if (why := engine_refusal(eng.get(source), role=source)):
+                err("engines." + source, why)
         # Variable names a role window of the engine receives from the launching environment, never a value (#2115).
         for engine, names in check_table(err, "engines.env", eng.get("env", {}),
                                          {e: ("list[str]", None) for e in ENGINES}).items():
@@ -1114,6 +1130,8 @@ def validate(profile, err, backends=BACKENDS, pack_dir=None, item=None, status_i
                 if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
                     err("engines.env.%s[%d]" % (engine, i), "expected an environment variable name, never a value")
         check_choice(err, "engines.fallback_engine", eng.get("fallback_engine"), ENGINES)
+        if (why := engine_refusal(eng.get("fallback_engine"))):
+            err("engines.fallback_engine", why)
         for tier in TIER_EFFORT:
             if tier in eng:
                 t = check_table(err, "engines." + tier, eng[tier], {"order": ("list[str]", REQUIRED), "effort": (str, None)})
@@ -1122,6 +1140,8 @@ def validate(profile, err, backends=BACKENDS, pack_dir=None, item=None, status_i
                     if entry.partition("/")[0] not in ENGINES or not entry.partition("/")[2]:
                         err("engines.%s.order[%d]" % (tier, i), "unknown engine %r (expected <engine>/<model>, engine one of: %s)"
                             % (entry.partition("/")[0], ", ".join(ENGINES)))
+                    elif (why := engine_refusal(*entry.split("/", 1))):
+                        err("engines.%s.order[%d]" % (tier, i), why)
         spawned = [r for r, v in ROLE_REGISTRY.items() if v["engine_source"] == "tier"]
         overrides = check_table(err, "engines.roles", eng.get("roles", {}), {r: (dict, None) for r in spawned})
         for role, table in overrides.items():  # a role's order beats its tier's (#597)
@@ -1130,6 +1150,8 @@ def validate(profile, err, backends=BACKENDS, pack_dir=None, item=None, status_i
                 if entry.partition("/")[0] not in ENGINES or not entry.partition("/")[2]:
                     err("engines.roles.%s.order[%d]" % (role, i), "unknown engine %r (expected <engine>/<model>, engine one of: %s)"
                         % (entry.partition("/")[0], ", ".join(ENGINES)))
+                elif (why := engine_refusal(*entry.split("/", 1), role=role)):
+                    err("engines.roles.%s.order[%d]" % (role, i), why)
     if "paths" in top:
         check_table(err, "paths", top["paths"], {"state_dir": (str, REQUIRED), "worktree_root": (str, REQUIRED), "toolchain_bin": (str, None),
                                                   "live_dir": (str, None), "mdstack": (str, None), "pack": (str, None),

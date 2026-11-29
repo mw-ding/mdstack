@@ -1,7 +1,9 @@
 """Antigravity harness adapter (docs/specs/agy-runtime.md G1). Values marked (Un) are unverified on the real CLI until
 the S1 live smoke (spec §4): the launch flags (U10, U12, U13), bypass (U11), the auth status command and its wording
 (U7, U8, U14), the dialog screens (U9) and the fatal error line (U4). The foreground name is `agy` (U6); a Node
-launcher's `node` probes ambiguous. No coordinator_argv and no RESUME: no coordinator runs on agy (spec §2)."""
+launcher's `node` probes ambiguous. No coordinator_argv and no RESUME: no coordinator runs on agy (spec §2).
+MODELS and ROLES (G2): an order names the base model and the tier's effort passes through as --effort (U10); config
+validation refuses another model, an effort-suffixed id, and any order but the reviewer's and researcher's."""
 import os
 import re
 import subprocess
@@ -9,6 +11,8 @@ import subprocess
 EXECUTABLE = "agy"
 TITLE = "Antigravity"
 ENGINE_RANK = 6
+MODELS = ("gemini-4-neon",)  # (U10)
+ROLES = ("reviewer", "researcher")
 LOGIN_STATUS = ["auth", "status"]  # (U7)
 PERMISSION = {"bypass": ["--dangerously-skip-permissions"]}  # (U11)
 PERMISSION_REFUSAL = ("crew: Antigravity supports only permission_mode=bypass; auto and safe wait for a live proof "
