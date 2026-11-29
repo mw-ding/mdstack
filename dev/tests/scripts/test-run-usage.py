@@ -107,6 +107,8 @@ class RunUsageTest(unittest.TestCase):
         self.assertEqual(self.run_usage("--run", self.record()), (0, "Run: 23m 10s · tokens n/a · opus (high)", ""))
         self.assertEqual(self.run_usage("--run", self.record(engine="codex")),
                          (0, "Run: 23m 10s · tokens n/a · opus (high)", ""))
+        self.assertEqual(self.run_usage("--run", self.record(engine="antigravity", model="gemini-4-neon", effort="medium")),
+                         (0, "Run: 23m 10s · tokens n/a · gemini-4-neon (medium)", ""))  # #2118: no token log (U5)
 
     def test_unreadable_log_is_na_without_path(self):
         self.claude_logs()

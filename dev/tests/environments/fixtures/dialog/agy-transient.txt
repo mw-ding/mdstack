@@ -1,0 +1,9 @@
+
+ Antigravity CLI 1.5.19 · gemini-4-neon (medium)
+ ~/wt/probe
+
+> Read your brief at $CREW_BRIEF and follow it.
+
+⠋ Model unavailable (attempt 2/10), retrying in 12s
+
+ esc to interrupt
