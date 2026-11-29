@@ -530,8 +530,8 @@ enabled on a repo with untrusted filers.
 
 ## Build issues
 
-Filed into M24 in this order, about 100 lines each plus tests. Each adds its
-own CHANGELOG fragment.
+Filed into M24 in this order, each with its tests. Each adds its own
+CHANGELOG fragment.
 
 | ID | Issue | Scope | Depends on |
 |---|---|---|---|

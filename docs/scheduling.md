@@ -393,8 +393,8 @@ the repo each message names, through the same predicates and one ledger.
 
 ## Build issues
 
-Proposed follow-ups for the coordinator to file, about 100 lines each plus
-tests, in dependency order. Each adds its own CHANGELOG fragment.
+Proposed follow-ups for the coordinator to file, each with its tests, in
+dependency order. Each adds its own CHANGELOG fragment.
 
 | ID | Scope | Depends on |
 |---|---|---|
