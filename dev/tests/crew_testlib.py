@@ -82,19 +82,22 @@ FAKE_TMUX = textwrap.dedent("""\
 
 # A tmux wrapper with a composer model in $FAKE_COMPOSER: `-l` text joins the draft's last line, C-u clears a line
 # and then joins it to the one above (as in Codex and Claude Code), Enter takes the next of `enters` (the last one
-# repeats): `submit` moves the draft into the transcript, `newline` adds a line. Every other call goes to the base fake.
+# repeats): `submit` moves the draft into the transcript, `newline` adds a line. `glyph` and `placeholder` draw another
+# harness's composer (default Codex's). Every other call goes to the base fake.
 FAKE_COMPOSER = textwrap.dedent("""\
     #!/usr/bin/env python3
     import json, os, sys
     full = sys.argv[1:]
     args = full[2:] if full[:1] in (["-L"], ["-S"]) else full  # the crew's server (#818) goes on to the base fake
     c = json.load(open(os.environ["FAKE_COMPOSER"]))
+    glyph = c.get("glyph", "›")
     def rows(draft):
-        return ["› " + draft[0]] + ["  " + line for line in draft[1:]]
+        return [glyph + " " + draft[0]] + ["  " + line for line in draft[1:]]
     if args[0] in ("capture-pane", "display-message") and (args[0] == "capture-pane" or "#{cursor_x}" in args[-1]):
         with open(os.environ["FAKE_TMUX_LOG"], "a") as f:
             f.write(json.dumps(args) + "\\n")
-        screen = c["history"] + [""] + (rows(c["draft"]) if c["draft"] else ["› Ask Codex to do anything"])
+        screen = c["history"] + [""] + (rows(c["draft"]) if c["draft"] else
+                                        [glyph + " " + c.get("placeholder", "Ask Codex to do anything")])
         x = 2 + len(c["draft"][-1]) if c["draft"] else 2
         print("\\n".join([r.rstrip() for r in screen] + c.get("below", ["", "  ? for shortcuts"]))
               if args[0] == "capture-pane" else "%d %d" % (x, len(screen) - 1))

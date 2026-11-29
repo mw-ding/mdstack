@@ -1,8 +1,9 @@
 """Antigravity harness adapter (docs/specs/agy-runtime.md G1). Values marked (Un) are unverified on the real CLI until
 the S1 live smoke (spec §4): the launch flags (U10, U12, U13), bypass (U11), the auth status command and its wording
-(U7, U8, U14), the dialog screens (U9) and the fatal, retried and usage-limit lines (U3, U4). The foreground name is
-`agy` (U6); a Node launcher's `node` probes ambiguous. No coordinator_argv and no RESUME: no coordinator runs on agy
-(spec §2). No usage reader (U5): agy 1.5.19 keeps no token log, only schema-less protobuf blobs in its SQLite
+(U7, U8, U14), the dialog screens (U9), the fatal, retried and usage-limit lines (U3, U4), the composer glyph (U1) and
+the busy text (U2). The foreground name is `agy` (U6); a Node launcher's `node` probes ambiguous. No coordinator_argv,
+no RESUME and no coordinator_setup: no coordinator runs on agy (spec §2), so no turn-end guard; a typed `inbox:` line
+wakes a run (G3). No usage reader (U5): agy 1.5.19 keeps no token log, only schema-less protobuf blobs in its SQLite
 conversation store, so run-usage.py prints `tokens n/a`. No TRANSPORT line (spec §6).
 MODELS and ROLES (G2): an order names the base model and the tier's effort passes through as --effort (U10); config
 validation refuses another model, an effort-suffixed id, and any order but the reviewer's and researcher's."""
@@ -32,6 +33,9 @@ QUOTA = re.compile(r"^✕ (?:\[API Error: 429\b.*)?" + LIMIT)
 # RESOURCE_EXHAUSTED that agy retries is transient, not quota.
 TRANSIENT = re.compile(r"^(?:[\u2800-\u28ff] )?Model unavailable \(attempt \d+/\d+\), retrying in \d+s\b|"
                        r"^✕ \[API Error: (?:429|5\d\d)\b(?!.*%s)" % LIMIT)
+# Distinct from every other adapter's glyph, so a wrong guess leaves an agy pane ambiguous, never another one idle (U1).
+COMPOSER = "❱"
+BUSY = re.compile(r"\(esc to cancel, \d+s\)")  # a lowercased screen mid-turn; never a dialog's "esc to cancel" (U2)
 # auth status wording (U7): signed out first, so "not signed in with Google" never reads as a login.
 SIGNED_OUT = re.compile(r"\bnot (?:signed|logged) in\b", re.I)
 AUTH_MODES = [(re.compile(r"\b(?:signed|logged) in (?:as|with Google)\b", re.I), "Google (Pro) login", ()),

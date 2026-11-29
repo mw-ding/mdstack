@@ -1,0 +1,5 @@
+  Antigravity CLI · gemini-4-neon · /tmp/wt/probe
+
+  Loading workspace…
+
+  ~/wt/probe                       gemini-4-neon (medium)          bypass permissions
