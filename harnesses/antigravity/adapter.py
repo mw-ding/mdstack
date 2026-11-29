@@ -11,6 +11,7 @@ takes the pair, banner `Gemini 4 Neon (Medium)`, though `agy models` lists only 
 refuses another model, an effort-suffixed id, and any order but the reviewer's and researcher's."""
 import json
 import os
+from pathlib import Path
 import re
 import subprocess
 import tempfile
@@ -73,7 +74,7 @@ def host_checks():
             out = r.stdout + r.stderr
         except (OSError, subprocess.TimeoutExpired):
             r, out = None, ""
-        method = AUTH_METHOD.search(open(log, errors="replace").read()) if os.path.exists(log) else None
+        method = AUTH_METHOD.search(Path(log).read_text(errors="replace")) if os.path.exists(log) else None
     if r is not None and SIGNED_OUT.search(out):
         return [("fail", "agy login", "agy is not signed in", hint)]
     ok = method and r is not None and r.returncode == 0
