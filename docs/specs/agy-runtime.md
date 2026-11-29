@@ -107,15 +107,19 @@ adapters, no `LAUNCH_RANK`; `LOGIN_STATUS` and `host_checks()`;
 `PROCESS` or `foreground_tty` if needed.
 
 - **Launch:** `role_argv` returns
-  `agy --model <model> --effort <effort> --add-dir <state-dir>/<owner>__<repo> <mode-flags> <pointer>`
+  `agy --model <model> --effort <effort> --add-dir <state-dir>/<owner>__<repo> --settings '{"trustedWorkspaces": ["<worktree>"]}' <mode-flags> -i <pointer>`
   (U10, U12, U13), in the assigned worktree, the brief by pointer only.
+  `--settings` trusts the worktree for that session only and is never saved
+  (U9, U11); `-i` carries the pointer, since `agy` refuses a positional
+  prompt (#2150).
   No `coordinator_argv` and no `RESUME` (§2).
 - **Permissions:** `bypass` maps to `--dangerously-skip-permissions` (U11).
   `auto` and `safe` are refused with a message naming bypass, as Pi, Cursor
   and Muse do. Mapping them to `--mode accept-edits` and `--sandbox` is a
   follow-up after the live proof shows those modes can write `$CREW_STATUS`.
   `--mode plan` is never used: a plan-mode run cannot write state.
-- **Login:** `host_checks()` runs `agy`'s read-only auth status (U7) and
+- **Login:** `host_checks()` runs `agy --log-file <temp> models` (U7) and
+  reads the auth method from that log, then
   passes on a Google (Pro) login or on the API-key or Cloud method, naming
   the mode. A signed-out `agy`, unreadable output, or an unset variable in
   the reported API-key or Cloud mode fails, naming the cause; neither the
@@ -288,6 +292,23 @@ value it cannot confirm becomes a declared gap.
 | U12 | Whether `--add-dir` grants write access to the state directory | G1, G3 |
 | U13 | Whether an interactive launch takes a positional prompt | G1 launch |
 | U14 | The Cloud pay-as-you-go variables `agy` reads | G1 key source |
+
+**Checked on `agy` 1.5.20 (#2150).** Read on mbp2018 on MD's Pro login,
+after the G6 live smoke ([#2149](https://github.com/mw-ding/mdstack/pull/2149))
+found the shipped launch line refused. The rest stay unverified.
+
+| ID | Verified value |
+|---|---|
+| U1 | The idle composer row is `> ` plus its placeholder (`> Auto mode: …`), between two rules, above a `? for shortcuts` footer. `COMPOSER = ">"` |
+| U2 | Mid-turn, the footer opens with `esc to cancel`, and the mode follows after a run of spaces. `BUSY` matches that footer only |
+| U6 | `pane_current_command` is `agy` |
+| U7 | No auth subcommand: `agy auth status` exits 2. `agy models` exits 0 signed in. Signed out, it prints `Please sign in to view available models` and exits 1. Under `--log-file <path>`, given before the subcommand, its log names the method: `authMethod=consumer` on the Pro login. The check reads only the method, never the e-mail on the same line |
+| U8 | `GEMINI_API_KEY`, `GOOGLE_API_KEY` or `GOOGLE_CLOUD_PROJECT` set alone does not sign in a signed-out `agy`. With a stored Pro login, the login still wins (`authMethod=consumer`). So the API-key and Cloud method names in the log stay unverified (U14) |
+| U9 | Trust screen: `Do you trust the contents of this project?`, then `> Yes, I trust this folder` / `No, exit`, `↑/↓ Navigate · enter Confirm`, and the bare mode footer last. A trusted folder is an exact path, not a parent's subtree |
+| U10 | `--model gemini-4-neon --effort <effort>` is accepted (banner `Gemini 4 Neon (Low)`). `agy models` lists only suffixed ids (`gemini-4-neon-low` … `-xhigh`). G2's form stays |
+| U11 | `--dangerously-skip-permissions` does not skip the trust screen. A session-only `--settings '{"trustedWorkspaces": ["<dir>"]}'` does, and is not written to `settings.json`. The footer still reads `auto` |
+| U12 | Not verified here: see the live smoke on #2150 |
+| U13 | A positional prompt exits 2 (`Prompts are read only from -p/--print, -i/--prompt-interactive, or stdin`). `-i '<prompt>'` starts an interactive turn and keeps the session |
 
 ## 5. Closing slice
 
