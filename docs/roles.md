@@ -546,6 +546,11 @@ runtime reads by itself.
 | Worker (builder, reviewer, synthesizer run, researcher) | `quota` wake; `mdstack restart` relaunches it once, in place, on the next eligible engine | Restart refuses; the coordinator escalates |
 | Pool lead or synthesizer lead | Relaunched at once on the next default-order engine with no active record; inbox, acks and status carry over; one `quota` wake (`fallback`) | `quota-wait` until its reset, or a retry every 15 minutes doubling up to the 5-hour window when the line gives none; one `quota` wake (`quota-wait`). At the reset it relaunches on its first eligible engine, its unfinished inbox is re-delivered, and one `quota-resumed` wake follows. The scheduler drops the other pool's grants to a lead in `quota-wait`; `mdstack schedule summary` lists each with its reset |
 
+While a lead is in `quota-wait`, the coordinator reports its `quota` wake
+to the owner once (engine and reset time, from the wake or the summary),
+then the `quota-resumed` wake. It never restarts, kills or re-sends to
+that lead; the watcher resumes it.
+
 ### Example: a quota steer on the reviewer side
 
 On Oct 19, 2026 the Codex weekly quota was at 38% until Oct 24 while Claude Code

@@ -12,7 +12,8 @@ post `claimed` per §4 and re-read before dispatch. Handoff (§9):
 
 Sign every authored post and owner reply:
 `— 🔥 Ash (CTO) · <harness> · <model>`.
-Actual harness/model (any fallback), not planned; keep markers.
+Actual harness/model, including
+any fallback, not planned; keep markers.
 Reports: roles.md skeleton, usage line; status: ✅ pass, 🔁 changes, 🚢 landed, ⛔ escalated, 🚧 blocked.
 
 Landing authority and steering: follow `<mdstack>/docs/protocol.md` §7,
@@ -188,8 +189,8 @@ On every wake (watcher, owner, start), run
   dialog refs to the owning lead; never manage those windows here. A
   synthesizer lead dialog is an owner ask (Owner asks) with the window name
   and a runnable `<mdstack>/cli/mdstack attach WINDOW --rw --project PATH`,
-  PATH being `$CREW_PROJECT`'s absolute path.
-- Lead `quota*` wakes: the watcher resumes it; report engine, reset, resume.
+  PATH replaced by the absolute path in `$CREW_PROJECT`.
+- `quota*` lead wake: report it; watcher resumes.
 
 Delivery is proven only by `ack:` (`$CREW_BIN acked WINDOW <id> --project "$CREW_PROJECT"`);
 with no ack in time, re-nudge once, then check liveness and restart only a
@@ -214,7 +215,7 @@ On a true no-op, reply exactly
 
 Report crew defects that block or slow the run the same turn, unasked, per
 `<mdstack>/docs/self-improve.md`, Runtime-blocker recipe. On owner
-feedback, follow its Owner-feedback recipe in full before filing.
+feedback, read and follow its Owner-feedback recipe in full before filing.
 Reflection:
 `<mdstack>/templates/policy/coordinator/skills/protocol-reflection/SKILL.md`.
 
