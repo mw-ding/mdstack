@@ -1,0 +1,8 @@
+Do you trust the files in this folder?
+
+/Users/md/wt/probe
+
+> 1. Yes
+  2. No
+
+Enter to confirm · Esc to cancel

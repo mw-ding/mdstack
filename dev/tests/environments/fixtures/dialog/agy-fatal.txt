@@ -1,0 +1,7 @@
+  Antigravity CLI · gemini-4-neon · /tmp/wt/probe
+
+✕ [API Error: 400 API key not valid. Please pass a valid API key.]
+
+❱ Type your message or @path/to/file
+
+  ~/wt/probe                       gemini-4-neon (medium)          bypass permissions
