@@ -3727,6 +3727,27 @@ itself:
   pane read idle on one spinner frame in about nine, which a single capture
   would miss.
 
+### M66: Antigravity (agy) crew runtime
+
+Opening spec slice #2114 (S0) and closing slice #2121 (S1) bookend
+[#2112](https://github.com/mw-ding/mdstack/issues/2112), under the
+[owner's plan-ok](https://github.com/mw-ding/mdstack/issues/2112#issuecomment-7247418072).
+The engine id, auth mode, member designs and ACs, the order between members
+and the open real-CLI facts are in [agy-runtime.md](agy-runtime.md); this
+table holds the statuses. S0 is recorded as done for this opening slice,
+effective on merge.
+
+| ID | Issue | Scope | Depends on | Tier | Status |
+|---|---|---|---|---|---|
+| S0 | #2114 | [agy-runtime.md](agy-runtime.md) and this section | Owner plan-ok; auth decision #2113 | default | done |
+| G1 | #2115 | Adapter: launch, permissions, login, dialogs, key forwarding | #2114 | default | open |
+| G2 | #2116 | Model and effort mapping; role restriction | #2115 | default | open |
+| G3 | #2117 | Wake, idle and busy detection, status writes | #2115 | default | open |
+| G4 | #2118 | Usage-limit, transient-error and session-usage readout | #2115 | default | open |
+| G5 | #2119 | Runtime docs | #2115–#2118 | default | open |
+| G6 | #2120 | Fake `agy` end-to-end tests; opt-in live smoke | #2115–#2118 | default | open |
+| S1 | #2121 | Status sync, live smoke and acceptance ledger | Every admitted member landed | default | open |
+
 ## 6. Decisions
 
 | Date | Decision | Source |
