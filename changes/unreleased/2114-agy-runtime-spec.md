@@ -1,7 +1,7 @@
 ---
 type: added
 issue: 2114
-pr: TBD
+pr: 2131
 date: 2026-11-28
 box-skill: none
 ---
