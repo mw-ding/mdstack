@@ -792,7 +792,10 @@
      "oracle": true,
      "tests": [
       "harnesses/test-crew-antigravity.py:test_passes_naming_the_active_mode",
-      "harnesses/test-crew-antigravity.py:test_fails_closed_with_a_named_cause"
+      "harnesses/test-crew-antigravity.py:test_fails_closed_with_a_named_cause",
+      "environments/test-crew-doctor.py:test_doctor_passes_naming_the_mode",
+      "environments/test-crew-doctor.py:test_doctor_fails_closed_with_a_named_cause",
+      "environments/test-crew-doctor.py:test_up_refuses_on_a_signed_out_agy"
      ]
     },
     "PROCESS": {
