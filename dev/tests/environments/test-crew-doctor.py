@@ -815,21 +815,22 @@ class SessionServer(unittest.TestCase):
 class AntigravityLogin(DoctorBase):
     """The agy login check through mdstack doctor and mdstack up (option 3, #2115): a Pro login, an API key or Cloud
     passes, naming the mode; signed out, unreadable or an unset variable fails with a named cause and exit 1."""
-    AUTH = {"pro": "Signed in with Google as md@example.com (Google AI Pro)",
-            "api-key": "Authenticated with a Gemini API key", "signed-out": "Not signed in. Run agy to sign in.",
-            "garbage": "unexpected"}
+    LINE = "I1129 server_oauth.go:221] applyAuthResult: email=md@example.com, authMethod=%s, quotaProject="
+    # (the log `agy --log-file <log> models` writes, what it prints) per mode, as agy 1.5.20 does (#2150)
+    AUTH = {"pro": (LINE % "consumer", ""), "api-key": (LINE % "api_key", ""), "garbage": ("unexpected", ""),
+            "signed-out": ("You are not logged into Antigravity.", "Error: Please sign in to view available models.")}
 
     def setUp(self):
         super().setUp()
-        self.tool("agy", 'if [ "$1 $2" = "auth status" ]; then echo "$FAKE_AGY_AUTH"; exit "${FAKE_AGY_EXIT:-0}"; fi\n'
-                  'echo 1.5.19')
+        self.tool("agy", 'if [ "$1 $3" = "--log-file models" ]; then echo "$FAKE_AGY_LOG" > "$2"\n'
+                  ' echo "$FAKE_AGY_OUT"; exit "${FAKE_AGY_EXIT:-0}"; fi\necho 1.5.20')
         with open(self.project, "a") as f:
             f.write('\n[engines.roles.reviewer]\norder = ["antigravity/gemini-4-neon"]\n')
         for var in ("GEMINI_API_KEY", "GOOGLE_CLOUD_PROJECT"):
             self.env.pop(var, None)
 
     def login(self, auth, code="0", **env):
-        self.env.update(FAKE_AGY_AUTH=self.AUTH[auth], FAKE_AGY_EXIT=code, **env)
+        self.env.update(FAKE_AGY_LOG=self.AUTH[auth][0], FAKE_AGY_OUT=self.AUTH[auth][1], FAKE_AGY_EXIT=code, **env)
         r = self.doctor()
         self.assertNotIn("md@example.com", r.stdout)
         return r.returncode, self.rows(r)["agy login"], self.detail(r, "agy login").split("; ")[0]
@@ -840,11 +841,12 @@ class AntigravityLogin(DoctorBase):
 
     def test_doctor_fails_closed_with_a_named_cause(self):
         self.assertEqual(self.login("signed-out", "1"), (1, "fail", "agy is not signed in"))
-        self.assertEqual(self.login("garbage"), (1, "fail", "auth state unreadable from agy auth status"))
+        self.assertEqual(self.login("garbage"), (1, "fail", "auth state unreadable from agy models"))
         self.assertEqual(self.login("api-key"), (1, "fail", "Gemini API key mode with GEMINI_API_KEY unset"))
 
     def test_up_refuses_on_a_signed_out_agy(self):
-        self.env.update(FAKE_AGY_AUTH=self.AUTH["signed-out"], FAKE_AGY_EXIT="1")
+        log, out = self.AUTH["signed-out"]
+        self.env.update(FAKE_AGY_LOG=log, FAKE_AGY_OUT=out, FAKE_AGY_EXIT="1")
         r = self.up()
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("crew: refusing to start: agy login: agy is not signed in;", r.stdout)
