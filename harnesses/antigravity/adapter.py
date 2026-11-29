@@ -1,11 +1,11 @@
 """Antigravity harness adapter (docs/specs/agy-runtime.md G1). Checked on the real agy 1.5.20 (#2150, spec §4): the
-launch line (U10, U13), workspace trust (U9, U11), the auth readout (U7, U8), the composer (U1), the busy footer (U2)
-and the foreground name `agy` (U6). Still unverified: --add-dir write access (U12), the API-key and Cloud auth methods
+launch line (U10, U13), --add-dir write access (U12), workspace trust (U9, U11), the auth readout (U7, U8), the composer
+(U1), the busy footer (U2) and the foreground name `agy` (U6). Still unverified: the API-key and Cloud auth methods
 (U14), the welcome and sign-in screens (U9), and the fatal, retried and usage-limit lines (U3, U4). A Node launcher's
-`node` probes ambiguous. No coordinator_argv,
-no RESUME and no coordinator_setup: no coordinator runs on agy (spec §2), so no turn-end guard; a typed `inbox:` line
-wakes a run (G3). No usage reader (U5): agy 1.5.19 keeps no token log, only schema-less protobuf blobs in its SQLite
-conversation store, so run-usage.py prints `tokens n/a`. No TRANSPORT line (spec §6).
+`node` probes ambiguous. No coordinator_argv, no RESUME and no coordinator_setup: no coordinator runs on agy (spec §2),
+so no turn-end guard; a typed `inbox:` line wakes a run (G3). No usage reader (U5): agy 1.5.19 keeps no token log, only
+schema-less protobuf blobs in its SQLite conversation store, so run-usage.py prints `tokens n/a`. No TRANSPORT
+line (spec §6).
 MODELS and ROLES (G2): an order names the base model and the tier's effort passes through as --effort (U10: agy 1.5.20
 takes the pair, banner `Gemini 4 Neon (Medium)`, though `agy models` lists only suffixed ids); config validation
 refuses another model, an effort-suffixed id, and any order but the reviewer's and researcher's."""

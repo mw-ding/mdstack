@@ -307,7 +307,7 @@ found the shipped launch line refused. The rest stay unverified.
 | U9 | Trust screen: `Do you trust the contents of this project?`, then `> Yes, I trust this folder` / `No, exit`, `↑/↓ Navigate · enter Confirm`, and the bare mode footer last. A trusted folder is an exact path, not a parent's subtree |
 | U10 | `--model gemini-4-neon --effort <effort>` is accepted (banner `Gemini 4 Neon (Low)`). `agy models` lists only suffixed ids (`gemini-4-neon-low` … `-xhigh`). G2's form stays |
 | U11 | `--dangerously-skip-permissions` does not skip the trust screen. A session-only `--settings '{"trustedWorkspaces": ["<dir>"]}'` does, and is not written to `settings.json`. The footer still reads `auto` |
-| U12 | Not verified here: see the live smoke on #2150 |
+| U12 | Under `--dangerously-skip-permissions`, a run launched with `--add-dir <state>` appends to `$CREW_STATUS` there (live smoke on #2150: `heartbeat`, `ack` and `done:` lines) |
 | U13 | A positional prompt exits 2 (`Prompts are read only from -p/--print, -i/--prompt-interactive, or stdin`). `-i '<prompt>'` starts an interactive turn and keeps the session |
 
 ## 5. Closing slice
