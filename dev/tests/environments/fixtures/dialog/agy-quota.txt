@@ -1,0 +1,11 @@
+
+ Antigravity CLI 1.5.19 · gemini-4-neon (medium)
+ ~/wt/probe
+
+> Read your brief at $CREW_BRIEF and follow it.
+
+✕ Usage limit reached. Your quota resets in 4h 12m.
+
+>
+
+ ? for shortcuts

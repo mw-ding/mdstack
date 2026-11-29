@@ -822,14 +822,20 @@
      "tests": []
     },
     "TRANSIENT": {
-     "gap": "the retried 429 or 5xx line (U4)",
+     "oracle": true,
      "spec": "docs/specs/agy-runtime.md#g4-usage-and-quota-2118",
-     "tests": []
+     "tests": [
+      "harnesses/test-crew-antigravity.py:test_quota_and_transient_lines",
+      "harnesses/test-crew-antigravity.py:test_quota_probes_quota_and_restarts_once_on_the_next_engine"
+     ]
     },
     "QUOTA": {
-     "gap": "`agy`'s own usage-limit line under the API key or Cloud mode (U3)",
+     "oracle": true,
      "spec": "docs/specs/agy-runtime.md#g4-usage-and-quota-2118",
-     "tests": []
+     "tests": [
+      "harnesses/test-crew-antigravity.py:test_quota_and_transient_lines",
+      "harnesses/test-crew-antigravity.py:test_quota_probes_quota_and_restarts_once_on_the_next_engine"
+     ]
     },
     "TRANSPORT": {
      "gap": "not declared in M66 (a gap, as for Claude Code).",
@@ -848,7 +854,7 @@
      ]
     },
     "usage": {
-     "gap": "reads the local session log (U5)",
+     "gap": "undeclared, so `run-usage.py` prints `tokens n/a`.",
      "spec": "docs/specs/agy-runtime.md#g4-usage-and-quota-2118",
      "tests": []
     }
