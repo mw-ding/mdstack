@@ -4,7 +4,9 @@ the S1 live smoke (spec §4): the launch flags (U10, U12, U13), bypass (U11), th
 the busy text (U2). The foreground name is `agy` (U6); a Node launcher's `node` probes ambiguous. No coordinator_argv,
 no RESUME and no coordinator_setup: no coordinator runs on agy (spec §2), so no turn-end guard; a typed `inbox:` line
 wakes a run (G3). No usage reader (U5): agy 1.5.19 keeps no token log, only schema-less protobuf blobs in its SQLite
-conversation store, so run-usage.py prints `tokens n/a`. No TRANSPORT line (spec §6)."""
+conversation store, so run-usage.py prints `tokens n/a`. No TRANSPORT line (spec §6).
+MODELS and ROLES (G2): an order names the base model and the tier's effort passes through as --effort (U10); config
+validation refuses another model, an effort-suffixed id, and any order but the reviewer's and researcher's."""
 import os
 import re
 import subprocess
@@ -12,6 +14,8 @@ import subprocess
 EXECUTABLE = "agy"
 TITLE = "Antigravity"
 ENGINE_RANK = 6
+MODELS = ("gemini-4-neon",)  # (U10)
+ROLES = ("reviewer", "researcher")
 LOGIN_STATUS = ["auth", "status"]  # (U7)
 PERMISSION = {"bypass": ["--dangerously-skip-permissions"]}  # (U11)
 PERMISSION_REFUSAL = ("crew: Antigravity supports only permission_mode=bypass; auto and safe wait for a live proof "
