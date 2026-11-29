@@ -9,7 +9,7 @@ import unittest
 from unittest import mock
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # dev/tests/: crew_testlib
-from crew_testlib import LivenessBase, ROOT_DIR, SECRET, SpawnBase
+from crew_testlib import DeliveryBase, FAKE_COMPOSER, LivenessBase, ROOT_DIR, screen, SECRET, SendBase, SpawnBase
 
 ADAPTER = os.path.join(ROOT_DIR, "harnesses", "antigravity", "adapter.py")
 POINTER = '"Read your brief at $CREW_BRIEF and follow it."'
@@ -30,12 +30,19 @@ def module(path=ADAPTER, name="antigravity_adapter"):
 
 
 def fake_agy(bindir):
-    """agy: `auth status` prints $FAKE_AGY_AUTH's line and exits $FAKE_AGY_EXIT; anything else exits 0."""
+    """agy: `auth status` prints $FAKE_AGY_AUTH's line and exits $FAKE_AGY_EXIT. A launch with --add-dir is a run's
+    turn under bypass: it acks its newest inbox id and appends a heartbeat and done: to $CREW_STATUS (U12). Anything
+    else exits 0."""
     path = Path(bindir, "agy")
-    path.write_text("#!%s\nimport os, sys\nauth = %r\n"
+    path.write_text("#!%s\nimport json, os, sys\nauth = %r\n"
                     "if sys.argv[1:] == ['auth', 'status']:\n"
                     " print(auth.get(os.environ.get('FAKE_AGY_AUTH', ''), ''))\n"
-                    " sys.exit(int(os.environ.get('FAKE_AGY_EXIT', '0')))\n" % (sys.executable, AUTH))
+                    " sys.exit(int(os.environ.get('FAKE_AGY_EXIT', '0')))\n"
+                    "if '--add-dir' in sys.argv:\n"
+                    " msg = json.loads(open(os.environ['CREW_INBOX']).read().splitlines()[-1])['id']\n"
+                    " with open(os.environ['CREW_STATUS'], 'a') as f:\n"
+                    "  f.write('ack: %%s\\nheartbeat: 2026-11-29T08:00:00Z\\ndone: #7 #12 %%s\\n' %% (msg, 'a' * 40))\n"
+                    % (sys.executable, AUTH))
     path.chmod(0o755)
 
 
@@ -176,6 +183,125 @@ class Probe(LivenessBase):  # AC5
                 self.assertEqual(self.probe(), "ambiguous")
         self.set_pane(10, command="node")
         self.assertEqual(self.probe(), "ambiguous")
+
+
+def agy_record(test, name="ben-7"):
+    rec = test.record(name)
+    rec.update(engine="antigravity", harness="agy")
+    test.put("runs/%s.json" % name, json.dumps(rec))
+
+
+class WakeComposer(SendBase):  # G3 AC1: a typed wake into the idle composer, confirmed by the composer
+    def setUp(self):
+        super().setUp()
+        bindir = os.path.join(self.tmp, "bin")
+        os.rename(os.path.join(bindir, "tmux"), os.path.join(bindir, "tmux-base"))
+        Path(bindir, "tmux").write_text(FAKE_COMPOSER)
+        os.chmod(os.path.join(bindir, "tmux"), 0o755)
+        self.composer = os.path.join(self.tmp, "composer.json")
+        self.env["FAKE_COMPOSER"] = self.composer
+        idle = screen("agy-idle").splitlines()
+        self.placeholder = idle[-3].removeprefix("❱ ")
+        Path(self.composer).write_text(json.dumps({"history": idle[:-3], "draft": [], "enters": ["submit"],
+                                                   "glyph": "❱", "placeholder": self.placeholder,
+                                                   "below": idle[-2:]}))
+
+    def test_idle_agy_composer_takes_the_wake_and_send_confirms_it(self):
+        r = self.send("ben-7", "fix", "#12")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        nudge = "inbox: " + self.inbox()[0]["id"]
+        self.assertEqual([c[3:] for c in self.calls() if c[0] == "send-keys"], [["-l", nudge], ["Enter"]])
+        c = json.loads(Path(self.composer).read_text())
+        self.assertEqual((c["draft"], c["history"][-1]), ([], "❱ " + nudge))  # left the composer, into the transcript
+        self.assertIn("sent ", r.stdout)
+
+    def test_unsubmitted_wake_is_reported_not_retyped(self):  # negative control: the composer still holds it
+        c = json.loads(Path(self.composer).read_text())
+        Path(self.composer).write_text(json.dumps(dict(c, enters=["newline"])))
+        r = self.send("ben-7", "fix", "#12", "--wait-ack", "1")
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        msg_id = self.inbox()[0]["id"]
+        self.assertIn("nudge not submitted: %s to ben-7" % msg_id, r.stdout)
+        self.assertEqual(sum(1 for c in self.calls() if c[0] == "send-keys" and c[-1] == "inbox: " + msg_id), 1)
+
+
+class WakeDelivery(DeliveryBase):  # G3 AC2-AC4 on recorded agy screens (U1, U2 unverified until S1)
+    REFS = ("fix", "#12", "a" * 40)
+
+    def setUp(self):
+        super().setUp()
+        agy_record(self)
+        self.show(screen("agy-idle"))
+
+    def upgrade_busy(self, text):
+        upgrade = self.mod.commands()["upgrade"]
+        with mock.patch.dict(os.environ, self.env), mock.patch.object(upgrade.tmux, "capture", return_value=text), \
+                mock.patch.object(upgrade.tmux, "pane", return_value={"pid": "123", "command": "agy"}), \
+                mock.patch.object(upgrade.proc, "live_child", return_value=True):
+            return upgrade.busy({}, self.state, "crew-acme-widgets", [(10, "ben-7")])
+
+    def test_idle_screen_reads_idle_and_takes_the_nudge(self):  # AC1 by the worker axis
+        self.assertEqual(self.send(*self.REFS).returncode, 0)
+        msg_id = self.inbox()[0]["id"]
+        self.assertEqual(sum(1 for c in self.typed() if c[-1] == "inbox: " + msg_id), 1)
+        d = self.delivery(msg_id)[1]
+        self.assertEqual((d["worker"], d["action"]), ("idle", "nudge"))
+
+    def test_busy_screen_reads_busy_across_captures_and_upgrade_waits_it_out(self):  # AC2
+        self.show(screen("agy-busy"))
+        self.assertEqual(self.send(*self.REFS).returncode, 0)
+        msg_id = self.inbox()[0]["id"]
+        typed = self.typed()
+        for _ in range(3):  # each a fresh capture by a fresh process
+            d = self.delivery(msg_id)[1]
+            self.assertEqual((d["worker"], d["disposition"], d["action"]), ("busy", "pending", "wait"))
+        self.assertEqual(self.typed(), typed)  # nothing more typed into a busy pane
+        self.put("status/ben-7.status", "ack: %s\ndone: #7 #12 %s\n" % (msg_id, "a" * 40))
+        for _ in range(3):  # mdstack upgrade's wait loop polls busy() until it clears
+            self.assertEqual(self.upgrade_busy(screen("agy-busy")), "ben-7: harness mid-turn")
+        self.assertIsNone(self.upgrade_busy(screen("agy-idle")))
+
+    def test_screen_with_neither_glyph_keeps_the_activity_heuristic(self):  # AC3 negative control
+        self.assertEqual(self.send(*self.REFS).returncode, 0)
+        msg_id = self.inbox()[0]["id"]
+        self.show(screen("agy-plain"))
+        typed = self.typed()
+        d = self.delivery(msg_id)[1]
+        self.assertEqual((d["worker"], d["action"]), ("ambiguous", "escalate"))  # never idle without the composer
+        self.assertEqual(self.send(*self.REFS).returncode, 4)
+        self.assertEqual(self.typed(), typed)  # no re-nudge typed into an unknown screen
+        self.put("status/ben-7.status", "ack: %s\ndone: #7 #12 %s\n" % (msg_id, "a" * 40))
+        self.assertEqual(self.upgrade_busy(screen("agy-plain")), "ben-7: no idle prompt on screen")
+        self.put("status/ben-7.status", "ack: %s\n" % msg_id)
+        now = 2000000000
+        for quiet, liveness in ((1799, "claim"), (1800, "idle")):  # pane quiet for idle_stall: the watcher's own rule
+            self.show(screen("agy-plain"), activity=str(now - quiet))
+            self.assertEqual([w["liveness"] for w in self.scan(now) if w["reason"] == "stale"], [liveness])
+
+    def test_dialog_footer_is_not_busy_text(self):  # BUSY never matches a dialog's "Esc to cancel"
+        adapter = module()
+        for name in ("claude-trust", "claude-proceed", "agy-idle", "agy-plain"):
+            self.assertIsNone(adapter.BUSY.search(screen(name).lower()), name)
+        self.assertTrue(adapter.BUSY.search(screen("agy-busy").lower()))
+
+    def test_fake_run_writes_ack_heartbeat_and_done_that_status_reads(self):  # AC4
+        fake_agy(os.path.join(self.tmp, "bin"))
+        self.assertEqual(self.send(*self.REFS).returncode, 0)
+        msg_id = self.inbox()[0]["id"]
+        argv = module().role_argv("gemini-4-neon", "medium", self.record("ben-7")["worktree"], self.state,
+                                  ["--dangerously-skip-permissions"])
+        env = dict(self.env, CREW_STATUS=os.path.join(self.state, "status", "ben-7.status"),
+                   CREW_INBOX=os.path.join(self.state, "inbox", "ben-7.jsonl"))
+        run = subprocess.run(argv + ["Read your brief and follow it."], env=env, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        r, d = self.delivery(msg_id)
+        self.assertEqual((r.returncode, d["disposition"]), (0, "dispatched"))
+        r = self.crew("status", "--project", self.project)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        row = next(line for line in r.stdout.splitlines() if line.startswith("ben-7 "))
+        self.assertEqual(row.split()[7:9], ["alive", "done:"])
+        with mock.patch.dict(os.environ, self.env):
+            self.assertEqual(self.mod.heartbeat(self.state, "ben-7")[0], "done: #7 #12 " + "a" * 40)
 
 
 if __name__ == "__main__":

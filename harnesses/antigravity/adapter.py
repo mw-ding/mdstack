@@ -1,7 +1,8 @@
 """Antigravity harness adapter (docs/specs/agy-runtime.md G1). Values marked (Un) are unverified on the real CLI until
 the S1 live smoke (spec §4): the launch flags (U10, U12, U13), bypass (U11), the auth status command and its wording
-(U7, U8, U14), the dialog screens (U9) and the fatal error line (U4). The foreground name is `agy` (U6); a Node
-launcher's `node` probes ambiguous. No coordinator_argv and no RESUME: no coordinator runs on agy (spec §2)."""
+(U7, U8, U14), the dialog screens (U9), the fatal error line (U4), the composer glyph (U1) and the busy text (U2). The
+foreground name is `agy` (U6); a Node launcher's `node` probes ambiguous. No coordinator_argv, no RESUME and no
+coordinator_setup: no coordinator runs on agy (spec §2), so no turn-end guard; a typed `inbox:` line wakes a run (G3)."""
 import os
 import re
 import subprocess
@@ -18,6 +19,9 @@ PROMPTS = [(r"Welcome to Antigravity\b.*", r"Press Enter to continue$"),
            (r"Do you trust the files in this (?:folder|workspace)\?$", r"Enter to confirm · Esc to cancel$"),
            (r"Sign in with Google\b.*", r"Esc to cancel$")]
 FATAL = r"✕ \[API Error: 4(?!29)\d\d\b"  # its own non-retried API error line (U4)
+# Distinct from every other adapter's glyph, so a wrong guess leaves an agy pane ambiguous, never another one idle (U1).
+COMPOSER = "❱"
+BUSY = re.compile(r"\(esc to cancel, \d+s\)")  # a lowercased screen mid-turn; never a dialog's "esc to cancel" (U2)
 # auth status wording (U7): signed out first, so "not signed in with Google" never reads as a login.
 SIGNED_OUT = re.compile(r"\bnot (?:signed|logged) in\b", re.I)
 AUTH_MODES = [(re.compile(r"\b(?:signed|logged) in (?:as|with Google)\b", re.I), "Google (Pro) login", ()),

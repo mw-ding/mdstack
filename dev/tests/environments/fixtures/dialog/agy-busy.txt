@@ -1,0 +1,9 @@
+  Antigravity CLI · gemini-4-neon · /tmp/wt/probe
+
+❱ Run the test suite and report the failures.
+
+  ⊷ Shell python3 scripts/run-tests.py
+
+⠏ Running the test suite (esc to cancel, 42s)
+
+  ~/wt/probe                       gemini-4-neon (medium)          bypass permissions

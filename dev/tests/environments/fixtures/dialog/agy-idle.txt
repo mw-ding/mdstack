@@ -1,0 +1,12 @@
+  Antigravity CLI · gemini-4-neon · /tmp/wt/probe
+
+❱ Run exactly this shell command and nothing else: touch probe.txt
+
+  ✓ Shell touch probe.txt
+
+✦ Done.
+
+
+❱ Type your message or @path/to/file
+
+  ~/wt/probe                       gemini-4-neon (medium)          bypass permissions
