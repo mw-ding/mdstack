@@ -92,10 +92,10 @@ class ShippedTables(unittest.TestCase):
 
     def test_order_and_aliases(self):
         h = load("crew_harness_shipped", os.path.join(os.path.dirname(SCRIPTS), "harnesses", "crew-harness.py"))
-        self.assertEqual(h.ENGINES, ["claude-code", "codex", "muse", "opencode", "pi", "cursor"])
-        self.assertEqual(h.LAUNCHABLE, ["claude-code", "codex", "pi", "cursor", "muse"])
+        self.assertEqual(h.ENGINES, ["claude-code", "codex", "muse", "opencode", "pi", "cursor", "antigravity"])
+        self.assertEqual(h.LAUNCHABLE, ["claude-code", "codex", "pi", "cursor", "muse", "antigravity"])
         self.assertEqual(h.ENGINE_CMD, {"claude-code": "claude", "codex": "codex", "pi": "pi",
-                                        "cursor": "cursor-agent", "muse": "muse"})
+                                        "cursor": "cursor-agent", "muse": "muse", "antigravity": "agy"})
         self.assertEqual((h.RESUMABLE, h.INSTALLS, h.LAUNCH_NOTES), (["claude-code", "codex"],) * 2 + (["codex"],))
         self.assertEqual(h.login_status("codex"), ["codex", "login", "status"])
         self.assertEqual(h.login_status("cursor"), ["cursor-agent", "auth", "status"])
@@ -106,7 +106,8 @@ class ShippedTables(unittest.TestCase):
         error rules on their documented screens."""
         h = load("crew_harness_rows", os.path.join(os.path.dirname(SCRIPTS), "harnesses", "crew-harness.py"))
         names = {"claude-code": ("Claude Code", "claude"), "codex": ("Codex", "codex"), "pi": ("Pi", "pi"),
-                 "cursor": ("Cursor", "cursor-agent"), "muse": ("Muse", "muse"), "opencode": ("OpenCode", "opencode")}
+                 "cursor": ("Cursor", "cursor-agent"), "muse": ("Muse", "muse"), "opencode": ("OpenCode", "opencode"),
+                 "antigravity": ("Antigravity", "agy")}
         for engine, (title, cli) in names.items():
             with self.subTest(engine):
                 self.assertEqual((h.ADAPTERS[engine].TITLE, h.CLI[engine]), (title, cli))

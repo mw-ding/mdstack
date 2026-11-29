@@ -1104,9 +1104,15 @@ def validate(profile, err, backends=BACKENDS, pack_dir=None, item=None, status_i
         sources = list(dict.fromkeys(r["engine_source"] for r in ROLE_REGISTRY.values() if r["engine_source"] != "tier"))
         eng = check_table(err, "engines", top["engines"], dict({s: (str, "claude-code") for s in sources},
                                                                fallback_engine=(str, None), roles=(dict, None),
-                                                               **{t: req for t in TIER_EFFORT}))
+                                                               env=(dict, None), **{t: req for t in TIER_EFFORT}))
         for source in sources:
             check_choice(err, "engines." + source, eng.get(source), harnesses.LAUNCHABLE)
+        # Variable names a role window of the engine receives from the launching environment, never a value (#2115).
+        for engine, names in check_table(err, "engines.env", eng.get("env", {}),
+                                         {e: ("list[str]", None) for e in ENGINES}).items():
+            for i, name in enumerate(names):
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+                    err("engines.env.%s[%d]" % (engine, i), "expected an environment variable name, never a value")
         check_choice(err, "engines.fallback_engine", eng.get("fallback_engine"), ENGINES)
         for tier in TIER_EFFORT:
             if tier in eng:

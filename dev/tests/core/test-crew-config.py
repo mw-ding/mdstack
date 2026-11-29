@@ -454,7 +454,7 @@ class ValidateTest(unittest.TestCase):
             self.assertFails(VALID, "crew.toml:engines.coordinator: unknown key")
             self.assertEqual(validate(renamed.replace('lead = "codex"', 'lead = "muse"'))[0], 0)
             self.assertFails(renamed.replace('lead = "codex"', 'lead = "opencode"'),
-                             "crew.toml:engines.lead: unknown value 'opencode' (expected one of: claude-code, codex, pi, cursor, muse)")
+                             "crew.toml:engines.lead: unknown value 'opencode' (expected one of: claude-code, codex, pi, cursor, muse, antigravity)")
 
     def test_size_budget_schema(self):
         self.assertEqual(validate(VALID + "\n[size_budget]\nbuilder = 8192\n")[0], 0)
@@ -633,7 +633,7 @@ class ValidateTest(unittest.TestCase):
         self.assertEqual(validate(cursor)[0], 0)
         self.assertFails(VALID.replace('trivial = { order = ["claude-code/sonnet"] }', 'trivial = { order = ["unknown/auto"] }'),
                          "crew.toml:engines.trivial.order[0]: unknown engine 'unknown' "
-                         "(expected <engine>/<model>, engine one of: claude-code, codex, muse, opencode, pi, cursor)")
+                         "(expected <engine>/<model>, engine one of: claude-code, codex, muse, opencode, pi, cursor, antigravity)")
         self.assertFails(VALID.replace('effort = "medium"', 'effort = "max"'),
                          "crew.toml:engines.default.effort: unknown value 'max' (expected one of: low, medium, high)")
 
@@ -789,7 +789,7 @@ class DefaultProfileTest(unittest.TestCase):
                          "crew.toml:paths.toolchain_bin: expected string, got list")
         self.assertFails(ok.replace('fallback_engine = "claude-code"', 'fallback_engine = "unknown"'),
                          "crew.toml:engines.fallback_engine: unknown value 'unknown' "
-                         "(expected one of: claude-code, codex, muse, opencode, pi, cursor)")
+                         "(expected one of: claude-code, codex, muse, opencode, pi, cursor, antigravity)")
 
     assertFails = ValidateTest.assertFails
 
@@ -2395,7 +2395,7 @@ class HostInventoryTest(unittest.TestCase):
                          "crew.toml:hosts.host-b.capabilities.os: unknown value 'windows' (expected one of: linux, macos)")
         self.assertFails(VALID + HOSTS.replace('engines = ["codex"]', 'engines = ["unknown"]'),
                          "crew.toml:hosts.host-b.capabilities.engines[0]: unknown value 'unknown' "
-                         "(expected one of: claude-code, codex, muse, opencode, pi, cursor)")
+                         "(expected one of: claude-code, codex, muse, opencode, pi, cursor, antigravity)")
         self.assertFails(VALID + HOSTS.replace('needs = { devices', 'needs = { gpu = "a100", devices'),
                          "crew.toml:placement.rules[0].needs.gpu: unknown key")
         self.assertFails(VALID + HOSTS.replace("max_runs = 4", 'max_runs = 4\nip = "10.0.0.7"'),

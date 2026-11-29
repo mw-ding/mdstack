@@ -128,12 +128,12 @@ class Spawn(SpawnBase):
         self.env["GEMINI_API_KEY"] = SENTINEL
         result = self.spawn("reviewer", "--pr", "9")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn(SENTINEL, Path(self.log).read_text())  # every argv the crew ran tmux with
         private = [json.loads(line) for line in Path(self.log + ".stdin").read_text().splitlines()]
         window = [c for c in private if c[0] == "new-window"]
         self.assertEqual(len(window), 1, private)
         self.assertIn("GEMINI_API_KEY=" + SENTINEL, window[0])
         self.assertTrue(window[0][-1].endswith(POINTER))
-        self.assertNotIn(SENTINEL, Path(self.log).read_text())  # every argv the crew ran tmux with
         self.assertNotIn(SENTINEL, result.stdout + result.stderr)
         for path in Path(self.state).rglob("*"):
             if path.is_file():

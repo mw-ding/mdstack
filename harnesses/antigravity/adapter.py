@@ -12,7 +12,7 @@ ENGINE_RANK = 6
 LOGIN_STATUS = ["auth", "status"]  # (U7)
 PERMISSION = {"bypass": ["--dangerously-skip-permissions"]}  # (U11)
 PERMISSION_REFUSAL = ("crew: Antigravity supports only permission_mode=bypass; auto and safe wait for a live proof "
-                      "that --mode accept-edits and --sandbox can write $CREW_STATUS")
+                      "that --mode accept-edits and --sandbox can write the run's status file")
 # First-run, workspace-trust and sign-in screens (U9): a run waiting at one probes ambiguous; none is answered.
 PROMPTS = [(r"Welcome to Antigravity\b.*", r"Press Enter to continue$"),
            (r"Do you trust the files in this (?:folder|workspace)\?$", r"Enter to confirm · Esc to cancel$"),

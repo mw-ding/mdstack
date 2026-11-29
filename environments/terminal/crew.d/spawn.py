@@ -41,7 +41,7 @@ import shlex
 import shutil
 import time
 from crew_shared import (
-    BANDS, brief_src, checkout, commands, copy_claim, crew_render, ENGINE_CMD, fetch, git, harness, harnesses, identity, kill_run, LAUNCH, NAMES, over_cap, PASSES, POINTER,
+    BANDS, brief_src, checkout, commands, copy_claim, crew_render, ENGINE_CMD, engine_env, fetch, git, harness, harnesses, identity, kill_run, LAUNCH, NAMES, over_cap, PASSES, POINTER,
     load, post_title, profile, public_repo, queue_lock, remote_run, repo_id, role_notes, ROLES, runs, show_icon, team_module, team_name, tmux,
     wait_harness, window_env, open_trains, synthesizer_work, work_context)
 
@@ -488,7 +488,9 @@ def run(args):
             if confined:
                 env["TMPDIR"] = confine.tmpdir(wt)
             cwd = getattr(adapter, "role_cwd", lambda wt: wt)(wt)
-            tmux.new_window(session, free[0], name, cwd, env, LAUNCH % (shlex.join(argv), prompt))
+            private = engine_env(values, engine)
+            tmux.new_window(session, free[0], name, cwd, env, LAUNCH % (shlex.join(argv), prompt),
+                            **({"private_env": private} if private else {}))
             show_icon(values, session, free[0], role)
             wait_harness(session, free[0], name, ENGINE_CMD[engine], args.timeout)
     except (RuntimeError, OSError) as e:

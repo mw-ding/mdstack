@@ -33,6 +33,12 @@ FAKE_TMUX = textwrap.dedent("""\
         args = args[2:]
     with open(os.environ["FAKE_TMUX_LOG"], "a") as f:
         f.write(json.dumps(args) + "\\n")
+    if args[:2] == ["source-file", "-"]:  # stdin commands run in turn, logged apart from argv to $FAKE_TMUX_LOG.stdin
+        import shlex, subprocess
+        for line in sys.stdin.read().splitlines():
+            subprocess.run([sys.executable, sys.argv[0], *shlex.split(line)],
+                           env=dict(os.environ, FAKE_TMUX_LOG=os.environ["FAKE_TMUX_LOG"] + ".stdin"))
+        sys.exit(0)
     path = os.environ["FAKE_TMUX_STATE"]
     state = json.load(open(path)) if os.path.exists(path) else {}
     cmd, target = args[0], args[args.index("-t") + 1].lstrip("=") if "-t" in args else None
