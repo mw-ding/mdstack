@@ -1,4 +1,5 @@
-"""Antigravity adapter tests (docs/specs/agy-runtime.md G1 #2115, G4 #2118) using a fake `agy` and the tmux fixtures."""
+"""Antigravity adapter tests (docs/specs/agy-runtime.md G1 #2115, G2 #2116, G4 #2118) using a fake `agy` and the tmux
+fixtures."""
 import importlib.util
 import json
 import os
@@ -174,6 +175,27 @@ class Spawn(SpawnBase):
         self.assertEqual(self.windows(), [])
         self.assertFalse(Path(self.log + ".stdin").exists())
         self.assertFalse(Path(self.state, "runs", "vera-9-r1-review.json").exists())
+
+    def test_each_tier_maps_to_the_base_model_and_tier_effort(self):  # G2 AC1
+        self.profile('\n[runtime.options]\nreviewers = 3\n')
+        for n, (tier, effort) in enumerate((("trivial", "low"), ("default", "medium"), ("deep", "high")), 10):
+            with self.subTest(tier=tier):
+                self.pr(n, "codex gpt-6.1-sol medium")
+                result = self.spawn("reviewer", "--pr", str(n), "--tier", tier)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("exec agy --model gemini-4-neon --effort %s --add-dir" % effort, self.windows()[-1][-1])
+
+    def test_reviewer_engine_independence(self):  # G2 AC4
+        self.write_profile()
+        with open(self.project, "a") as f:
+            f.write('\n[engines.roles.reviewer]\norder = ["antigravity/gemini-4-neon", "claude-code/sonnet"]\n')
+        for n, builder, harness in ((10, "claude-code sonnet medium", "agy"),
+                                    (11, "antigravity gemini-4-neon medium", "claude")):
+            with self.subTest(builder=builder):
+                self.pr(n, builder)
+                result = self.spawn("reviewer", "--pr", str(n))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(self.record("vera-%d-r1-review" % n)["harness"], harness)
 
     def test_engines_env_holds_names_of_known_engines_only(self):
         for table, problem in (('antigravity = ["%s"]' % SENTINEL.replace("A", "-"), "engines.env.antigravity[0]"),
