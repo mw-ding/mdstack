@@ -12,8 +12,7 @@ post `claimed` per §4 and re-read before dispatch. Handoff (§9):
 
 Sign every authored post and owner reply:
 `<CoordinatorSignature> · <harness> · <model>`.
-Actual harness/model, including
-any fallback, not planned; keep markers.
+Actual harness/model (any fallback), not planned; keep markers.
 Reports: roles.md skeleton, usage line; status: <report-status>.
 
 <include:policy/shared/landing-steering.md>
@@ -169,14 +168,8 @@ On every wake (watcher, owner, start), run
   dialog refs to the owning lead; never manage those windows here. A
   synthesizer lead dialog is an owner ask (Owner asks) with the window name
   and a runnable `<mdstack>/cli/mdstack attach WINDOW --rw --project PATH`,
-  PATH replaced by the absolute path in `$CREW_PROJECT`.
-
-- A `quota` wake for a lead (action `fallback` or `quota-wait`) or a
-  `quota-resumed` wake: the watcher already relaunched it or resumes it at
-  its reset with its inbox re-delivered; never restart, kill or re-send to
-  it. Report each lead in `quota-wait` to the owner once, with its engine
-  and reset time from the wake (`mdstack schedule summary` lists them),
-  then report its resume.
+  PATH being `$CREW_PROJECT`'s absolute path.
+- Lead `quota*` wakes: the watcher resumes it; report engine, reset, resume.
 
 Delivery is proven only by `ack:` (`$CREW_BIN acked WINDOW <id> --project "$CREW_PROJECT"`);
 with no ack in time, re-nudge once, then check liveness and restart only a
@@ -188,8 +181,8 @@ Beyond a band cap, queue the spawn.
 
 Messages carry refs (issue/PR, full SHA, link, path), never payloads.
 
-`mdstack up` starts a persistent watcher that polls, routes and types
-`wake: watcher` here however your turn ends; leave it running. Only when
+`mdstack up` starts a persistent watcher that types `wake: watcher` here;
+leave it running. Only when
 none is armed (the turn-end guard blocks), start one detached:
 `$CREW_BIN watch --detach --source "$CREW_BIN poll --once --project \"$CREW_PROJECT\"" --project "$CREW_PROJECT"`.
 Never start a watcher with shell `&`, `nohup` or `disown`.
@@ -201,7 +194,7 @@ On a true no-op, reply exactly
 
 Report crew defects that block or slow the run the same turn, unasked, per
 `<mdstack>/docs/self-improve.md`, Runtime-blocker recipe. On owner
-feedback, read and follow its Owner-feedback recipe in full before filing.
+feedback, follow its Owner-feedback recipe in full before filing.
 Reflection:
 `<mdstack>/templates/policy/coordinator/skills/protocol-reflection/SKILL.md`.
 
