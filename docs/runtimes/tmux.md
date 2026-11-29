@@ -404,7 +404,7 @@ default starts at 2, still within the ceiling.
 | `alive` | Window present with the recorded run identity, pane live, expected harness in the foreground | None; a wedge timer with no status progress turns it `ambiguous` |
 | `dead` | Window present with the recorded pane id and pid, pane dead or harness gone, no `failed:` (nor `done:` for a reviewer or synthesizer run) | Restart once |
 | `missing` | Run record or claim present, and no window, or a window whose pane id, pane pid or that pid's start time differs from the run record | Restart once |
-| `quota` | Window present with the recorded run identity, pane live, and the run's own harness adapter's usage-limit line (`QUOTA`) on screen (#631) | Restart once, in place (same worktree, head, claim and inbox), on the next eligible engine in the role's order, skipping every engine the run exhausted; a reviewer whose PR head moved, or none left, refuses and escalates |
+| `quota` | Window present with the recorded run identity, pane live, and the run's own harness adapter's usage-limit line (`QUOTA`) on screen (#631) | Restart once, in place (same worktree, head, claim and inbox), on the next eligible engine in the role's order, skipping every engine the run exhausted; a reviewer whose PR head moved, or none left, refuses and escalates. A pool or synthesizer lead is never restarted this way: `mdstack watch` relaunches it at once on another engine, else holds it in `quota-wait` and relaunches it at the reset with its unfinished inbox re-delivered, one `quota` wake per stall and one `quota-resumed` wake ([roles](../roles.md#quota-routing), #2143) |
 | `alive`, transport error | `alive`, and the last line above the harness's idle composer is its adapter's transport-error line (`TRANSPORT`: a dropped stream or reset connection, never a refusal; #2089) | `mdstack watch` wakes `transport` once per run; restart once, in place (same worktree, claim and inbox, clean or not) on the same engine; a second failure escalates |
 | `ambiguous` | Probe failed, unexpected foreground process, a blocking prompt (trust, hooks review, Codex approval, Claude Code permission) or a fatal API error or provider policy block on screen (the `dialog` wake carries the line; never restarted or moved to another engine, #2089), or wedge timer expired | Re-probe; after a bounded time escalate to the coordinator; never restart, except one kill-and-respawn of the synthesizer after a failed nudge (below) |
 
@@ -2323,7 +2323,9 @@ demand by ref (an issue or PR under `crew:hold`, never granted), and
 orphans with their pane process ids: live tool sessions of runs whose item
 is closed, and of crew windows (other than window 0) with no run or lead
 record. `terminal` counts and names reviewer runs whose last status line is
-`done:` and that still hold a slot. The scheduler never stops them. `mdstack watch` prints it after its exit line. Finishing work
+`done:` and that still hold a slot. Sessions in `quota-wait` follow at the end
+with their reset times (`quota-wait sam-lead until 2026-11-29T11:45:00Z`;
+issue #2143). The scheduler never stops them. `mdstack watch` prints it after its exit line. Finishing work
 (classes 1–6) deferred for `stuck_after` seconds (default 1800) is one
 `schedule-stuck` wake per (pool, ref, first deferral), carrying the latest
 snapshot; `schedule/deferred.json` keeps each current defer's first time.

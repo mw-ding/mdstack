@@ -191,6 +191,13 @@ On every wake (watcher, owner, start), run
   and a runnable `<mdstack>/cli/mdstack attach WINDOW --rw --project PATH`,
   PATH replaced by the absolute path in `$CREW_PROJECT`.
 
+- A `quota` wake for a lead (action `fallback` or `quota-wait`) or a
+  `quota-resumed` wake: the watcher already relaunched it or resumes it at
+  its reset with its inbox re-delivered; never restart, kill or re-send to
+  it. Report each lead in `quota-wait` to the owner once, with its engine
+  and reset time from the wake (`mdstack schedule summary` lists them),
+  then report its resume.
+
 Delivery is proven only by `ack:` (`$CREW_BIN acked WINDOW <id> --project "$CREW_PROJECT"`);
 with no ack in time, re-nudge once, then check liveness and restart only a
 `dead` or `missing` window through its owning lead. A window whose nudge
