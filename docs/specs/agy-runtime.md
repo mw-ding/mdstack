@@ -299,7 +299,7 @@ found the shipped launch line refused. The rest stay unverified.
 
 | ID | Verified value |
 |---|---|
-| U1 | The idle composer row is `> ` plus its placeholder (`> Auto mode: …`), between two rules, above a `? for shortcuts` footer. `COMPOSER = ">"` |
+| U1 | The idle composer row is `>` and a space, then its placeholder (`> Auto mode: …`), between two rules, above a `? for shortcuts` footer. `COMPOSER = ">"` |
 | U2 | Mid-turn, the footer opens with `esc to cancel`, and the mode follows after a run of spaces. `BUSY` matches that footer only |
 | U6 | `pane_current_command` is `agy` |
 | U7 | No auth subcommand: `agy auth status` exits 2. `agy models` exits 0 signed in. Signed out, it prints `Please sign in to view available models` and exits 1. Under `--log-file <path>`, given before the subcommand, its log names the method: `authMethod=consumer` on the Pro login. The check reads only the method, never the e-mail on the same line |
