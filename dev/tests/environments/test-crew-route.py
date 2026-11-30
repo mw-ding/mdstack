@@ -673,6 +673,35 @@ class Route(SpawnBase):
         self.assertFalse(os.path.exists(old))
         self.assertEqual(self.record("vera-12-r1-review")["head"], self.sha)
 
+    def ci_fix_after_pass(self, *reviews):
+        """A head pushed after a round-1 pass at the previous head, with these later reviews (#2125)."""
+        previous = self.sha
+        self.git("reset", "-q", "--hard", self.sha)
+        self.sha = self.pr(12, "codex gpt-6.1-sol high")
+        verdict = "<!-- crew:v1 role=reviewer-validator pass=verdict pr=12 sha=%s round=1 verdict=pass -->" % previous
+        self.live.update(headRefOid=self.sha, commits=[{"oid": self.sha, "committedDate": "2026-01-01T00:20:00Z"}],
+                         reviews=[self.signed(verdict), *(r() for r in reviews)])
+        self.save()
+
+    def test_ci_fix_after_pass_is_admitted_only_at_the_verdict_round(self):  # #2125, the #2110 replay
+        self.ci_fix_after_pass(lambda: self.builder_note("ci-fix", 0))
+        self.queue(self.event())
+        self.route()  # a round-0 ci-fix after the round-1 pass: admission refuses it, unchanged
+        self.assertNotIn("vera-12-r1-review", self.names())
+        self.live["reviews"].append(self.builder_note("ci-fix", 1))  # the same head re-signed at the verdict's round
+        self.save()
+        self.queue(self.event())
+        self.route()
+        self.assertIn("vera-12-r1-review", self.names())
+
+    def test_ci_fix_after_a_reset_is_admitted_at_round_zero(self):  # #2125: a reset opens a new epoch
+        reset = "[Ash/steer] resume\n<!-- crew:v1 role=coordinator pass=steer pr=12 sha=%s round=n/a verdict=n/a " \
+            "cmd=resume cmd-id=chat -->" % ("0" * 40)
+        self.ci_fix_after_pass(lambda: self.signed(reset, "acme-bot", "Ash"), lambda: self.builder_note("ci-fix", 0))
+        self.queue(self.event())
+        self.route()
+        self.assertIn("vera-12-r1-review", self.names())
+
     def test_builder_done_and_fix_at_head_deduplicate_review(self):
         self.queue(dict(reason="status", window="ben-7", line="done: #7 #12 " + self.sha), self.event())
         self.route()

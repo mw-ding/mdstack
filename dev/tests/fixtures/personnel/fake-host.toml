@@ -45,6 +45,7 @@ gaps = []
 "change.read-head" = "fake-host change.read-head"
 "classify.sensitive" = "fake-host classify.sensitive"
 "markers.edit-status" = "fake-host markers.edit-status"
+"markers.read" = "fake-host markers.read"
 "markers.write" = "fake-host markers.write"
 "review.post-narrative" = "fake-host review.post-narrative"
 "state-tags.set-approved" = "fake-host state-tags.set-approved"
