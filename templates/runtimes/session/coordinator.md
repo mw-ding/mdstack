@@ -119,6 +119,17 @@ is not a pass result.
 `<state-dir>/<owner>__<repo>/status/<run-id>.status`; a completed session
 state alone is not a pass result.
 <session-backend:end>
+<isolation:assigned-checkout>
+
+Claim each assigned checkout before its dispatch (#2138): run
+`<mdstack>/cli/mdstack copy-claim acquire --path <worktree> --run <run-id>
+--item <item> --project "$CREW_PROJECT"`, adding `--host NAME` when the
+checkout is on another host, with `<worktree>` its canonical absolute path
+there. Exit 1 names the live holder: do not dispatch. Release it with
+`copy-claim release` and the same `--path`, `--run` and `--host` only after
+the worker's final status line and the checkout's cleanup; completion alone
+never releases a checkout still awaiting cleanup.
+<isolation:end>
 
 Cut go: `release_delegation = "<release-delegation>"` (docs/release.md).
 <control-item:set>

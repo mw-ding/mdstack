@@ -3,8 +3,10 @@
 Covers: a second crew is refused while the first holds the copy, and only the holder releases; path aliases (a
 symlink, `..`, a trailing slash) are one claim; an old claim from a still-live holder is never reclaimed by age;
 re-acquiring one's own claim is a no-op; concurrent acquires have exactly one winner; and the CLI, run from two
-profiles with separate state roots, refuses the second crew with exit 1 and names the holder. Stdlib only.
+profiles with separate state roots, refuses the second crew with exit 1 and names the holder. An explicit host (#2138)
+keys the claim by host plus the supplied absolute path, unresolved; omitting it keeps the host-local key. Stdlib only.
 """
+import hashlib
 import importlib.util
 import json
 import os
@@ -70,6 +72,33 @@ class Helper(Base):
         self.assertEqual(claims.acquire(self.copy, "/state/a", "ben-7", "issue #7"), first)
         self.assertEqual(os.listdir(claims.store()), [os.path.basename(claims.claim_path(self.copy))])
 
+    def test_host_keys_are_separate_and_no_host_keeps_todays_key(self):  # #2138
+        self.assertEqual(os.path.basename(claims.claim_path(self.copy)),
+                         hashlib.sha256(os.path.realpath(self.copy).encode()).hexdigest()[:32] + ".json")
+        remote = "/srv/checkouts/7"
+        a = claims.acquire(remote, "/state/a", "ben-7", "issue #7", host="a")
+        self.assertEqual((a["host"], a["path"]), ("a", remote))
+        self.assertEqual(claims.acquire(remote + "/", "/state/b", "ben-9", "issue #9", host="b")["host"], "b")
+        self.assertIsNone(claims.holder(remote))
+        with self.assertRaises(RuntimeError) as e:
+            claims.acquire(remote, "/state/b", "ben-9", "issue #9", host="a")
+        self.assertIn("claimed by crew /state/a run ben-7 (issue #7)", str(e.exception))
+        self.assertEqual(claims.acquire(remote, "/state/a", "ben-7", "issue #7", host="a"), a)
+        with self.assertRaises(RuntimeError):
+            claims.release(remote, "/state/b", "ben-9", host="a")
+        claims.release(remote, "/state/a", "ben-7", host="a")
+        self.assertIsNone(claims.holder(remote, host="a"))
+        self.assertEqual(claims.holder(remote, host="b")["run"], "ben-9")
+
+    def test_remote_path_is_used_as_supplied_and_must_be_absolute(self):  # #2138
+        link = os.path.join(self.tmp, "link")
+        os.symlink(self.copy, link)
+        self.assertEqual(claims.acquire(link, "/state/a", "ben-7", "", host="a")["path"], link)
+        self.assertIsNone(claims.holder(self.copy, host="a"))
+        with self.assertRaises(RuntimeError) as e:
+            claims.acquire("rel/copy", "/state/a", "ben-7", "", host="a")
+        self.assertIn("--host a needs an absolute path", str(e.exception))
+
     def test_concurrent_acquires_have_one_winner(self):
         won, barrier = [], threading.Barrier(8)
 
@@ -116,6 +145,23 @@ class Cli(Base):
         self.assertEqual(self.claim(self.project, "release", "--run", "pack-7").returncode, 0)
         self.assertEqual(self.claim(self.other, "show").stdout.strip(), "null")
         self.assertEqual(self.claim(self.other, "acquire", "--run", "pack-9").returncode, 0)
+
+    def test_host_qualified_claim_refuses_another_run(self):  # #2138
+        remote = "/srv/checkouts/7"
+        args = ("--path", remote, "--host", "a", "--project")
+        r = self.crew("copy-claim", "acquire", "--run", "pack-7", "--item", "issue #7", *args, self.project)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.crew("copy-claim", "acquire", "--run", "pack-7", *args, self.project).returncode, 0)
+        r = self.crew("copy-claim", "acquire", "--run", "pack-9", *args, self.other)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("refusing: working copy %s claimed by crew %s run pack-7 (issue #7)" % (remote, self.state),
+                      r.stdout)
+        r = self.crew("copy-claim", "acquire", "--run", "pack-9", "--path", remote, "--host", "b", "--project",
+                      self.other)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(json.loads(self.crew("copy-claim", "show", *args, self.other).stdout)["run"], "pack-7")
+        self.assertEqual(self.crew("copy-claim", "release", "--run", "pack-7", *args, self.project).returncode, 0)
+        self.assertEqual(self.crew("copy-claim", "show", *args, self.other).stdout.strip(), "null")
 
 
 if __name__ == "__main__":

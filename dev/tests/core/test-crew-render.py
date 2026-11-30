@@ -1739,6 +1739,13 @@ class SessionRuntime(unittest.TestCase):
                 self.assertNotIn("Give each worker and probe its own worktree", coordinator)
                 self.assertNotIn("<n>-<sha7>-<role>-<pass>/", coordinator)
                 self.assertIn("Give each worker and probe its own worktree", " ".join(worktree["runtime/coordinator.md"].split()))
+                for rule in ("/cli/mdstack copy-claim acquire --path <worktree> --run <run-id> --item <item> "  # #2138
+                             "--project \"$CREW_PROJECT\"`, adding `--host NAME` when the checkout is on another host",
+                             "Exit 1 names the live holder: do not dispatch.",
+                             "only after the worker's final status line and the checkout's cleanup; completion alone "
+                             "never releases a checkout still awaiting cleanup."):
+                    self.assertIn(rule, coordinator)
+                self.assertNotIn("copy-claim", worktree["runtime/coordinator.md"])
                 self.assertEqual({k: v for k, v in got.items() if k != "runtime/coordinator.md"},
                                  {k: v for k, v in worktree.items() if k != "runtime/coordinator.md"})
         self.base = base
