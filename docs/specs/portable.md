@@ -3772,7 +3772,11 @@ round 1; G1, G2, G6, G7 and A2 in round 2.
 
 **Acceptance ledger.** S1 ran the tests each member AC names at `main`
 `77e9adc`, with every member landed, and records the commands, results and
-SHA on #2121. LEDGER_SUMMARY A1's AC (1) grep over `docs/`,
+SHA on #2121. The 16 test files named by G1–G7, A1 and A2 (crew-config,
+crew-antigravity, harness-adapters, crew-doctor, crew-spawn, crew-send,
+crew-status, crew-watch, crew-restart, crew-quota, run-usage, campaign-run,
+agy-e2e, render-parity, crew-render and tmux-briefs) pass under
+`scripts/run-tests.py`. No check was left unrun. A1's AC (1) grep over `docs/`,
 `roles/`, `templates/` and `memory/` finds one hit,
 [project-doc-set.md](../project-doc-set.md), which sizes a project doc, not a
 change or slice.
