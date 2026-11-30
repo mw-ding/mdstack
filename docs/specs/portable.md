@@ -3754,7 +3754,7 @@ lessons are in [M66 outcome and lessons](#m66-outcome-and-lessons).
 | G7 | #2150 | Adapter correction from the live smoke: `-i` prompt, session trust, `models` auth readout, real composer (PR #2151) | #2115 | default | done |
 | A1 | #2133 | Drop the ~100-line size constraint from crew planning (PR #2134) | none | default | done |
 | A2 | #2143 | Lead and synthesizer usage-limit detection; fall through or wait and resume (PR #2147) | #2118 | default | done |
-| S1 | #2121 | Status sync, live smoke and acceptance ledger (PR TBD) | Every admitted member landed | default | done |
+| S1 | #2121 | Status sync, live smoke and acceptance ledger (PR #2152) | Every admitted member landed | default | done |
 
 #### M66 outcome and lessons
 
