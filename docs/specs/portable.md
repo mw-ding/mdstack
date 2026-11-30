@@ -3809,6 +3809,29 @@ release cut #2144. Completing M66 is not a release cut. No shipped profile names
 - An auto-updating CLI needs its version recorded with each fact: `agy`
   moved from 1.5.19 to 1.5.20 during the G6 smoke.
 
+### M67: crew lifecycle reliability, checkout claims and evidence replay
+
+Opening spec slice #2157 (S0) and closing slice #2158 (S1) bookend
+[#2159](https://github.com/mw-ding/mdstack/issues/2159), under the
+[owner's plan-ok](https://github.com/mw-ding/mdstack/issues/985#issuecomment-7290409779).
+The settled fixes, member ACs and the order between members are in
+[v8-backlog-reliability.md](v8-backlog-reliability.md); this table holds the
+statuses. S0 is recorded as done for this opening slice, effective on merge.
+
+| ID | Issue | Scope | Depends on | Tier | Status |
+|---|---|---|---|---|---|
+| S0 | #2157 | [v8-backlog-reliability.md](v8-backlog-reliability.md) and this section | Owner plan-ok | default | done |
+| L1 | #2096 | A failed launch does not spend the lead's crash restart | #2157 | default | open |
+| B1 | #2125 | CI-fix note binds the latest verdict or reset round | #2157 | default | open |
+| L2 | #2097 | Launches pin the resolved crew root | #2096 | default | open |
+| L3 | #2100 | Kill ignores the crew temp file; item-less discard audit | #2097 | default | open |
+| L4 | #1653 | Backend switch finds the prior crew; launch verified | #2097, #2100 | default | open |
+| C1 | #2138 | Assigned-checkout claim in session dispatch; host keys | #2157 | default | open |
+| E1 | #2136 | `evidence-cli.py --replay` of posted captures | #2157 | default | open |
+| D1 | #2073 | Adding-harness checklist links the A19 ledger | #2157 | default | open |
+| B2 | #2080 | Spec authoring compares update directions | #2125 | default | open |
+| S1 | #2158 | Status sync and acceptance ledger | Every admitted member landed | default | open |
+
 ## 6. Decisions
 
 | Date | Decision | Source |
