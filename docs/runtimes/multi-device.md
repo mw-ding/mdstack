@@ -265,6 +265,10 @@ copy host-wide before it starts there (#391):
 - **Store and key.** One directory per host user, shared by every crew and
   state root on that host: `~/.mdstack/copy-claims/`. A claim is keyed by the
   copy's real path, so a symlink, `..` or a trailing slash name one claim.
+  `--host NAME` claims a copy on another host, such as a session runtime's
+  assigned checkout (#2138): the key is that host plus the supplied absolute
+  path, used as given, never resolved on the claiming host. Omitting
+  `--host` keeps the host-local key.
 - **Record.** Host, path, crew (the holder's state root), run, item and the
   time it was taken. It is published complete with an atomic hard link, so
   of two concurrent claims exactly one wins.
