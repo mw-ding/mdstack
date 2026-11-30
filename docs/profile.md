@@ -582,15 +582,22 @@ the author is the single-identity profile; `validate` allows it.
 | `trivial`, `default`, `deep` | table, *required* each | *required* | the [current routing](roles.md#current-routing) row of that tier |
 | `<tier>.order` | list of `<engine>/<model>` strings, first choice first | *required* | `<engine>`, `<model>` |
 | `<tier>.effort` | string: `low`, `medium` or `high` | `low` / `medium` / `high` by tier ([tiers](roles.md#tiers)) | `<effort>` |
-| `roles.<role>.order` | list of `<engine>/<model>` strings, first choice first; `<role>` is a spawned role (`builder`, `reviewer`, `synthesizer`) | none: the tier's `order` | none ([per-role override](roles.md#per-role-engine-override)) |
+| `roles.<role>.order` | list of `<engine>/<model>` strings, first choice first; `<role>` is a spawned role (`builder`, `reviewer`, `researcher`, `synthesizer`) | none: the tier's `order` | none ([per-role override](roles.md#per-role-engine-override)) |
+| `env.<engine>` | list of environment variable names, never values | none | none: variables a role window of that engine receives from the environment `mdstack up` or `mdstack spawn` runs in, never through argv; spawn and restart refuse while one is unset (#2115) |
 
-`<engine>` is one of `claude-code`, `codex`, `muse`, `opencode`, `pi`, `cursor`
+`<engine>` is one of `claude-code`, `codex`, `muse`, `opencode`, `pi`, `cursor`,
+`antigravity`
 ([harness adapters](runtimes/harness-adapters.md)); any other engine
 fails. The [hard rules](roles.md#hard-rules) still apply to whatever the order
 names. A `[engines.roles]` entry replaces the tier's `order` for that role's
 workers at every tier; the tier still sets `effort`, and reviewer independence
 still filters the role's order. Role leads keep the `default` tier order. Pi accepts provider-qualified models (for example
 `pi/anthropic/claude-sonnet-4-5`) and requires `permission_mode = "bypass"`.
+`antigravity` runs only in the `roles.reviewer` and `roles.researcher` orders,
+with the model `gemini-4-neon` and the tier's effort; any other slot, model or
+an effort-suffixed id fails validation. It requires `permission_mode = "bypass"`
+and names its auth variables in `[engines.env]`, for example
+`antigravity = ["GEMINI_API_KEY"]` ([Antigravity auth setup](runtimes/harness-adapters.md#antigravity-auth-setup)).
 
 ### `[size_budget]`
 
