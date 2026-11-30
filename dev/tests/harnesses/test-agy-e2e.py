@@ -49,10 +49,11 @@ class Pipeline(LivenessBase):
 
     def run_pane(self, name="idle", typed=""):
         """Run the reviewer window's launch line as tmux would (its -c directory, its -e variables, sh -c) with the
-        typed text on stdin; show the fake's last redraw on the fake pane and return every redraw."""
+        typed text on stdin; show the fake's last redraw on the fake pane and return every redraw. name None leaves
+        the first screen to the fake: idle when the launch line trusts the worktree, else the trust screen."""
         call = next(c for c in reversed(self.windows()) if c[c.index("-n") + 1] == REVIEWER)
-        env = dict(self.env, FAKE_AGY_SCREEN=name, **dict(call[i + 1].split("=", 1) for i, a in enumerate(call)
-                                                           if a == "-e"))
+        env = dict(self.env, FAKE_AGY_SCREEN=name or "", **dict(call[i + 1].split("=", 1) for i, a in enumerate(call)
+                                                                 if a == "-e"))
         r = subprocess.run(["sh", "-c", call[-1]], cwd=call[call.index("-c") + 1], env=env, input=typed,
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -72,14 +73,16 @@ class Pipeline(LivenessBase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r.stdout
 
-    def test_spawn_launches_the_fake_with_the_pointer_last(self):
-        self.assertEqual(self.run_pane(), [screen("agy-idle")])
+    def test_spawn_launches_the_fake_trusted_with_the_pointer_on_i(self):  # #2150: U11, U13
+        self.assertEqual(self.run_pane(None), [screen("agy-idle")])  # the session trust skips the trust screen
         launch = self.session()[0]
         brief = os.path.join(self.state, "runs", REVIEWER + ".brief.md")
+        wt = self.record(REVIEWER)["worktree"]
         self.assertEqual(launch["argv"], ["--model", "gemini-4-neon", "--effort", "medium", "--add-dir", self.state,
-                                          "--dangerously-skip-permissions", "Read your brief at %s and follow it." % brief])
-        self.assertEqual((os.path.realpath(launch["cwd"]), launch["env"]),
-                         (os.path.realpath(self.record(REVIEWER)["worktree"]), []))
+                                          "--settings", json.dumps({"trustedWorkspaces": [wt]}),
+                                          "--dangerously-skip-permissions", "-i",
+                                          "Read your brief at %s and follow it." % brief])
+        self.assertEqual((os.path.realpath(launch["cwd"]), launch["env"]), (os.path.realpath(wt), []))
         self.assertNotIn(SECRET, Path(self.session_log).read_text())
         self.assertEqual(self.probe(REVIEWER), "alive")
 
@@ -134,6 +137,20 @@ class Pipeline(LivenessBase):
                     self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
                     self.assertRegex(r.stdout + r.stderr, r"agy login\b.*(not signed in|auth state unreadable)")
                     self.assertNotIn("md@example.com", r.stdout + r.stderr)
+
+    def test_the_fake_refuses_the_launch_lines_the_real_agy_refuses(self):  # negative control for the fake (#2150)
+        brief = "Read your brief at /x and follow it."
+        cases = {"positional pointer": ["--add-dir", self.state, "--dangerously-skip-permissions", brief],
+                 "auth subcommand": ["auth", "status"]}
+        for label, argv in cases.items():
+            with self.subTest(label):
+                r = subprocess.run([sys.executable, FAKE, *argv], capture_output=True, text=True, env=self.env,
+                                   stdin=subprocess.DEVNULL)
+                self.assertEqual((r.returncode, r.stdout), (2, ""))
+                self.assertIn("Prompts are read only from -p/--print, -i/--prompt-interactive, or stdin", r.stderr)
+        r = subprocess.run([sys.executable, FAKE, "--dangerously-skip-permissions", "-i", brief], capture_output=True,
+                           text=True, env=dict(self.env, FAKE_AGY_SCREEN=""), stdin=subprocess.DEVNULL, cwd=self.tmp)
+        self.assertEqual((r.returncode, r.stdout.split("\x1b[H\x1b[2J")[1:]), (0, [screen("agy-trust")]))  # untrusted
 
     def test_reviewer_brief_render_parity(self):
         """The rendered reviewer brief on `antigravity` matches its fixture, and differs from the same brief on
