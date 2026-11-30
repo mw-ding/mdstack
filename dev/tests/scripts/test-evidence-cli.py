@@ -213,6 +213,14 @@ class EvidenceCliTest(unittest.TestCase):
         self.assertEqual(out.stdout, "label\trecorded\treplayed\tmatch\n"
                                      "R1\t0\t0\tyes\nN1\t3\t3\tyes\n")
 
+    def test_replay_ignores_headers_inside_fences(self):
+        header = f"Proof R1 · `scripts/evidence-cli.py` · sha `{self.sha}` · cwd `.`"
+        body = self.capture("--label", "R1", "--", PY, "-c", f"print({header!r})")
+        quoted = f"\n````text\n{header}\n\n```sh\nfalse\n```\n````\n"
+        out = self.replay(body + quoted)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertEqual(out.stdout, "label\trecorded\treplayed\tmatch\nR1\t0\t0\tyes\n")
+
     def test_replay_exit_mismatch_names_label(self):
         body = self.capture("--label", "R1", "--", "true")
         body += self.capture("--label", "R2", "--", "true").replace("exit: 0", "exit: 1")

@@ -186,34 +186,43 @@ def record_texts(raw, project, org_profile):
         and signed.search(r.get("body") or "")]
 
 
+def closing(lines, i, ticks):
+    """Index of the bare fence of at least `ticks` backticks closing the block opened at i, else None."""
+    for end in range(i + 1, len(lines)):
+        close = FENCE.fullmatch(lines[end])
+        if close and not close.group(2) and len(close.group(1)) >= ticks:
+            return end
+    return None
+
+
 def fenced(lines, i, info):
     """Return (content, next index) of the `info` block after blank lines at i, else (None, i)."""
     while i < len(lines) and not lines[i].strip():
         i += 1
     opened = FENCE.fullmatch(lines[i]) if i < len(lines) else None
-    if not opened or opened.group(2) != info:
+    end = opened and opened.group(2) == info and closing(lines, i, len(opened.group(1)))
+    if not end:
         return None, i
-    ticks = len(opened.group(1))
-    for end in range(i + 1, len(lines)):
-        close = FENCE.fullmatch(lines[end])
-        if close and not close.group(2) and len(close.group(1)) >= ticks:
-            return "".join(line + "\n" for line in lines[i + 1:end]), end + 1
-    return None, i
+    return "".join(line + "\n" for line in lines[i + 1:end]), end + 1
 
 
 def parse_pairs(texts):
-    """{label: pair} for every header in texts; a later pair with the same label wins."""
+    """{label: pair} for every header outside a fenced block; a later pair with the same label wins."""
     pairs = {}
     for text in texts:
         lines = text.replace("\r\n", "\n").split("\n")
-        for i, line in enumerate(lines):
-            head = PAIR_HEADER.fullmatch(line.strip())
+        i = 0
+        while i < len(lines):
+            head = PAIR_HEADER.fullmatch(lines[i].strip())
             if not head:
+                opened = FENCE.fullmatch(lines[i])
+                end = opened and closing(lines, i, len(opened.group(1)))
+                i = end + 1 if end else i + 1
                 continue
             label, sha, cwd = head.groups()
             pair = {"sha": sha.removesuffix(" (dirty)"), "cwd": cwd}
-            script, j = fenced(lines, i + 1, "sh")
-            out, _ = fenced(lines, j, "text") if script is not None else (None, j)
+            script, i = fenced(lines, i + 1, "sh")
+            out, i = fenced(lines, i, "text") if script is not None else (None, i)
             code = re.search(r"(?m)^exit: (-?\d+)$", out or "")
             if script is None:
                 pair["error"] = "no sh block after the header"
