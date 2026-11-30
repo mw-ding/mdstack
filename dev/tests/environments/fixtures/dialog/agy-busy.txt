@@ -1,9 +1,15 @@
-  Antigravity CLI · gemini-4-neon · /tmp/wt/probe
 
-❱ Run the test suite and report the failures.
+      ▄▀▀▄        Antigravity CLI 1.5.20
+     ▀▀▀▀▀▀       Google AI Pro
+    ▀▀▀▀▀▀▀▀      Gemini 4 Neon (Medium)
+   ▄▀▀    ▀▀▄     ~/wt/probe
+  ▄▀▀      ▀▀▄
 
-  ⊷ Shell python3 scripts/run-tests.py
+────────────────────────────────────────────────────────────
+> Run the test suite and report the failures.
+⣾  Generating...
 
-⠏ Running the test suite (esc to cancel, 42s)
-
-  ~/wt/probe                       gemini-4-neon (medium)          bypass permissions
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+esc to cancel                                                                                 auto · Gemini 4 Neon · medium
