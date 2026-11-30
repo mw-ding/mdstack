@@ -31,7 +31,9 @@ A profile selects the binding with `runtime.name = "session"`
 ([options](../configuration/runtime-options.md#session-options)):
 `max_active_milestones`, `session_backend` (`native` subagents, `cli`
 runs or `hosted` control-plane sessions), `isolation` (a `worktree` per run, or
-an `assigned-checkout` each worker already has), the `builders` and `reviewers` pool limits, and the synthesizer's
+an `assigned-checkout` each worker already has; the coordinator claims it with
+`mdstack copy-claim acquire` before dispatch and releases it after the worker's
+final status line and cleanup, per [working-copy claims](multi-device.md#working-copy-claims)), the `builders` and `reviewers` pool limits, and the synthesizer's
 land-policy options. `crew-render` writes four briefs from
 `templates/runtimes/session/`: the coordinator, and the builder, reviewer
 and synthesizer worker briefs, plus the researcher sweep worker brief when
