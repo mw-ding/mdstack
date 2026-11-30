@@ -3737,16 +3737,77 @@ and the open real-CLI facts are in [agy-runtime.md](agy-runtime.md); this
 table holds the statuses. S0 is recorded as done for this opening slice,
 effective on merge.
 
+Statuses below are synced by #2121: every admitted member landed with the PR
+shown. The plan amendments on #2112 added A1 (#2133), A2 (#2143) and G7
+(#2150) after S0; none was dropped. The acceptance ledger, the live smoke and
+lessons are in [M66 outcome and lessons](#m66-outcome-and-lessons).
+
 | ID | Issue | Scope | Depends on | Tier | Status |
 |---|---|---|---|---|---|
-| S0 | #2114 | [agy-runtime.md](agy-runtime.md) and this section | Owner plan-ok; auth decision #2113 | default | done |
-| G1 | #2115 | Adapter: launch, permissions, login, dialogs, key forwarding | #2114 | default | open |
-| G2 | #2116 | Model and effort mapping; role restriction | #2115 | default | open |
-| G3 | #2117 | Wake, idle and busy detection, status writes | #2115 | default | open |
-| G4 | #2118 | Usage-limit, transient-error and session-usage readout | #2115 | default | open |
-| G5 | #2119 | Runtime docs | #2115–#2118 | default | open |
-| G6 | #2120 | Fake `agy` end-to-end tests; opt-in live smoke | #2115–#2118 | default | open |
-| S1 | #2121 | Status sync, live smoke and acceptance ledger | Every admitted member landed | default | open |
+| S0 | #2114 | [agy-runtime.md](agy-runtime.md) and this section (PR #2131) | Owner plan-ok; auth decision #2113 | default | done |
+| G1 | #2115 | Adapter: launch, permissions, login, dialogs, key forwarding (PR #2135) | #2114 | default | done |
+| G2 | #2116 | Model and effort mapping; role restriction (PR #2142) | #2115 | default | done |
+| G3 | #2117 | Wake, idle and busy detection, status writes (PR #2141) | #2115 | default | done |
+| G4 | #2118 | Usage-limit, transient-error and session-usage readout (PR #2140) | #2115 | default | done |
+| G5 | #2119 | Runtime docs (PR #2148) | #2115–#2118 | default | done |
+| G6 | #2120 | Fake `agy` end-to-end tests; opt-in live smoke (PR #2149) | #2115–#2118, #2150 | default | done |
+| G7 | #2150 | Adapter correction from the live smoke: `-i` prompt, session trust, `models` auth readout, real composer (PR #2151) | #2115 | default | done |
+| A1 | #2133 | Drop the ~100-line size constraint from crew planning (PR #2134) | none | default | done |
+| A2 | #2143 | Lead and synthesizer usage-limit detection; fall through or wait and resume (PR #2147) | #2118 | default | done |
+| S1 | #2121 | Status sync, live smoke and acceptance ledger (PR #2152) | Every admitted member landed | default | done |
+
+#### M66 outcome and lessons
+
+**Tracker.** The auth decision #2113 resolved to option 3 (Pro login on
+mbp2018, API-key and Cloud path kept), recorded in
+[agy-runtime.md §1](agy-runtime.md#1-engine-and-auth). S0 (#2114, PR #2131)
+and every admitted member landed: G1 #2115 (PR #2135), G2 #2116 (PR #2142),
+G3 #2117 (PR #2141), G4 #2118 (PR #2140), G5 #2119 (PR #2148), G6 #2120
+(PR #2149), G7 #2150 (PR #2151), A1 #2133 (PR #2134) and A2 #2143
+(PR #2147). Each issue is closed. The declared order held: G1 before G2–G4,
+G5 after G2–G4, G7 before G6, as the #2150 amendment required, and A2 after
+G4. Issue #2121 closes on this change's merge, then the tracker #2112
+closes; the release cut #2144 runs after it. Rounds: S0, G3, G4, G5 and A1 passed in
+round 1; G1, G2, G6, G7 and A2 in round 2.
+
+**Acceptance ledger.** S1 ran the tests each member AC names at `main`
+`77e9adc`, with every member landed, and records the commands, results and
+SHA on #2121. The 16 test files named by G1–G7, A1 and A2 (crew-config,
+crew-antigravity, harness-adapters, crew-doctor, crew-spawn, crew-send,
+crew-status, crew-watch, crew-restart, crew-quota, run-usage, campaign-run,
+agy-e2e, render-parity, crew-render and tmux-briefs) pass under
+`scripts/run-tests.py`. No check was left unrun. A1's AC (1) grep over `docs/`,
+`roles/`, `templates/` and `memory/` finds one hit,
+[project-doc-set.md](../project-doc-set.md), which sizes a project doc, not a
+change or slice.
+
+**Live smoke.** The G6 `LiveSmoke` test ran at `77e9adc` on mbp2018 on MD's
+Pro login, on `agy` 1.5.20, and passed: spawn, one typed wake acked by the
+composer, the run's `heartbeat`, `ack` and `done:` lines, an `alive` status
+row and `tokens n/a`. The transcript is on #2121, with the account e-mail
+masked. The open facts U1–U14 close as recorded in
+[agy-runtime.md §4](agy-runtime.md#4-open-facts-on-the-real-cli): U1, U2,
+U6, U8, U10 and U12 verified; U7, U11, U13 and the U9 trust screen corrected
+by G7; U3, U4, U5, U14 and the U9 welcome and sign-in screens stay declared
+gaps. [Harness adapters](../runtimes/harness-adapters.md#antigravity-antigravity),
+the [support table](../runtimes/README.md#support) and
+[tmux.md](../runtimes/tmux.md) now carry those values.
+
+**Source delivery and release.** Every M66 unit is on `main`. None is in a
+release: their fragments wait in `changes/unreleased/` for 8.4.0, the
+release cut #2144. Completing M66 is not a release cut. No shipped profile names
+`antigravity`; a crew opts in by adding it to a reviewer or researcher order.
+
+**Lessons.** No member added a lesson file. From the milestone itself:
+
+- Run the real CLI before the adapter, not after: G1–G4 shipped values read
+  from `agy --help` and the binary, and the G6 live smoke found the launch
+  line refused (U13), so the correction G7 and a second G6 round followed.
+- A live smoke settles only what it exercises: one Pro-login turn could not
+  show the usage-limit, retry, welcome or sign-in screens or the API-key
+  mode, so those stay declared gaps rather than verified.
+- An auto-updating CLI needs its version recorded with each fact: `agy`
+  moved from 1.5.19 to 1.5.20 during the G6 smoke.
 
 ## 6. Decisions
 

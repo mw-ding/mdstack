@@ -408,7 +408,7 @@ refuses the spawn. The spawn record (`runs/<window>.json`) and the brief's
 | Claude Code | `claude -p --model <alias>` | Claude Code login |
 | Muse Code | `muse exec --reasoning-effort <low\|medium\|high\|ultra> "<prompt>" </dev/null` | `META_API_KEY` |
 | OpenCode | `cd <repo> && OPENCODE_EXPERIMENTAL_DISABLE_FILEWATCHER=1 opencode run -m deepseek/deepseek-v4-pro "<prompt>" </dev/null` (built-in `deepseek` provider) | `DEEPSEEK_API_KEY` (without it the run hangs) |
-| Antigravity | `agy -p --model gemini-4-neon --effort <low\|medium\|high> "<prompt>" </dev/null` (reviewer and researcher only; flags unverified on the real CLI until the M66 live smoke) | Google login, or `GEMINI_API_KEY` / `GOOGLE_CLOUD_PROJECT` named in [`[engines.env]`](profile.md#engines) |
+| Antigravity | `agy -p --model gemini-4-neon --effort <low\|medium\|high> "<prompt>" </dev/null` (reviewer and researcher only; `-p` unverified on the real CLI: the M66 live smoke ran the interactive `-i` launch) | Google login, or `GEMINI_API_KEY` / `GOOGLE_CLOUD_PROJECT` named in [`[engines.env]`](profile.md#engines) |
 
 Always close stdin with `</dev/null` for non-interactive runs.
 
