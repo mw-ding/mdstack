@@ -111,7 +111,8 @@ class ShippedTables(unittest.TestCase):
         for engine, (title, cli) in names.items():
             with self.subTest(engine):
                 self.assertEqual((h.ADAPTERS[engine].TITLE, h.CLI[engine]), (title, cli))
-                self.assertEqual(h.login_status(engine), [cli] + (["login"] if engine == "codex" else ["auth"]) + ["status"])
+                login = {"codex": ["login", "status"], "antigravity": ["models"]}.get(engine, ["auth", "status"])
+                self.assertEqual(h.login_status(engine), [cli] + login)
                 if engine != "claude-code":
                     self.assertFalse(hasattr(h.ADAPTERS[engine], "role_cwd"))
                     self.assertFalse(hasattr(h.ADAPTERS[engine], "builder_checks"))

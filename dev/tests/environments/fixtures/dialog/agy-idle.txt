@@ -1,12 +1,16 @@
-  Antigravity CLI · gemini-4-neon · /tmp/wt/probe
 
-❱ Run exactly this shell command and nothing else: touch probe.txt
+      ▄▀▀▄        Antigravity CLI 1.5.20
+     ▀▀▀▀▀▀       Google AI Pro
+    ▀▀▀▀▀▀▀▀      Gemini 4 Neon (Medium)
+   ▄▀▀    ▀▀▄     ~/wt/probe
+  ▄▀▀      ▀▀▄
 
-  ✓ Shell touch probe.txt
+────────────────────────────────────────────────────────────
+> Reply with exactly the word OK and nothing else.
 
-✦ Done.
+  OK
 
-
-❱ Type your message or @path/to/file
-
-  ~/wt/probe                       gemini-4-neon (medium)          bypass permissions
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                               auto · Gemini 4 Neon · medium
