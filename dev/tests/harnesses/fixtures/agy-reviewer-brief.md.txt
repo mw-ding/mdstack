@@ -1,0 +1,18 @@
+# Reviewer brief: acme/widgets
+
+Flavor: standard; review=thin; validation=behaviour; evidence=typed; caps=[3, 3]; merge=docs; builder=crew.
+You are Vera, acting as `acme-reviewer`. Review the work of
+Ben.
+
+- Post the verdict (`<pass|changes>`) pinned to head:
+  `gh api repos/acme/widgets/pulls/<n>/reviews -f commit_id=<head-sha> -f event=APPROVE`.
+
+## This run
+
+- Window: vera-9-r1-review
+- Item: PR #9
+- Pass: review
+- Worktree: <tmp>/state/wt/9-<short>-reviewer-r1-review
+- Base: <head>
+- Engine: antigravity gemini-4-neon medium
+- Claim: <tmp>/state/acme__widgets/claims/reviewer-pr9-<short>-r1-review

@@ -365,6 +365,7 @@ class Watch(LivenessBase):
         wakes = self.scan(NOW)
         self.assertEqual([(w["reason"], w["liveness"], w["engine"], w["action"]) for w in wakes],
                          [("quota", "quota", "codex", "restart")])
+        self.assertEqual(self.mod.reason(wakes[0]), "quota: ben-7 quota, silent 30s, restart")  # the exit line (#2120)
         self.assertEqual(self.scan(NOW + 1800, self.seen), [])  # once per run, and no stale wake behind it
         rec = dict(self.record("ben-7"), restarts=1)
         self.put("runs/ben-7.json", json.dumps(rec))

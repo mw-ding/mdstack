@@ -1,0 +1,6 @@
+Welcome to Antigravity
+
+> 1. Dark
+  2. Light
+
+Press Enter to continue

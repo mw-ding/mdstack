@@ -348,8 +348,9 @@ def scan(state, session, now, stale, seen, idle_ttl=1800, stuck_after=1800, idle
             if seen["keys"].get(name) != "quota":  # once per run: a new identity clears the key
                 seen["keys"][name] = "quota"
                 record_quota(state, session, name, rec, now, tz)
-                wakes.append({"reason": "quota", "window": name, "liveness": cls, "engine": rec.get("engine"),
-                              "run": identity, "action": "escalate" if rec.get("restarts") else "restart"})
+                wakes.append({"reason": "quota", "window": name, "liveness": cls, "silent": int(now - beat),
+                              "engine": rec.get("engine"), "run": identity,
+                              "action": "escalate" if rec.get("restarts") else "restart"})
             continue
         if cls == "alive" and not finished(rec, last) and \
                 (line := transport_line(tmux.capture(session, rec["index"]), rec["harness"])):
