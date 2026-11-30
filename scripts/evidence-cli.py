@@ -6,6 +6,7 @@ Usage:
       [--volatile NOTE]... [--runner-fallback LINE] [--sha SHA] [--root DIR]
       -- <argv...>
   evidence-cli.py [--label R1] --runner REF
+  evidence-cli.py --replay [FILE] [--project FILE] [--org-profile FILE]
 
 Runs <argv> in the current directory and prints the pair from
 templates/evidence/cli-exit-stdout.md: a header line with the proof label,
@@ -33,6 +34,17 @@ local capture.
 set the header's capture sha and the root the cwd is made relative to, for a
 working copy git does not serve. When git does report a HEAD that differs
 from --sha, the helper refuses (exit 2) rather than record the capture.
+
+--replay [FILE] (#2136) reads a live change record (FILE or stdin: the
+`gh pr view N --json body,reviews` envelope crew-precheck.py reads, or plain
+markdown) and replays the posted captures in the body and in the reviews
+signed by the --project profile's builder. For each label (the latest pair
+wins) it checks the `sh` block with `sh -n`, re-runs it with `sh -c` in this
+checkout at the header's cwd and prints one row: label, recorded exit,
+replayed exit, match. Exit 0 when every exit matches; exit 1 naming each
+label whose exit differs or whose pair does not parse as posted; exit 2,
+before anything runs, when a capture sha is not the checkout HEAD. Stdout
+and stderr are not compared.
 """
 import argparse
 import importlib.util
@@ -144,6 +156,123 @@ def runner_capture(label, ref):
     return 0
 
 
+PAIR_HEADER = re.compile(r"Proof (\S+) · .* · sha `([^`]*)` · cwd `([^`]*)`")
+FENCE = re.compile(r"(`{3,})(\S*)\s*")
+
+
+def record_texts(raw, project, org_profile):
+    """The body and builder-signed review bodies, oldest first; plain markdown is one text."""
+    try:
+        record = json.loads(raw)
+    except ValueError:
+        return [raw]
+    if not isinstance(record, dict):
+        return [raw]
+    if not project:
+        raise ValueError("a JSON record needs --project to name the builder")
+    spec = importlib.util.spec_from_file_location(
+        "crew_config", os.path.join(os.path.dirname(HERE), "core", "crew-config.py"))
+    config = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(config)
+    profile, _, problems, _ = config.resolve_profile(project, org_profile)
+    if problems:
+        raise ValueError("; ".join(problems))
+    builder = profile["identities"]["builder"]
+    signed = re.compile(r"(?m)^— (?:.* )?" + re.escape(builder["name"]) + r" \(")
+    reviews = sorted(record.get("reviews") or [], key=lambda r: r.get("submittedAt", ""))
+    return [record.get("body") or ""] + [
+        r.get("body") or "" for r in reviews
+        if (r.get("author") or {}).get("login") == builder["gh_user"]
+        and signed.search(r.get("body") or "")]
+
+
+def fenced(lines, i, info):
+    """Return (content, next index) of the `info` block after blank lines at i, else (None, i)."""
+    while i < len(lines) and not lines[i].strip():
+        i += 1
+    opened = FENCE.fullmatch(lines[i]) if i < len(lines) else None
+    if not opened or opened.group(2) != info:
+        return None, i
+    ticks = len(opened.group(1))
+    for end in range(i + 1, len(lines)):
+        close = FENCE.fullmatch(lines[end])
+        if close and not close.group(2) and len(close.group(1)) >= ticks:
+            return "".join(line + "\n" for line in lines[i + 1:end]), end + 1
+    return None, i
+
+
+def parse_pairs(texts):
+    """{label: pair} for every header in texts; a later pair with the same label wins."""
+    pairs = {}
+    for text in texts:
+        lines = text.replace("\r\n", "\n").split("\n")
+        for i, line in enumerate(lines):
+            head = PAIR_HEADER.fullmatch(line.strip())
+            if not head:
+                continue
+            label, sha, cwd = head.groups()
+            pair = {"sha": sha.removesuffix(" (dirty)"), "cwd": cwd}
+            script, j = fenced(lines, i + 1, "sh")
+            out, _ = fenced(lines, j, "text") if script is not None else (None, j)
+            code = re.search(r"(?m)^exit: (-?\d+)$", out or "")
+            if script is None:
+                pair["error"] = "no sh block after the header"
+            elif code is None:
+                pair["error"] = "no text block with an exit: line"
+            else:
+                pair.update(script=script, exit=int(code.group(1)))
+            pairs.pop(label, None)
+            pairs[label] = pair
+    return pairs
+
+
+def replay(source, project, org_profile):
+    try:
+        with (sys.stdin if source == "-" else open(source)) as fh:
+            texts = record_texts(fh.read(), project, org_profile)
+    except (OSError, ValueError) as exc:
+        print(f"evidence-cli: cannot read the change record: {exc}", file=sys.stderr)
+        return 2
+    pairs = parse_pairs(texts)
+    if not pairs:
+        print("evidence-cli: no capture pairs in the change record", file=sys.stderr)
+        return 1
+    head, top = git("rev-parse", "HEAD"), git("rev-parse", "--show-toplevel")
+    stale = [label for label, pair in pairs.items() if pair["sha"] != head]
+    if not head or stale:
+        for label in stale:
+            print(f"evidence-cli: {label} capture sha {pairs[label]['sha']} is not "
+                  f"the checkout head {head}; refusing to replay", file=sys.stderr)
+        return 2
+    failed = []
+    print("label\trecorded\treplayed\tmatch")
+    for label, pair in pairs.items():
+        cwd = os.path.normpath(os.path.join(top, pair["cwd"]))
+        error = pair.get("error")
+        if not error and not os.path.isdir(cwd):
+            error = f"cwd {pair['cwd']} is not a directory at head"
+        if not error:
+            check = subprocess.run(["sh", "-n", "-c", pair["script"]], capture_output=True,
+                                   text=True, stdin=subprocess.DEVNULL, errors="replace")
+            if check.returncode:
+                first = (check.stderr.strip().splitlines() or ["sh -n failed"])[0]
+                error = f"sh block does not parse as posted: {first}"
+        if error:
+            failed.append(label)
+            print(f"{label}\t{pair.get('exit', '-')}\t-\tno ({error})")
+            continue
+        result = subprocess.run(["sh", "-c", pair["script"]], cwd=cwd, capture_output=True,
+                                text=True, stdin=subprocess.DEVNULL, errors="replace")
+        match = result.returncode == pair["exit"]
+        if not match:
+            failed.append(label)
+        print(f"{label}\t{pair['exit']}\t{result.returncode}\t{'yes' if match else 'no'}")
+    if failed:
+        print("evidence-cli: replay failed for " + ", ".join(failed), file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -160,8 +289,16 @@ def main(argv=None):
     ap.add_argument("--sha", help="full 40-character head for the header")
     ap.add_argument("--root", metavar="DIR",
                     help="repository root the header's cwd is relative to")
+    ap.add_argument("--replay", nargs="?", const="-", metavar="FILE",
+                    help="replay the captures posted in a change record (default stdin)")
+    ap.add_argument("--project", help="crew profile naming the builder (with --replay)")
+    ap.add_argument("--org-profile", help="org profile layer (with --replay)")
     ap.add_argument("command", nargs=argparse.REMAINDER)
     args = ap.parse_args(argv)
+    if args.replay:
+        if args.command:
+            ap.error("--replay takes no command")
+        return replay(args.replay, args.project, args.org_profile)
     if args.runner:
         return runner_capture(args.label, args.runner)
     if args.runner_fallback and not FALLBACK.fullmatch(args.runner_fallback):

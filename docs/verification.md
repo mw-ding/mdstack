@@ -273,6 +273,16 @@ check-repo: OK (shapes)
   lines and verify the claim from the full re-run; the omission note is not
   expected command output. It records `agrees`, `disagrees` or
   `unverified` with its own excerpt, as today.
+- **Replay.** `scripts/evidence-cli.py --replay` reads the live change
+  record (the body plus builder-signed reviews, as
+  `gh pr view N --json body,reviews` prints it, with `--project` naming the
+  builder), syntax-checks each posted `sh` block and re-runs it at the
+  header's cwd in a checkout at the capture SHA. It prints one row per label
+  (recorded exit, replayed exit, match) and exits 1 naming a label whose exit
+  differs or whose pair does not parse as posted; a capture SHA other than
+  the checkout HEAD is refused (exit 2) before anything runs. Builders may
+  run it before review and validators first. It compares exits only and is
+  evidence, not approval: the validator still diffs the output.
 - **Runner captures.** Local-check evidence for the targeted set may come
   from a [forge-less runner host](runtimes/multi-device.md#forge-less-hosts-remote-test-runner).
   It adds no gate: PR CI stays the full-suite gate.
