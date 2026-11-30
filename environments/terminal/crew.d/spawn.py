@@ -47,6 +47,7 @@ from crew_shared import (
 
 placement = load("crew_placement", "environments/terminal/crew.d/_placement.py")
 confine = load("crew_confine", "environments/terminal/crew.d/_confine.py")
+quota = load("crew_quota", "environments/terminal/crew.d/_quota.py")  # accounts out of quota (#2143)
 item_flavor = load("crew_spawn_item_flavor", "scripts/item-flavor.py")
 ITEM_TIER_ROLES = ("builder", "reviewer")  # item work; the researcher keeps its research row (#584)
 # A reflection window ID (docs/self-improve.md#reflection); coalesced windows join with +.
@@ -332,8 +333,9 @@ def run(args):
             raise RuntimeError("crew: stale spawn: expected %s, live head %s" % (args.head, sha))
         base = fetch(repo, values["repo.default_branch"]) if args.pr else None
         local = not placement.inventory(values)  # with hosts, placement checks each host's declared engines
-        order = engine_order(values, args.tier, role=role, local=local) if "engine_independent_of" not in data else \
-            engine_order(values, args.tier, builder_engines(values, state, repo, base, sha, args.pr), role, local)
+        out = quota.exhausted(team_module.lead_state(state), time.time())  # never re-hit an account's wall (#2143)
+        order = engine_order(values, args.tier, out or None, role, local) if "engine_independent_of" not in data else \
+            engine_order(values, args.tier, builder_engines(values, state, repo, base, sha, args.pr) | out, role, local)
         paths = git(repo, "diff", "--name-only", "%s...%s" % (base, sha)).split() if args.pr and \
             placement.inventory(values) else []
         placed = placement.place(dict(role=role, paths=paths, order=order, host=override, **{"pass": pass_}), values,

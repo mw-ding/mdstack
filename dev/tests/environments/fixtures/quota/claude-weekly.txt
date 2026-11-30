@@ -1,0 +1,8 @@
+ ▐▛███▜▌   Claude Code v2.1.310
+▝▜█████▛▘  Opus 5.5
+  ▘▘ ▝▝    /tmp/wt/probe
+
+❯ Read your brief at $CREW_BRIEF and follow it.
+  ⎿  Weekly limit reached ∙ resets Dec 2, 2pm
+
+❯ 

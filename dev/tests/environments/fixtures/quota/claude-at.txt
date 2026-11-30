@@ -1,0 +1,9 @@
+ ▐▛███▜▌   Claude Code v2.1.310
+▝▜█████▛▘  Opus 5.5
+  ▘▘ ▝▝    /tmp/wt/probe
+
+❯ Read your brief at $CREW_BRIEF and follow it.
+  ⎿  You've hit your limit · resets 3pm (America/Los_Angeles)
+     /upgrade to increase your usage limit.
+
+❯ 

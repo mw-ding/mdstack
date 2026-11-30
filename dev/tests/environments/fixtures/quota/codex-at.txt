@@ -1,0 +1,13 @@
+  >_ OpenAI Codex (v0.164.0)
+     /tmp/wt/probe
+
+
+› inbox: 20261129T081905Z-3b5d66
+
+• ack: 20261129T081905Z-3b5d66
+
+■ You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 3:45 AM.
+
+› Ask Codex to do anything
+
+  ? for shortcuts

@@ -15,7 +15,11 @@ in `metrics/observations.jsonl` keyed by run, and that run's next status line cl
 Each live run's screen is matched against its harness adapter's transient-error text; each new match is a line in
 `schedule/errors.jsonl` (docs/scheduling.md#inputs). A run whose harness shows its adapter's usage-limit line probes
 `quota` and wakes once per run as `quota` (action restart: `mdstack restart` moves it to the next eligible engine, #631;
-escalate after its one restart). An alive run whose last line above its idle composer is its adapter's transport-error
+escalate after its one restart) and records its reset in quota/<window>.json, marking every session on its engine's
+account quota-wait. A pool or synthesizer lead's usage limit belongs to `quota_tick` instead (#2143): it relaunches the
+lead at once on another engine (`quota` wake, action fallback), else waits (`quota`, action quota-wait) and relaunches
+it at the reset or on an unknown reset's backoff retry with its unfinished inbox re-delivered (`quota-resumed`).
+An alive run whose last line above its idle composer is its adapter's transport-error
 line wakes once per run as `transport` with that line (action restart: `mdstack restart` relaunches it on the same
 engine; escalate after its one restart); a `dialog` wake over an adapter's fatal line (an API error or a provider policy
 block) carries it as `class: fatal-error`, never a restart (#2089). Finishing work deferred by the scheduler past `stuck_after` is one
@@ -80,7 +84,9 @@ import signal
 import subprocess
 import sys
 import time
-from crew_shared import BUSY, checkout, commands, CREW_BIN, dialog, ownership_module, ENGINE_CMD, foreground_matches, finished, GLYPHS, PROMPTS, gateway_error, harnesses, HERE, heartbeat, idle_builder, paused, probe, proc, profile, queue_lock, receipts, remember_pr, remote_run, ROOT, runs, TRANSIENT, tmux, transient_lines, transport_line, FATAL
+from crew_shared import BUSY, checkout, commands, CREW_BIN, dialog, ownership_module, ENGINE_CMD, foreground_matches, finished, GLYPHS, PROMPTS, gateway_error, harnesses, HERE, heartbeat, idle_builder, lead_state, load, paused, probe, proc, profile, queue_lock, quota_line, receipts, remember_pr, remote_run, ROOT, runs, team_module, TRANSIENT, tmux, transient_lines, transport_line, FATAL
+
+quota = load("crew_quota", "environments/terminal/crew.d/_quota.py")  # usage-limit records (#2143)
 
 # Fields route adds to a record it leaves queued; a kept record still matches its candidate and wakes window 0 (#814).
 ROUTE_NOTES = ("at", "route_error", "consumer", "dependents")
@@ -90,6 +96,7 @@ HELD_BACKSTOP = 4 * 3600  # seconds; the shortest backstop while every run is he
 LOCK_ENV = "MDSTACK_WATCH_LOCK"  # "<pid>:<fd>" of the held wake/watcher.lock, kept across a re-exec (#399)
 RATE_HOLD_MAX = 3600  # seconds; GitHub's primary quota window, so a bad reset time never parks the sources for longer
 CLAIM_STALE = 900  # seconds; a builder refreshes its claim heartbeat at least every 5 min (#1633)
+RESUME_GRACE = 60  # seconds a relaunched lead must stay clear of its quota line before it counts as resumed (#2143)
 
 def asks(state):
     """Open owner asks, asks/<n>.json {"deadline": ISO 8601 with UTC offset}: (n, deadline, epoch); an unreadable
@@ -279,7 +286,7 @@ def stall(state, seen, name, now, since=None, liveness=None):
 
 
 def scan(state, session, now, stale, seen, idle_ttl=1800, stuck_after=1800, idle_stall=1800, schedule_home=None,
-         repo=None, mine=None, permission_mode=None):
+         repo=None, mine=None, permission_mode=None, tz=None):
     """Wake records: new status lines, runs dead, missing or silent past stale, owner asks past their deadline and
     finishing work deferred past stuck_after (in a team, this repo's from the team schedule at schedule_home); each
     fires once per key. A working run whose pane printed nothing for
@@ -335,9 +342,12 @@ def scan(state, session, now, stale, seen, idle_ttl=1800, stuck_after=1800, idle
         if cls in ("alive", "ambiguous") and rec.get("harness") in TRANSIENT:
             for line in transient_lines(tmux.capture(session, rec["index"]), rec["harness"]):
                 gateway_error(state, name, line, now, once=True)
+        if cls == "quota" and rec["role"].endswith("-lead"):
+            continue  # quota_tick owns a lead's usage limit: fall through, or wait and resume by itself (#2143)
         if cls == "quota" and not finished(rec, last):
             if seen["keys"].get(name) != "quota":  # once per run: a new identity clears the key
                 seen["keys"][name] = "quota"
+                record_quota(state, session, name, rec, now, tz)
                 wakes.append({"reason": "quota", "window": name, "liveness": cls, "silent": int(now - beat),
                               "engine": rec.get("engine"), "run": identity,
                               "action": "escalate" if rec.get("restarts") else "restart"})
@@ -441,6 +451,102 @@ def scan(state, session, now, stale, seen, idle_ttl=1800, stuck_after=1800, idle
             wakes.append({"reason": "lead-backstop", "window": name, "event": "admission retry"})
             prior["step"] += 1
             prior["due"] = now + LEAD_RETRY[min(prior["step"], len(LEAD_RETRY) - 1)]
+    return wakes
+
+
+def sessions(state):
+    """Every local session's (role, engine) by window, leads included, across every repo registered in the team root:
+    the sessions one account shares (#2143)."""
+    by_cmd = {cmd: engine for engine, cmd in ENGINE_CMD.items()}
+    top = team_module.root(state)
+    states = dict.fromkeys([state] + ([r["state"] for r in team_module.read(top)["repos"].values()] if top else []))
+    found = [run for s in states if os.path.isdir(s) for run in runs(s)] + list(commands()["lead"].records(state))
+    return {name: (rec["role"], rec.get("engine") or by_cmd.get(rec.get("harness")))
+            for name, rec in found if not remote_run.host_of(rec)}
+
+
+def record_quota(state, session, name, rec, now, tz):
+    """Record a session's quota stop and mark every session on its account quota-wait (#2143); returns the record."""
+    by_cmd = {cmd: engine for engine, cmd in ENGINE_CMD.items()}
+    line = quota_line(tmux.capture(session, rec["index"]), rec["harness"]) or ""
+    return quota.detect(lead_state(state), name, rec["role"], rec.get("engine") or by_cmd.get(rec["harness"]), line,
+                        now, tz, sessions(state))
+
+
+def redeliver(args, name):
+    """Nudge a relaunched lead with its first actionable inbox message; a failed nudge leaves it to the backstop."""
+    try:
+        commands()["lead"].retry_pending(args, name)
+    except RuntimeError as e:
+        print("crew: watch: %s re-delivery deferred to the backstop: %s" % (name, e), flush=True)
+
+
+def quota_tick(args, values, session, state, now):
+    """Usage limits of the pool leads and the synthesizer lead (#2143), token-free, once per scan. A lead showing its
+    adapter's quota line is recorded with the reset time on screen, and every session on its account goes quota-wait.
+    It relaunches at once on the next default-order engine whose account has no active record, its inbox re-delivered;
+    with none left it waits. At its reset, or each retry of an unknown reset (15 min, doubling, capped at 5 h), it
+    relaunches on its first eligible engine and its unfinished inbox is re-delivered. One `quota` wake per stall and
+    one `quota-resumed` wake once the relaunched lead stays clear for RESUME_GRACE; records past their reset expire."""
+    home, lead, wakes = lead_state(state), commands()["lead"], []
+    tz = values.get("runtime.timezone")
+    windows = dict((n, i) for i, n in tmux.list_windows(session))
+    leads = dict(lead.records(state))
+    for name, rec in leads.items():
+        book = quota.records(home).get(name)
+        cls = probe(session, name, rec, windows)
+        pool = rec["role"].removesuffix("-lead")
+        if cls == "quota" and (book is None or book.get("shared")):
+            book = record_quota(state, session, name, rec, now, tz)
+            book.pop("shared", None)
+            try:
+                engine = lead.relaunch(args, pool, quota.exhausted(home, now))
+            except RuntimeError as e:
+                quota.save(home, name, dict(book, run=run_identity(leads[name])))
+                wakes.append({"reason": "quota", "window": name, "engine": book["engine"], "action": "quota-wait",
+                              "event": "%s out of quota on %s: waits until %s, then resumes by itself (%s)" % (
+                                  name, book["engine"], book["resets_at"] or "a retry every 15 min", e)})
+                continue
+            quota.drop(home, name)  # the session runs on: its old account's mark stays until that reset
+            quota.save(home, "%s-%s" % (name, book["engine"]), dict(book, status="fallback", fallback=engine))
+            redeliver(args, name)
+            wakes.append({"reason": "quota", "window": name, "engine": book["engine"], "action": "fallback",
+                          "event": "%s out of quota on %s (resets %s): relaunched on %s" % (
+                              name, book["engine"], book["resets_at"] or "unknown", engine)})
+        elif cls == "quota" and book.get("status") == "wait" and book.get("resumed_at"):
+            line = quota_line(tmux.capture(session, rec["index"]), rec["harness"]) or ""
+            reset = quota.resets_at(line, now, tz)  # hit again after a retry: wait on, no second wake
+            again = dict(book, run=run_identity(rec), resets_at=quota.iso(reset), source_line=line) if reset else \
+                quota.next_probe(dict(book, run=run_identity(rec)), now)
+            again.pop("resumed_at", None)
+            if reset:
+                again.pop("probe_at", None)
+            quota.save(home, name, again)
+        elif book and book.get("status") == "wait" and book.get("resumed_at"):
+            if now - quota.epoch(book["resumed_at"]) >= RESUME_GRACE:
+                quota.drop(home, name)
+                wakes.append({"reason": "quota-resumed", "window": name, "event": "%s resumed after its %s quota "
+                              "reset; unfinished inbox re-delivered" % (name, book["engine"])})
+        elif book and book.get("status") == "wait" and quota.due(book, now):
+            if cls != "quota":  # clear already (a shared mark, or a lead restarted meanwhile): re-deliver only
+                quota.drop(home, name)
+                redeliver(args, name)
+                wakes += [] if book.get("shared") else [{"reason": "quota-resumed", "window": name, "event": (
+                    "%s clear after its %s quota reset; unfinished inbox re-delivered" % (name, book["engine"]))}]
+                continue
+            try:
+                lead.relaunch(args, pool, quota.exhausted(home, now) - {book["account"]})
+            except RuntimeError as e:
+                print("crew: watch: %s quota resume failed: %s" % (name, e), flush=True)
+                quota.save(home, name, quota.next_probe(book, now))
+                continue
+            quota.save(home, name, dict(book, resumed_at=quota.iso(now),
+                                        run=run_identity(dict(lead.records(state))[name])))
+            redeliver(args, name)
+    for name, rec in quota.records(home).items():  # fallbacks, worker marks and gone sessions expire at their reset
+        if name not in leads or rec.get("status") != "wait":
+            if now >= quota.until(rec):
+                quota.drop(home, name)
     return wakes
 
 
@@ -933,6 +1039,7 @@ def run(args):
                 triage_tick(values, state, time.time(), args.project, args.org_profile)
                 commands()["reflection"].tick(values, state, time.time(), args.project, args.org_profile)  # #1521
                 commands()["status"].status_shared.tick(values, args.project, args.org_profile, seen, time.time())  # #1313
+                found += quota_tick(args, values, session, state, time.time())  # lead usage limits (#2143)
                 if time.time() >= seen.get("pulls_next", 0):  # role hosts' status lines into their mirrors (#346)
                     seen["pulls_next"] = time.time() + values["runtime.options.host_scan_interval"]
                     found += pull_hosts(values, state, seen, time.time(), args.stale)
@@ -940,7 +1047,7 @@ def run(args):
                 wakes = scan(state, session, time.time(), args.stale, trial, values["runtime.options.idle_builder_ttl"],
                              values["runtime.options.stuck_after"], args.idle_stall, home, repo,
                              commands()["send"].ours(args.project, args.org_profile, values),
-                             values["runtime.options.permission_mode"]) + found
+                             values["runtime.options.permission_mode"], values.get("runtime.timezone")) + found
                 others = queued(state, wake, trial)
                 if code_sig() != code and not held:  # before route resolves the live profile with old code (#702)
                     reexec(lock)  # trial is not committed, so the new image finds this scan's status lines and records again
