@@ -1,7 +1,12 @@
 # Spec: Antigravity (agy) crew runtime
 
-**Status: open (M66, [#2112](https://github.com/mw-ding/mdstack/issues/2112)).**
-This spec is the opening slice S0 ([#2114](https://github.com/mw-ding/mdstack/issues/2114)).
+**Status: built (M66, [#2112](https://github.com/mw-ding/mdstack/issues/2112));
+every member landed, and the closing slice S1
+([#2121](https://github.com/mw-ding/mdstack/issues/2121)) ran the acceptance
+ledger and the live smoke on `agy` 1.5.20.** Outcome, ledger summary and
+lessons: [portable spec, M66 outcome](portable.md#m66-outcome-and-lessons);
+the settled real-CLI facts: [§4](#4-open-facts-on-the-real-cli).
+This spec was the opening slice S0 ([#2114](https://github.com/mw-ding/mdstack/issues/2114)).
 It records the engine id, the auth mode, each member's settled design and
 numbered acceptance criteria, the roles that may use the engine, the
 real-CLI facts still to verify, and the order between members that share
@@ -310,6 +315,31 @@ found the shipped launch line refused. The rest stay unverified.
 | U12 | Under `--dangerously-skip-permissions`, a run launched with `--add-dir <state>` appends to `$CREW_STATUS` there (live smoke on #2150: `heartbeat`, `ack` and `done:` lines) |
 | U13 | A positional prompt exits 2 (`Prompts are read only from -p/--print, -i/--prompt-interactive, or stdin`). `-i '<prompt>'` starts an interactive turn and keeps the session |
 
+**Settled at S1 (#2121).** The live smoke ran on mbp2018 on MD's Pro login,
+on `agy` 1.5.20, through `mdstack spawn`, `send` and `status` on real tmux:
+the launch line started a turn, the run wrote its heartbeat, one typed wake
+was acked by the composer, the run wrote `ack` and `done:`, `mdstack status`
+read `alive`, and the usage line printed `tokens n/a`. Each open fact closes
+as below. A gap keeps the value the member shipped, marked unverified in the
+adapter docstring and [harness adapters](../runtimes/harness-adapters.md#antigravity-antigravity).
+
+| ID | Outcome | Basis |
+|---|---|---|
+| U1 | verified | #2150; S1 smoke: `mdstack send` confirmed the wake by the `>` composer |
+| U2 | verified | #2150; S1 smoke pane shows the `esc to cancel` footer mid-turn |
+| U3 | gap | No usage limit was hit; `QUOTA` keeps the 1.5.19 binary strings |
+| U4 | gap | No retried or fatal API error was seen; `TRANSIENT` and `FATAL` keep the binary strings |
+| U5 | gap | No token log on 1.5.19 or 1.5.20; `usage` stays undeclared and the S1 smoke printed `tokens n/a` |
+| U6 | verified | #2150: `pane_current_command` is `agy` |
+| U7 | corrected | #2150: no auth subcommand; `agy --log-file <temp> models` and its `authMethod` |
+| U8 | verified | #2150: a set variable neither signs in nor overrides a stored Pro login |
+| U9 | corrected, partly a gap | Trust screen text corrected (#2150); the welcome and sign-in screens were not seen and keep the binary strings |
+| U10 | verified | #2150 and the S1 smoke banner `Gemini 4 Neon (Medium)` |
+| U11 | corrected | #2150: the flag does not skip trust; the session-only `--settings` does |
+| U12 | verified | #2150; S1 smoke: `heartbeat`, `ack` and `done:` written under `--add-dir` |
+| U13 | corrected | #2150: `-i <pointer>`; S1 smoke started its turn from it |
+| U14 | gap | Not run under an API key or Cloud project; the method names and variables stay unverified |
+
 ## 5. Closing slice
 
 S1 records each member's PR and status in the portable-spec M66 table and
@@ -322,7 +352,9 @@ deferred.
 **Owner prerequisites (S1 only):** `agy` installed on the crew host
 (mengwei-mac), and either a Gemini API key on a billed project or a Google
 Cloud project with billing and local credentials, exported under the names
-in `[engines.env]` in the environment the crew starts from.
+in `[engines.env]` in the environment the crew starts from. Under option 3
+(§1) S1 met them with `agy` on mbp2018 on MD's Pro login; the API-key and
+Cloud modes were not run (U14).
 
 ## 6. Not in M66
 

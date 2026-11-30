@@ -210,24 +210,25 @@ it is not a coordinator choice. Its non-interactive review command is in
 ## Antigravity (`antigravity`)
 
 The Google Antigravity CLI, `agy`, for reviewer and researcher runs only
-([agy runtime spec](../specs/agy-runtime.md), M66). `agy` was not installed
-on the build hosts: each value marked (U*n*) comes from `agy --help` and the
-strings in the `agy` 1.5.19 binary, not a live run, and the S1 live smoke
-confirms, corrects or turns it into a declared gap
-([spec §4](../specs/agy-runtime.md#4-open-facts-on-the-real-cli)).
+([agy runtime spec](../specs/agy-runtime.md), M66). Values marked (U*n*)
+were checked on the real `agy` 1.5.20 on the Pro login (#2150, and the S1
+live smoke on #2121): U1, U2, U6, U7, U9's trust screen and U10–U13. U3,
+U4, U9's welcome and sign-in screens and U14 are still read from the `agy`
+1.5.19 binary, not a live run, and stay marked unverified; U5 and U8 are
+declared gaps ([spec §4](../specs/agy-runtime.md#4-open-facts-on-the-real-cli)).
 
 | Field | Antigravity |
 |---|---|
-| Launch line (C3) | Role: `agy --model <model> --effort <effort> --add-dir <state-dir>/<owner>__<repo> <mode-flags> <pointer>` in the assigned worktree (U10, U12, U13). `<model>` is `gemini-4-neon`, the only model the adapter declares; the tier's `low`, `medium` or `high` effort passes through, and an effort-suffixed id such as `gemini-4-neon-xhigh` is refused at validation. `<mode-flags>` for `bypass`: `--dangerously-skip-permissions` (U11); `auto` and `safe` are refused before a window opens, naming bypass. No coordinator launch and no `launch.resume` verb: the adapter declares no `coordinator_argv` or `RESUME`. Each variable named in `[engines.env]` goes to the role window's environment, never argv; spawn refuses while one is unset. |
-| Trust and first-run dialogs (C5) | Sign in, or set up API-key or Cloud auth, and run `agy` once in the checkout with the owner attached before dispatch ([auth setup](#antigravity-auth-setup)). Whether `--dangerously-skip-permissions` also skips workspace trust is unverified (U11). Screens that probe `ambiguous` (U9): `Welcome to Antigravity …` over a `Press Enter to continue` last line, `Do you trust the files in this folder?` (or `workspace?`) over `Enter to confirm · Esc to cancel`, and `Sign in with Google …` over `Esc to cancel`; and a fatal `✕ [API Error: 4xx` line other than 429 (U4). No dialog is answered automatically. |
-| Turn-end and wake recipe (C1) | Role: a typed `inbox: <msg-id>` line plus Enter starts a turn in an idle session; the watcher's typed wake covers the rest. No coordinator runs on `agy`, so no turn-end guard and no `coordinator_setup`. Live wake timing is unverified. |
+| Launch line (C3) | Role: `agy --model <model> --effort <effort> --add-dir <state-dir>/<owner>__<repo> --settings '{"trustedWorkspaces": ["<worktree>"]}' <mode-flags> -i <pointer>` in the assigned worktree (U10, U12, U13). `agy` refuses a positional prompt (exit 2), so `-i` carries the pointer; `--settings` trusts the worktree for that session only and is never written to `settings.json` (U9, U11). `<model>` is `gemini-4-neon`, the only model the adapter declares; the tier's `low`, `medium` or `high` effort passes through, and an effort-suffixed id such as `gemini-4-neon-xhigh` is refused at validation. `<mode-flags>` for `bypass`: `--dangerously-skip-permissions` (U11); `auto` and `safe` are refused before a window opens, naming bypass. No coordinator launch and no `launch.resume` verb: the adapter declares no `coordinator_argv` or `RESUME`. Each variable named in `[engines.env]` goes to the role window's environment, never argv; spawn refuses while one is unset. |
+| Trust and first-run dialogs (C5) | Sign in, or set up API-key or Cloud auth, and run `agy` once in the checkout with the owner attached before dispatch ([auth setup](#antigravity-auth-setup)). `--dangerously-skip-permissions` does not skip workspace trust (U11); the launch line's session-only `--settings` does, so a role run never meets the trust screen. Screens that probe `ambiguous` (U9): `Do you trust the contents of this project?` over the bare mode footer (checked live), and, unverified, `Welcome to Antigravity …` over a `Press Enter to continue` last line and `Sign in with Google …` over `Esc to cancel`; and a fatal `✕ [API Error: 4xx` line other than 429 (U4). No dialog is answered automatically. |
+| Turn-end and wake recipe (C1) | Role: a typed `inbox: <msg-id>` line plus Enter starts a turn in an idle session; the watcher's typed wake covers the rest. No coordinator runs on `agy`, so no turn-end guard and no `coordinator_setup`. The S1 live smoke delivered one typed wake through `mdstack send`, acked by the composer, and the run wrote its `ack` and `done:` lines. |
 | Idle detection (C1) | `agy` in the foreground and no pane output for `--idle` seconds (default 30), from tmux's window activity time, as for every adapter. |
-| Busy and composer screen (C1) | Composer glyph `❱` (U1), distinct from every other adapter's, so a wrong guess leaves an `agy` pane ambiguous and never reads another harness idle; `mdstack send` confirms a nudge by it. Busy text `(esc to cancel, <n>s)` (U2), lowercase, so a dialog's `Esc to cancel` never matches; `mdstack upgrade` waits it out. |
+| Busy and composer screen (C1) | Composer row `>` and a space, then its placeholder (`> Auto mode: …`), between two rules above a `? for shortcuts` footer (U1); `mdstack send` confirms a nudge by it. Busy: the footer opens with lowercase `esc to cancel`, then the mode after a run of spaces (U2), so a dialog's `Esc to cancel` never matches; `mdstack upgrade` waits it out. |
 | Transient-error text (C5) | At the line start (U4): the retry countdown `Model unavailable (attempt <n>/<m>), retrying in <n>s`, after an optional spinner glyph, or `✕ [API Error: 429` or a 5xx code without the usage-limit words. A `RESOURCE_EXHAUSTED` that `agy` retries is transient, not quota. Tool output, file names, diffs and quoted text never match. |
 | Usage-limit text (C5) | At the line start (U3, #631): `✕ Usage limit reached …` or `✕ individual quota reached …`, optionally after `[API Error: 429 …`. Under the Pro login this is its 5-hour or weekly limit, shared across the family group; under an API key or Cloud billing, the daily quota or spend cap `agy` reports at once instead of retrying. |
 | Transport-error text (C5) | Gap: none declared, so a transport error on this harness's pane leaves the run idle until the stale escalation; no same-engine restart (#2089). |
 | Expected foreground process (C5) | `agy`, as the pane command or a foreground process on its tty, at spawn and in each probe; the spawn check also takes the resolved executable's basename (U6). A generic `node` probes `ambiguous`. |
-| Session usage | Gap: none declared, so the usage line says `tokens n/a`. `agy` 1.5.19 writes no token log (U5): its text log carries no counts and its conversation store is SQLite with protobuf blobs that have no published schema. |
+| Session usage | Gap: none declared, so the usage line says `tokens n/a` (the S1 live smoke printed `Run: 25s · tokens n/a · gemini-4-neon (medium)`). `agy` 1.5.19 writes no token log (U5): its text log carries no counts and its conversation store is SQLite with protobuf blobs that have no published schema. |
 | Code-review skill | Gap: none declared, so a self-gate review on this harness uses the protocol §3 rubric alone. |
 | Install pointer (C3) | Only the launch prompt points to `$CREW_BRIEF`; no discovery or home files are written. Gap: `mdstack bootstrap --harness antigravity` is not implemented. Use rendered tmux briefs with `mdstack up` / `mdstack spawn`. |
 
@@ -241,14 +242,17 @@ an engine distinct from `claude-code` and `codex` for
 shipped profile names it; a crew opts in by adding it to a reviewer or
 researcher order.
 
-**Login check.** `host_checks()` runs `agy auth status` (U7) and prints only
-the mode it found, never the command's output or a variable's value. It
-passes on a signed-in Google (Pro) login, on a Gemini API key with
-`GEMINI_API_KEY` set, or on Google Cloud with `GOOGLE_CLOUD_PROJECT` set
-(U14). It fails when `agy` reports it is not signed in, when its output names
-no mode or the command fails, or when the reported API-key or Cloud mode has
-its variable unset. Whether a set variable overrides a stored Google login is
-unverified (U8).
+**Login check.** `agy` has no auth subcommand. `host_checks()` runs
+`agy --log-file <temp> models` (U7) and reads only the `authMethod` its log
+names, never the e-mail on the same line, the command's output or a
+variable's value. It passes on a signed-in Google (Pro) login
+(`authMethod=consumer`), on a Gemini API key with `GEMINI_API_KEY` set, or
+on Google Cloud with `GOOGLE_CLOUD_PROJECT` set; the API-key and Cloud
+method names are unverified (U14). It fails when `agy models` prints
+`Please sign in`, when the log names no mode or the command fails, or when
+the reported API-key or Cloud mode has its variable unset. A set API-key or
+Cloud variable does not sign in a signed-out `agy`, and a stored Pro login
+wins over one (U8).
 
 ### Antigravity auth setup
 
@@ -298,7 +302,7 @@ With `antigravity` in an order, `mdstack doctor` prints:
 | `engine antigravity` | `ok agy`, or `warn agy --version exit <n>` | Install `agy`, or drop it from `[engines]`. |
 | `agy login` | `ok` with the mode: `Google (Pro) login`, `Gemini API key` or `Google Cloud` | None. |
 | `agy login` | `fail agy is not signed in` | Run `agy` once and sign in, or set up API-key or Cloud auth. |
-| `agy login` | `fail auth state unreadable from agy auth status` | Check that `agy auth status` runs and names a login, then rerun doctor. |
+| `agy login` | `fail auth state unreadable from agy models` | Check that `agy models` runs signed in, then rerun doctor. |
 | `agy login` | `fail <mode> mode with <variable> unset` | Export the named variable before `mdstack up`. |
 
 `mdstack up` refuses to start on a failed `agy login` row
