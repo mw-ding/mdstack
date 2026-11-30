@@ -323,6 +323,13 @@ while a named variable is unset.
    contract table, in the [gap format](README.md#gap-declaration).
 4. Engine policy still applies: tier orders, reviewer independence and the
    contributor-tier rule are profile and core decisions, not adapter ones.
+5. Keep the [A19 adapter ledger](../campaign-scenarios/A19.md) in step. A new
+   adapter, or a new row in the [module](#adapter-modules) table, adds its
+   `a19/ledger.json` entries in the same change: `oracle` with its tests
+   where the adapter declares the row, `default` with its tests where it
+   does not, or a quoted `gap`. A19's replay refuses a ledger that names
+   more or fewer adapters or rows than are shipped and declared (#2055,
+   #2073).
 
 The field list follows #160 row 13; the per-harness layout borrows the
 pattern of [firstmate](https://github.com/kunchenguid/firstmate)'s harness
