@@ -66,7 +66,6 @@ Step summaries (`<mdstack>/docs/observe.md`): after each build, test or
 lint run, and each fix attempt, append one step line with
 `python3 <mdstack>/scripts/step-summary.py --root <worktree> --ref issue-<n>
 --run-id build --step NAME --status ok|fail --duration SECS --outcome TEXT`.
-It writes `<worktree>/.crew/runs/issue-<n>/build/summary.md`; in fix round
-`<k>` use `--ref pr-<pr> --run-id fix-<k>`. Never add `steps/` logs.
+In fix round `<k>` use `--ref pr-<pr> --run-id fix-<k>`. Never add `steps/` logs.
 
 <include:docs/roles.md#pr-conventions>

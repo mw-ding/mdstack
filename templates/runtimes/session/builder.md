@@ -36,9 +36,8 @@ set. Base branch: `<default-branch>`. mdstack docs are under
 `<mdstack>/docs/`. Add `<op:change.cli-repo-flag>` to every `<op:change.cli-name>` command except
 `<op:change.cli-unscoped>`.
 Write each `<file>` a `<op:change.cli-name>` command reads (`--body-file`) to
-`$CREW_STATE/runs/$CREW_ID.body.md`, never elsewhere.
-Role scratch files (JSON, drafts, logs) go in the worktree's `.crew/`, never
-`$CREW_STATE/runs/`.
+`$CREW_STATE/runs/$CREW_ID.body.md` and scratch files to the worktree's `.crew/`,
+never elsewhere.
 <include:policy/shared/no-downloads.md>
 
 Build pass:
