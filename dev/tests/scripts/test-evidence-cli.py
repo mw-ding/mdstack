@@ -188,6 +188,96 @@ class EvidenceCliTest(unittest.TestCase):
         self.assertEqual(out.returncode, 2)
         self.assertIn("must be a `runner: ...; ran locally` line", out.stderr)
 
+    def replay(self, record, *args):
+        return subprocess.run([PY, HELPER, "--replay", *args], cwd=self.repo, input=record,
+                              capture_output=True, text=True,
+                              env={**os.environ, "HOME": "/nonexistent-home-652"})
+
+    def test_replay_all_match(self):
+        os.mkdir(os.path.join(self.repo, "sub"))
+        setup = os.path.join(self.repo, ".setup.sh")
+        with open(setup, "w") as fh:
+            fh.write("test -d ../sub || exit 9\n")
+        subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
+        open(os.path.join(self.repo, "sub", ".keep"), "w").close()
+        subprocess.run(["git", "add", "-A"], cwd=self.repo, check=True)
+        subprocess.run(["git", "commit", "-qm", "sub"], cwd=self.repo, check=True)
+        self.sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+        body = "## Test Output\n\n" + self.capture("--label", "R1", "--", PY, "-c", "print('```')")
+        body += "\n" + self.capture("--label", "N1", "--setup", setup, "--", "sh", "-c", "exit 3",
+                                    cwd=os.path.join(self.repo, "sub"))
+        self.assertIn("````text", body)
+        out = self.replay(body)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout, "label\trecorded\treplayed\tmatch\n"
+                                     "R1\t0\t0\tyes\nN1\t3\t3\tyes\n")
+
+    def test_replay_ignores_headers_inside_fences(self):
+        header = f"Proof R1 · `scripts/evidence-cli.py` · sha `{self.sha}` · cwd `.`"
+        body = self.capture("--label", "R1", "--", PY, "-c", f"print({header!r})")
+        quoted = f"\n````text\n{header}\n\n```sh\nfalse\n```\n````\n"
+        out = self.replay(body + quoted)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertEqual(out.stdout, "label\trecorded\treplayed\tmatch\nR1\t0\t0\tyes\n")
+
+    def test_replay_exit_mismatch_names_label(self):
+        body = self.capture("--label", "R1", "--", "true")
+        body += self.capture("--label", "R2", "--", "true").replace("exit: 0", "exit: 1")
+        out = self.replay(body)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("R1\t0\t0\tyes\nR2\t1\t0\tno\n", out.stdout)
+        self.assertIn("replay failed for R2", out.stderr)
+
+    def test_replay_unparseable_block_names_label(self):
+        heredoc = self.capture("--label", "R4", "--", "true").replace(
+            "```sh\ntrue\n", "```sh\npython3 - <<'PY\nprint(1)\nPY\n")
+        no_text = self.capture("--label", "R5", "--", "true").split("```text")[0]
+        out = self.replay(heredoc + "\n" + no_text)
+        self.assertEqual(out.returncode, 1)
+        self.assertRegex(out.stdout, r"R4\t0\t-\tno \(sh block does not parse as posted: .+\)\n")
+        self.assertIn("R5\t-\t-\tno (no text block with an exit: line)\n", out.stdout)
+        self.assertIn("replay failed for R4, R5", out.stderr)
+
+    def test_replay_stale_sha_refused_before_running(self):
+        marker = os.path.join(self.repo, "ran")
+        body = self.capture("--label", "R1", "--", "touch", marker)
+        os.remove(marker)
+        subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "next"],
+                       cwd=self.repo, check=True)
+        out = self.replay(body)
+        self.assertEqual(out.returncode, 2)
+        self.assertEqual(out.stdout, "")
+        self.assertIn(f"R1 capture sha {self.sha} is not the checkout head", out.stderr)
+        self.assertFalse(os.path.exists(marker))
+
+    def test_replay_record_envelope_uses_builder_signed_reviews(self):
+        profile = os.path.join(self.repo, ".crew.toml")
+        with open(profile, "w") as fh:
+            fh.write('[runtime]\nname = "tmux"\n\n[identities.builder]\nname = "Ben"\n'
+                     'gh_user = "ben-bot"\n')
+        bad = self.capture("--label", "R1", "--", "false").replace("exit: 1", "exit: 0")
+        good = self.capture("--label", "R1", "--", "true")
+        sign = "\n— 🛠️ Ben (Builder) · tmux · model\n"
+        record = json.dumps({"body": bad, "headRefOid": self.sha, "reviews": [
+            {"author": {"login": "ben-bot"}, "submittedAt": "2", "body": good + sign},
+            {"author": {"login": "someone"}, "submittedAt": "3", "body": bad + sign},
+            {"author": {"login": "ben-bot"}, "submittedAt": "4", "body": bad}]})
+        out = self.replay(record, "--project", profile)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout, "label\trecorded\treplayed\tmatch\nR1\t0\t0\tyes\n")
+        out = self.replay(record)
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("needs --project", out.stderr)
+
+    def test_replay_without_pairs_or_with_command(self):
+        out = self.replay("no captures here\n")
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("no capture pairs", out.stderr)
+        out = self.replay("", "--", "true")
+        self.assertEqual(out.returncode, 2)
+        self.assertIn("--replay takes no command", out.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

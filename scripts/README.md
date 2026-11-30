@@ -228,8 +228,17 @@ It reuses `step-summary.py`'s token patterns but not its generic `key=value`
 rule, which would rewrite ordinary output and break the `sh` block; name
 secrets with `--scrub-env`. Standard library only.
 
+`--replay [FILE]` replays the captures as posted (#2136): it reads the change
+record from FILE or stdin (the `gh pr view N --json body,reviews` envelope,
+whose builder-signed reviews it picks with `--project`, or plain markdown),
+keeps the latest pair per label, checks each `sh` block with `sh -n`, re-runs
+it with `sh -c` at the header's cwd and prints `label`, `recorded`,
+`replayed`, `match` rows. It exits 1 naming each mismatched or unparseable
+label, and 2 before running anything when a capture sha is not HEAD.
+
 ```sh
 python3 scripts/evidence-cli.py --label R1 -- python3 scripts/check-repo.py --only shapes
+gh pr view 123 --json body,reviews | python3 scripts/evidence-cli.py --replay --project crew.toml
 python3 dev/tests/scripts/test-evidence-cli.py
 ```
 
