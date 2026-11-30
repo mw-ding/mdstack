@@ -10,8 +10,10 @@ Kind `fix`: address each finding and any linked CI failure in the same fix,
 capture the note's proof at the committed head (a fenced block, an attachment URL or
 `N/A — because …`; inline backticks alone fail `PROOF`), then push and at once post the
 `<title:builder/fix> · round <k> @ <sha7>` COMMENT review (`<op:markers.write>`) with its `pass=fix`
-marker (§3). Kind `ci-red`: fix CI and post a `CI fix` note the same way (round 0 before any
-verdict); at the effective caps[1] limit write `blocked:` to escalate (§5).
+marker (§3). Kind `ci-red`: fix CI, post a `CI fix` note likewise, its `round=` from a live
+`<op:markers.read>`:
+the newest signed verdict's round; 0 if none or a newer `cmd=resume|cutover` reset. At the
+effective caps[1] limit write `blocked:` to escalate (§5).
 For a new or changed guard, either note pastes the copyable fail-then-pass
 control of protocol §3 Guard negative control as captured, not a sentence
 saying the guard failed (#1884). Review of the new
@@ -66,7 +68,6 @@ Step summaries (`<mdstack>/docs/observe.md`): after each build, test or
 lint run, and each fix attempt, append one step line with
 `python3 <mdstack>/scripts/step-summary.py --root <worktree> --ref issue-<n>
 --run-id build --step NAME --status ok|fail --duration SECS --outcome TEXT`.
-It writes `<worktree>/.crew/runs/issue-<n>/build/summary.md`; in fix round
-`<k>` use `--ref pr-<pr> --run-id fix-<k>`. Never add `steps/` logs.
+In fix round `<k>` use `--ref pr-<pr> --run-id fix-<k>`. Never add `steps/` logs.
 
 <include:docs/roles.md#pr-conventions>
