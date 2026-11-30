@@ -1,8 +1,13 @@
-Do you trust the files in this folder?
+Accessing workspace:
 
-/Users/md/wt/probe
+~/wt/probe
 
-> 1. Yes
-  2. No
+Do you trust the contents of this project?
 
-Enter to confirm · Esc to cancel
+Antigravity CLI requires permission to read, edit, and execute files here.
+
+> Yes, I trust this folder
+  No, exit
+
+  ↑/↓ Navigate · enter Confirm
+                                                                                           auto · Gemini 4 Neon · medium

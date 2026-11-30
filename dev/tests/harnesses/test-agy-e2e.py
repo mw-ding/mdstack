@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shlex
 import shutil
 import subprocess
@@ -18,6 +19,7 @@ from crew_testlib import CREW, LivenessBase, screen, SECRET, SpawnBase
 HERE = os.path.dirname(os.path.abspath(__file__))
 FAKE = os.path.join(HERE, "fake_agy.py")
 BRIEF_FIXTURE = os.path.join(HERE, "fixtures", "agy-reviewer-brief.md.txt")
+ADAPTER = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "harnesses", "antigravity", "adapter.py")
 REVIEWER = "vera-9-r1-review"
 ORDER = '\n[engines.roles.reviewer]\norder = ["antigravity/gemini-4-neon", "claude-code/sonnet"]\n'
 
@@ -119,10 +121,15 @@ class Pipeline(LivenessBase):
         self.assertEqual((rec["engine"], rec["restarts"], rec["exhausted"]), ("claude-code", 1, ["antigravity"]))
 
     def test_dialogs_probe_ambiguous_and_the_fatal_line_wakes_watch_as_a_dialog(self):
+        prompts = [(re.compile(h), re.compile(f)) for h, f in runpy.run_path(ADAPTER)["PROMPTS"]]
         for name in ("welcome", "trust", "signin", "fatal"):
             with self.subTest(name):
                 self.run_pane(name)
                 self.assertEqual(self.probe(REVIEWER), "ambiguous")
+                if name != "fatal":  # the screen is the adapter's own prompt, as crew_shared.dialog reads it
+                    lines = [line.strip().lstrip("> ") for line in screen("agy-" + name).splitlines() if line.strip()]
+                    self.assertTrue(any(f.match(lines[-1]) and any(h.match(line) for line in lines)
+                                        for h, f in prompts), name)
         self.assertRegex(self.watch(), r"^dialog: %s ambiguous.*escalate, fatal-error: ✕ \[API Error: 400 " % REVIEWER)
         self.assertNotIn("restarts", self.record(REVIEWER))
 
