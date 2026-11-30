@@ -161,9 +161,9 @@ def start(args, values, session, state, role, name, restarts, pick=None):
     argv = harness(engine, model, effort, cwd, state, values["runtime.options.permission_mode"], values)
     new = dict(name=name, index=index, role=role + "-lead", harness=ENGINE_CMD[engine], engine=engine, model=model,
                restarts=restarts, start=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-    save_record(path, new)
     try:
         tmux.new_window(session, index, name, cwd, env, LAUNCH % (shlex.join(argv), "Read your brief at $CREW_BRIEF and follow it."))
+        save_record(path, new)  # only a created window spends the restart: a failed launch keeps the prior count (#2096)
         show_icon(values, session, index, role)
         wait_harness(session, index, name, new["harness"], getattr(args, "timeout", 15))
     except RuntimeError:

@@ -174,6 +174,28 @@ class BuilderLead(LivenessBase):
         if TRANSCRIPT:
             print("second recovery: blocked; no duplicate lead; worker and handoff preserved")
 
+    def test_failed_window_launch_keeps_the_restart_count(self):  # #2096: no tmux server when the watcher restarts
+        self.assertEqual(self.ensure(), 0)
+        self.put("inbox/ben-lead.jsonl", json.dumps(dict(id="work-1", kind="build", refs=["#8"])) + "\n")
+        with mock.patch.dict(os.environ, self.env):
+            self.mod.tmux.kill_session("crew-acme-widgets")
+        with self.assertRaises(RuntimeError):
+            self.ensure()
+        self.assertEqual(self.lead_record()["restarts"], 0)
+        with mock.patch.dict(os.environ, self.env):
+            self.mod.tmux.new_session("crew-acme-widgets", "ash", self.tmp, {}, "sh")
+        self.assertEqual(self.ensure(), 0)
+        self.assertEqual(self.lead_record()["restarts"], 1)
+        self.assertEqual(self.lead.pending(self.state, "ben-lead")[0]["id"], "work-1")
+        self.assertTrue(os.path.isdir(self.record("ben-7")["worktree"]))
+
+    def test_failed_first_launch_writes_no_record(self):  # #2096
+        with mock.patch.dict(os.environ, self.env):
+            self.mod.tmux.kill_session("crew-acme-widgets")
+            with self.assertRaises(RuntimeError):
+                self.lead.ensure(self.args, "builder")
+        self.assertNotIn("ben-lead", dict(self.lead.records(self.state)))
+
     def test_ambiguous_lead_stays_and_escalates(self):
         self.assertEqual(self.ensure(), 0)
         self.set_pane(2, command="sleep")
