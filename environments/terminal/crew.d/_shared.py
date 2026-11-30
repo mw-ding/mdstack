@@ -272,10 +272,14 @@ def coordinator_harness(engine, project_dir, state, mode, values, resume="fresh"
     return argv if resume == "fresh" else argv + adapter.RESUME + ([] if resume == "ask" else [resume])
 
 
+CREW_TMP = ".crew-resolved-config.tmp"
+
+
 def unlanded(values, rec, wt):
-    """Uncommitted or untracked paths, and commits not on the fetched default branch, run branch or PR head."""
+    """Uncommitted or untracked paths, and commits not on the fetched default branch, run branch or PR head. The crew's
+    own generated .crew-resolved-config.tmp, untracked at the worktree root, is not work (#2100)."""
     items = ["uncommitted: " + line for line in git(wt, "status", "--porcelain", "--untracked-files=all").split("\n")
-             if line]
+             if line and line != "?? " + CREW_TMP]
     landed = [fetch(wt, values["repo.default_branch"])]
     branch = subprocess.run(["git", "-C", wt, "symbolic-ref", "-q", "--short", "HEAD"], capture_output=True, text=True)
     refs = [branch.stdout.strip()] if branch.returncode == 0 else []
@@ -292,16 +296,26 @@ def unlanded(values, rec, wt):
     return items + ["commit: " + line for line in log.split("\n") if line]
 
 
-def record_discard(values, rec, name, reason, items):
-    """Post the owner's discard reason on the run's PR (narrative post) or issue; False if it was not posted."""
+def record_discard(values, rec, name, reason, items, state):
+    """Post the owner's discard reason on the run's PR (narrative post) or issue; for a run with neither (a sweep),
+    append it to <state>/discards.jsonl (#2100). False if it was not recorded."""
     pr, issue = re.search(r"PR #(\d+)", rec.get("item", "")), re.search(r"issue #(\d+)", rec.get("item", ""))
+    if not pr and not issue:
+        entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "window": name, "run_id": rec.get("run_id"),
+                 "item": rec.get("item"), "reason": reason, "unlanded": items}
+        try:
+            with open(os.path.join(state, "discards.jsonl"), "a", encoding="utf-8") as f:
+                f.write(json.dumps(entry) + "\n")
+        except OSError:
+            return False
+        return True
     body = "%s\n\nReason: %s\n\n%s" % (
         post_title(values, "coordinator", "kill", "discarded unlanded work in " + name), reason,
         "\n".join("- `%s`" % i for i in items))
     repo = "%s/%s" % (values["repo.owner"], values["repo.name"])
     cmd = (["gh", "pr", "review", pr.group(1), "--comment", "-R", repo] if pr else
-           ["gh", "issue", "comment", issue.group(1), "-R", repo] if issue else None)
-    return cmd is not None and subprocess.run(cmd + ["--body", body], capture_output=True).returncode == 0
+           ["gh", "issue", "comment", issue.group(1), "-R", repo])
+    return subprocess.run(cmd + ["--body", body], capture_output=True).returncode == 0
 
 
 def stop_pane(session, index, grace=2.0):
@@ -447,12 +461,13 @@ def kill_run(values, session, state, name, reason=None):
     if remote_run.host_of(rec):  # the host stops the run and keeps or removes the worktree there
         reply = remote_run.kill(values, name, rec)
         if reply["result"] == "ok" and reply["unlanded"] and reason is not None and \
-                record_discard(values, rec, name, reason, reply["unlanded"]):
+                record_discard(values, rec, name, reason, reply["unlanded"], state):
             reply = remote_run.kill(values, name, rec, discard=True)
         items = reply["unlanded"] if reply["result"] == "ok" else ["%s: %s" % (reply["result"], reply.get(
             "reason") or reply.get("error"))]
         abandon = ["unreachable: %s; tombstoned, stopped when it returns, unlanded work kept" % rec["host"]]
-        if reply["result"] == "unreachable" and reason is not None and record_discard(values, rec, name, reason, abandon):
+        if reply["result"] == "unreachable" and reason is not None and record_discard(
+                values, rec, name, reason, abandon, state):
             remote_run.tombstone(state, name, rec, reason)  # the owner's abandon (#347): the host stops it on return
             print("crew: %s on %s is unreachable: tombstone written; its records and claim are dropped here" % (
                 name, rec["host"]))
@@ -467,7 +482,7 @@ def kill_run(values, session, state, name, reason=None):
             items = unlanded(values, rec, wt) if os.path.isdir(wt) else []
         except RuntimeError as e:
             items = ["unchecked: %s" % e]
-        if items and (reason is None or not record_discard(values, rec, name, reason, items)):
+        if items and (reason is None or not record_discard(values, rec, name, reason, items, state)):
             print("crew: refusing to remove %s: unlanded work in %s%s:\n  %s" % (
                 wt, name, "" if reason is None else " (discard reason not recorded on the item)", "\n  ".join(items)))
             return items

@@ -4,7 +4,7 @@ Covers: removes only its own run, refuses the coordinator, removes a reviewer's 
 (review sections retained for re-validation; without
 `--discard` validate sections move under `retained/reviewer/`, #2076), refuses unlanded work (uncommitted, untracked,
 local-only commit; pushed or merged work is removed), `--discard --reason` removes and posts
-the reason, step summaries excluded at spawn, scratch files under `runs/` removed, ends a real
+the reason (an item-less run appends it to discards.jsonl, #2100), the crew's own .crew-resolved-config.tmp is ignored, step summaries excluded at spawn, scratch files under `runs/` removed, ends a real
 pane process that ignores SIGHUP. Run in CI.
 """
 import json
@@ -230,6 +230,60 @@ class KillLanded(KillLandedBase):
         r = self.kill()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertFalse(os.path.exists(wt))
+
+    def test_crew_resolved_config_tmp_alone_removed(self):  # #2100: riley-sweep refused on the crew's own temp file
+        wt = self.builder()
+        with open(os.path.join(wt, ".crew-resolved-config.tmp"), "w") as f:
+            f.write("x\n")
+        r = self.kill()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(wt))
+
+    def test_crew_resolved_config_tmp_does_not_hide_other_work(self):  # #2100 negative control
+        for extra in ("notes.txt", "sub/.crew-resolved-config.tmp", "commit"):
+            with self.subTest(extra=extra):
+                wt = self.builder()
+                with open(os.path.join(wt, ".crew-resolved-config.tmp"), "w") as f:
+                    f.write("x\n")
+                if extra == "commit":
+                    shown = "commit: %s feat: a.txt" % self.commit(wt)
+                else:
+                    os.makedirs(os.path.dirname(os.path.join(wt, extra)), exist_ok=True)
+                    with open(os.path.join(wt, extra), "w") as f:
+                        f.write("x\n")
+                    shown = "uncommitted: ?? " + extra
+                self.assert_refused(self.kill(), wt, shown)
+                self.assertEqual(self.kill("--discard", "--reason", "cleanup").returncode, 0)
+
+    def sweep(self):
+        self.assertEqual(self.spawn("researcher", "--sweep").returncode, 0)
+        wt = self.record("riley-sweep")["worktree"]
+        with open(os.path.join(wt, "notes.txt"), "w") as f:
+            f.write("x\n")
+        return wt
+
+    def test_itemless_discard_writes_audit_record_before_removal(self):  # #2100
+        wt = self.sweep()
+        r = self.crew("kill", "riley-sweep", "--project", self.project)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertTrue(os.path.isdir(wt))
+        r = self.crew("kill", "riley-sweep", "--project", self.project, "--discard", "--reason", "owner: stale sweep")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(wt))
+        self.assertEqual(self.gh_calls(), [])
+        with open(os.path.join(self.state, "discards.jsonl")) as f:
+            (entry,) = [json.loads(line) for line in f]
+        self.assertEqual((entry["window"], entry["reason"], entry["unlanded"]),
+                         ("riley-sweep", "owner: stale sweep", ["uncommitted: ?? notes.txt"]))
+
+    def test_itemless_discard_keeps_run_when_audit_write_fails(self):  # #2100
+        wt = self.sweep()
+        os.makedirs(os.path.join(self.state, "discards.jsonl"))  # a directory: the append fails
+        r = self.crew("kill", "riley-sweep", "--project", self.project, "--discard", "--reason", "x")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("not recorded", r.stdout)
+        self.assertTrue(os.path.isdir(wt))
+        self.assertTrue(os.path.exists(os.path.join(self.state, "runs", "riley-sweep.json")))
 
     def test_discard_with_reason_removes_and_posts(self):
         wt = self.builder()
