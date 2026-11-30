@@ -37,7 +37,7 @@ import shlex
 import subprocess
 import sys
 from crew_shared import (
-    brief_src, commands, coordinator_dir, coordinator_harness, coordinator_launch, coordinator_window, CREW_BIN, crew_render, HERE, harnesses, kill_run,
+    brief_src, commands, coordinator_dir, coordinator_harness, coordinator_launch, coordinator_window, CREW_BIN, crew_render, crew_root, HERE, harnesses, kill_run,
     load, NAMES, paused, profile, ownership_module, proc, receipts, refuse_paused, repo_id, require_ownership,
     role_notes, ROLES, ROOT, runs, sandbox_env, show_icon, stop_pid, team_module, tmux, work_context)
 
@@ -325,7 +325,7 @@ def start(values, session, state, project_dir, env):
         print(e)
         return 1
     env = {"CREW_ROLE": "coordinator", "CREW_STATE": state, "CREW_IDENTITY": values["identities.coordinator.gh_user"],
-           "CREW_BIN": CREW_BIN, **env, **sandbox_env(values)}
+           "CREW_BIN": CREW_BIN, "CREW_ROOT": crew_root(values), **env, **sandbox_env(values)}
     window = coordinator_window(values)
     private = {values["runtime.options.slack_webhook_env"]: os.environ[values["runtime.options.slack_webhook_env"]]} \
         if values["backends.owner-channel.name"] == "slack" else None
