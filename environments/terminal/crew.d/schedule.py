@@ -19,9 +19,10 @@ import os
 import platform
 import re
 import subprocess
-from crew_shared import (BANDS, CAPS, ENGINE_CMD, commands, crew_render, heartbeat, idle_builder, open_trains,
-                         ownership_module, paused, pool_cap, probe, proc, profile, receipts, runs, status_lines, tmux, tracker_labels)
+from crew_shared import (BANDS, CAPS, ENGINE_CMD, commands, crew_render, heartbeat, idle_builder, lead_state, load,
+                         open_trains, ownership_module, paused, pool_cap, probe, proc, profile, receipts, runs, status_lines, tmux, tracker_labels)
 
+quota = load("crew_quota", "environments/terminal/crew.d/_quota.py")  # sessions in quota-wait (#2143)
 UNKNOWN = "unknown"
 MAC_PRESSURE = {1: "normal", 2: "warn", 4: "critical"}
 CLASSES = {("reviewer", "recheck"): 2, ("builder", "merge-up"): 3, ("reviewer", "validate"): 4, ("reviewer", "review"): 5,
@@ -30,7 +31,7 @@ TARGET_OPTIONS = {"load_high": 6.0, "load_low": 4.0, "error_high": 3, "schedule_
 PSI_HIGH = {"warn": 10.0, "critical": 40.0}  # Linux memory `some avg10` high at, per memory threshold
 PSI_LOW = 1.0  # and low below
 RESERVATION_TTL = 600  # seconds a grant counts as busy before its run record appears
-LEAD_DOWN = ("dead", "missing", "ambiguous", UNKNOWN)
+LEAD_DOWN = ("dead", "missing", "ambiguous", "quota", "quota-wait", UNKNOWN)
 DEPENDS = re.compile(r"^#*\s*Depends on\b(.*?)(?=^#+\s|\Z)", re.I | re.M | re.S)
 RED_FIX = re.compile(r"main-red\b", re.I)
 SHA40 = re.compile(r"\b[0-9a-f]{40}\b")
@@ -697,7 +698,9 @@ def lead_states(session, state, values, team=None):
     lead = commands()["lead"]
     recs, windows = dict(lead.records(state)), dict((n, i) for i, n in tmux.list_windows(session))
     names = {p: values["identities.%s.name" % p].lower() + "-lead" for p in ("builder", "reviewer")}
-    return {p: read(probe, session, n, recs[n], windows) if n in recs else "missing" for p, n in names.items()}
+    waits = quota.waiting(lead_state(state))  # a lead waiting on its account's reset takes no new work (#2143)
+    return {p: "quota-wait" if n in waits else read(probe, session, n, recs[n], windows) if n in recs else "missing"
+            for p, n in names.items()}
 
 
 def evaluate(args, values, session, state, now):
@@ -902,6 +905,8 @@ def summary(state):
     finished = finished if finished == UNKNOWN else " ".join(["%d" % len(finished)] + finished)
     paused = [r["ref"] for r in held(snap)]
     paused = UNKNOWN if snap.get("holds") == UNKNOWN else " ".join(["%d" % len(paused)] + paused)
+    waits = sorted(quota.waiting(state).items())
+    blocks += "; quota-wait " + ", ".join("%s until %s" % (w, t or "retry") for w, t in waits) if waits else ""
     return "schedule: builders %s/%s reviewers %s/%s target %s (load %s mem %s errors %s) queued %s; deferred %d%s; " \
         "held %s; orphans %s; terminal %s%s" % (
             busy["builder"], caps["builder"], busy["reviewer"], caps["reviewer"], line["target"], load, mem,

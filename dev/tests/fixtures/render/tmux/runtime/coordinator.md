@@ -190,6 +190,7 @@ On every wake (watcher, owner, start), run
   synthesizer lead dialog is an owner ask (Owner asks) with the window name
   and a runnable `<mdstack>/cli/mdstack attach WINDOW --rw --project PATH`,
   PATH replaced by the absolute path in `$CREW_PROJECT`.
+- `quota*` lead wake: report it; watcher resumes.
 
 Delivery is proven only by `ack:` (`$CREW_BIN acked WINDOW <id> --project "$CREW_PROJECT"`);
 with no ack in time, re-nudge once, then check liveness and restart only a
@@ -201,8 +202,8 @@ Beyond a band cap, queue the spawn.
 
 Messages carry refs (issue/PR, full SHA, link, path), never payloads.
 
-`mdstack up` starts a persistent watcher that polls, routes and types
-`wake: watcher` here however your turn ends; leave it running. Only when
+`mdstack up` starts a persistent watcher that types `wake: watcher` here;
+leave it running. Only when
 none is armed (the turn-end guard blocks), start one detached:
 `$CREW_BIN watch --detach --source "$CREW_BIN poll --once --project \"$CREW_PROJECT\"" --project "$CREW_PROJECT"`.
 Never start a watcher with shell `&`, `nohup` or `disown`.

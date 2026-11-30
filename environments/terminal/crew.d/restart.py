@@ -28,6 +28,7 @@ from crew_shared import (
     sandbox_env, refuse_paused, show_icon, stop_pane, team_module, tmux, transport_line, unlanded, wait_harness, window_alias, window_env)
 
 confine = load("crew_confine", "environments/terminal/crew.d/_confine.py")
+quota = load("crew_quota", "environments/terminal/crew.d/_quota.py")  # accounts out of quota (#2143)
 
 
 def runs_under(pid):
@@ -83,7 +84,7 @@ def next_engine(values, state, rec, exhausted):
     """The first eligible engine of the run's role order past every exhausted one, as spawn would pick it; a reviewer
     still avoids the PR's builder engines (#631). RuntimeError when none is left."""
     spawn, a = commands()["spawn"], rec["args"]
-    avoid = set(exhausted)
+    avoid = set(exhausted) | quota.exhausted(team_module.lead_state(state), time.time())
     if "engine_independent_of" in ROLES[rec["role"]]:
         avoid |= spawn.builder_engines(values, state, rec["repo"], fetch(rec["repo"], values["repo.default_branch"]),
                                        rec["head"], a["pr"])
