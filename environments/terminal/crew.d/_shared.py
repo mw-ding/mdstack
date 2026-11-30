@@ -549,10 +549,16 @@ def sandbox_env(values):
     return {"CREW_SANDBOX_ENV": setting, key: value} if key and sep else {}
 
 
+def crew_root(values):
+    """The crew's resolved root, which a caller's CREW_ROOT already overrode: every launch pins it, so a CREW_ROOT
+    another crew left in the shared tmux server's global environment never redirects this crew's commands (#2097)."""
+    return values.get("paths.root") or crew_render.crew_config.user_root()
+
+
 def window_env(values, state, role, name, brief, project):
     """The role window's -e variables: names, paths and the login only, never a token (tmux.md Q5)."""
     return {"CREW_ROLE": role, "CREW_ID": name, "CREW_STATE": state, "CREW_BRIEF": brief, "CREW_BIN": CREW_BIN,
-            "CREW_PROJECT": os.path.abspath(project),
+            "CREW_PROJECT": os.path.abspath(project), "CREW_ROOT": crew_root(values),
             "CREW_STATUS": os.path.join(state, "status", name + ".status"),
             "CREW_INBOX": os.path.join(state, "inbox", name + ".jsonl"),
             "CREW_IDENTITY": values["identities.%s.gh_user" % role], **sandbox_env(values)}

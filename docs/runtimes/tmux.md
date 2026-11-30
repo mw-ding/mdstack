@@ -922,8 +922,8 @@ no change writes nothing and sends nothing.
    `identities.coordinator.name` (`ash`), then `-<identities.team>` when
    set, in the project directory. The
    window gets `CREW_ROLE=coordinator`, `CREW_STATE`, `CREW_BRIEF`,
-   `CREW_IDENTITY`, `CREW_BIN`, `CREW_PROJECT` and the sandbox variable
-   (see `mdstack spawn`);
+   `CREW_IDENTITY`, `CREW_BIN`, `CREW_PROJECT`, the resolved `CREW_ROOT`
+   (#2097) and the sandbox variable (see `mdstack spawn`);
    its launch line derives `GH_TOKEN` in the window's shell
    ([Q5](#q5-identities)) and execs `claude` or `codex` with the pointer
    `Read your brief at $CREW_BRIEF and follow it.` A Codex coordinator gets
@@ -1374,8 +1374,11 @@ step 1, the band cap queue, is under [mdstack dequeue](#mdstack-dequeue) (#136):
   Muse Code and OpenCode have no interactive launch yet and are skipped.
 - Window: `-e` passes `CREW_ROLE`, `CREW_ID`, `CREW_STATE`, `CREW_STATUS`,
   `CREW_INBOX`, `CREW_BRIEF`, the login `CREW_IDENTITY`, `CREW_BIN`, the
-  absolute path of this checkout's `cli/mdstack`, and `CREW_PROJECT`, the
-  absolute path of the `config.toml` given to `mdstack up`; never a token.
+  absolute path of this checkout's `cli/mdstack`, `CREW_PROJECT`, the
+  absolute path of the `config.toml` given to `mdstack up`, and `CREW_ROOT`,
+  the crew's resolved root (`paths.root`, else `$CREW_ROOT` or `~/.mdstack`),
+  so a second crew's root in the shared server's global environment never
+  redirects the window (#2097); never a token.
   `CREW_BRIEF` is `runs/<window>.brief.md`: the rendered role brief plus the
   run's item, pass, worktree, base SHA, engine and claim path.
 - Standing notes: `runtime.options.notes` maps each role to an ordered list

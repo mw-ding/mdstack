@@ -8,7 +8,8 @@ rebuilding `ash` from disk without respawning runs, the crew's tmux server (#132
 server kept until its next up, the default server named by path, never an inherited $TMUX, and a stopped lead orphaned by a lost server, never another process), and `mdstack up --team` (one session and coordinator for every
 repo of a team file, a render per repo under the team state root), and the #606 launch topology (hosted or no
 role windows, preflight-only coordinator, resume, schema refusals, the pack ownership read), and the #1323 refusals (a
-checkout of another repo, a missing paths.mdstack), and the #1544 sandbox refusal. Run in CI.
+checkout of another repo, a missing paths.mdstack), the #1544 sandbox refusal, and #2097's launch root (two crews on one
+server each launch with their own resolved root; a caller's CREW_ROOT still wins). Run in CI.
 """
 import fcntl
 import importlib.util
@@ -822,6 +823,71 @@ class UpLiveness(LivenessBase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("recorded runs now probe missing: ben-7", r.stdout)
         self.assertEqual(len(self.windows()), 1)  # only the original spawn, no respawn
+
+
+class SharedServerRoots(LivenessBase):
+    """#2097 L2: crews rooted at A and B share one tmux server, whose global environment may hold the other crew's
+    CREW_ROOT; each coordinator, lead and worker launch carries its own crew's resolved root, and a caller's CREW_ROOT
+    still overrides paths.root (crew-config.py resolve_root)."""
+
+    def write_profile(self, runtime="tmux", engine="claude-code"):
+        super().write_profile(runtime, engine)
+        with open(self.project, "a") as f:
+            f.write('root = "%s"\n' % os.path.join(self.tmp, "A"))
+
+    def crew_b(self):
+        """Crew B: acme/gadgets rooted at B, its own checkout, profile and state, on crew A's tmux server."""
+        project = os.path.join(self.tmp, "gadgets")
+        os.makedirs(project)
+        origin = os.path.join(self.tmp, "gadgets.git")
+        self.git("init", "-q", "--bare", "-b", "main", origin, cwd=self.tmp)
+        for args in (("init", "-q", "-b", "main"), ("remote", "add", "origin", origin),
+                     ("commit", "-q", "--allow-empty", "-m", "base"), ("push", "-q", "origin", "main")):
+            self.git(*args, cwd=project)
+        with open(self.project) as f:
+            text = f.read().replace('name = "widgets"', 'name = "gadgets"').replace(self.tmp + "/state", self.tmp + "/B/state")
+        path = os.path.join(project, "crew.toml")
+        with open(path, "w") as f:
+            f.write(text.replace(os.path.join(self.tmp, "A"), os.path.join(self.tmp, "B")))
+        return path
+
+    def roots(self, session):
+        """CREW_ROOT of each window 0, lead and worker launch in session, by window name."""
+        found = {}
+        for call in self.calls():
+            if call[0] == "new-session" and call[call.index("-s") + 1] == session:
+                found[call[call.index("-n") + 1]] = self.session_env(call).get("CREW_ROOT")
+            elif call[0] == "new-window" and call[call.index("-t") + 1].startswith("=%s:" % session):
+                env = dict(call[i + 1].split("=", 1) for i, a in enumerate(call) if a == "-e")
+                found[call[call.index("-n") + 1]] = env.get("CREW_ROOT")
+        return found
+
+    def launch(self, project, state, **env):
+        """Coordinator by up, the builder lead, then one builder worker, all for project's crew."""
+        r = self.crew("up", "--project", project, "--inputs", INPUTS, "--coordinator-only", **env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        os.makedirs(os.path.join(state, "render", "runtime"), exist_ok=True)
+        with open(os.path.join(state, "render", "runtime", "builder-lead.md"), "w") as f:
+            f.write("Manage the builder pool; never build.\n")
+        args = mock.Mock(project=project, org_profile=None, timeout=1)
+        with mock.patch.dict(os.environ, dict(self.env, **env)):
+            self.assertEqual(self.mod.commands()["lead"].ensure(args, "builder"), 0)
+        r = self.crew("spawn", "builder", "--issue", "8", "--project", project, "--timeout", "1", **env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_each_crew_launches_with_its_own_root_on_one_server(self):
+        a, b = os.path.join(self.tmp, "A"), os.path.join(self.tmp, "B")
+        self.launch(self.project, self.state)
+        self.launch(self.crew_b(), os.path.join(b, "state", "acme__gadgets"))
+        self.assertEqual(self.roots("crew-acme-widgets"), {"ash": a, "ben-lead": a, "ben-7": a, "ben-8": a})
+        self.assertEqual(self.roots("crew-acme-gadgets"), {"ash": b, "ben-lead": b, "ben-8": b})
+
+    def test_caller_root_override_still_wins(self):
+        c = os.path.join(self.tmp, "C")
+        self.crew("down", "--project", self.project)
+        os.remove(self.log)
+        self.launch(self.project, self.state, CREW_ROOT=c)
+        self.assertEqual(self.roots("crew-acme-widgets"), {"ash": c, "ben-lead": c, "ben-8": c})
 
 
 class OwnServer(Base):

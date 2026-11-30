@@ -13,6 +13,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # dev/tests/: crew_testlib
@@ -193,6 +194,32 @@ class ShippedBackends(unittest.TestCase):
             a.new_session("crew-host", "runner", tmp, {}, "tail -f /dev/null")
             self.assertTrue(a.has_session("crew-host"))
         self.assertEqual(stat.S_IMODE(os.stat(folder).st_mode), 0o700)
+
+    @unittest.skipUnless(shutil.which("tmux"), "tmux not installed")
+    def test_tmux_launch_root_beats_a_foreign_global_crew_root(self):  # #2097: a second crew's root on the server
+        a = load("crew_tmux_root_live", os.path.join(os.path.dirname(SCRIPTS), "environments", "terminal", "sessions",
+                                                     "tmux", "adapter.py"))
+        tmp = tempfile.mkdtemp(prefix="t2097.", dir="/tmp")  # short: socket paths are length-limited
+        self.addCleanup(shutil.rmtree, tmp, True)
+        env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE", "CREW_ROOT")}
+        env["TMUX_TMPDIR"] = tmp
+        self.addCleanup(subprocess.run, ["tmux", "-S", os.path.join(tmp, "tmux-%d" % os.getuid(), "default"),
+                                         "kill-server"], capture_output=True)
+        seen = lambda name: "printf %%s \"$CREW_ROOT\" > %s/%s; exec tail -f /dev/null" % (tmp, name)
+        with mock.patch.dict(os.environ, env, clear=True):
+            a.new_session("crew-b", "ash", tmp, {}, "tail -f /dev/null")
+            self.assertEqual(a.tmux("set-environment", "-g", "CREW_ROOT", "/roots/B").returncode, 0)
+            a.new_session("crew-a", "ash", tmp, {"CREW_ROOT": "/roots/A"}, seen("ash"))
+            a.new_window("crew-a", 1, "ben-lead", tmp, {"CREW_ROOT": "/roots/A"}, seen("lead"))
+            a.new_window("crew-a", 2, "bare", tmp, {}, seen("bare"))  # negative control: the leak a launch must pin
+            for name, want in (("ash", "/roots/A"), ("lead", "/roots/A"), ("bare", "/roots/B")):
+                path = os.path.join(tmp, name)
+                for _ in range(100):
+                    if os.path.exists(path) and os.path.getsize(path):
+                        break
+                    time.sleep(0.05)
+                with open(path) as f:
+                    self.assertEqual(f.read(), want, name)
 
 
 class FakeBackend(SpawnBase):
