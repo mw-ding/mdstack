@@ -3895,14 +3895,65 @@ The settled designs, member ACs and the order between members are in
 [v8-release-flow.md](v8-release-flow.md); this table holds the statuses.
 S0 is recorded as done for this opening slice, effective on merge.
 
+Statuses below are synced by #2179: every admitted member landed with the PR
+shown. One structural member, #2184, was added after S0; none was dropped.
+The acceptance ledger and lessons are in
+[M68 outcome and lessons](#m68-outcome-and-lessons).
+
 | ID | Issue | Scope | Depends on | Tier | Status |
 |---|---|---|---|---|---|
-| S0 | #2178 | [v8-release-flow.md](v8-release-flow.md), this section and the findings buffer bumps | Owner plan-ok | default | done |
-| P1 | #2155 | Crew-side release cut publisher preflight | #2178 | default | open |
-| D1 | #2166 | Body files written with the file tool; separate `rm` | #2178 | default | open |
-| U1 | #2171 | Release detection and opt-in quiet-point upgrade | #2178 | default | open |
-| M1 | #2137 | Informational size meter at open and each push | #2166 | default | open |
-| S1 | #2179 | Status sync and acceptance ledger | Every admitted member landed | default | open |
+| S0 | #2178 | [v8-release-flow.md](v8-release-flow.md), this section and the findings buffer bumps (PR #2181) | Owner plan-ok | default | done |
+| B1 | #2184 | Synthesizer land/train block moved to an on-demand runtime file, added after S0 (PR #2187) | #2178 | default | done |
+| P1 | #2155 | Crew-side release cut publisher preflight (PR #2189) | #2178 | default | done |
+| D1 | #2166 | Body files written with the file tool; separate `rm` (PR #2186) | #2178 | default | done |
+| U1 | #2171 | Release detection and opt-in quiet-point upgrade (PR #2185) | #2178 | default | done |
+| M1 | #2137 | Informational size meter at open and each push (PR #2188) | #2166 | default | done |
+| S1 | #2179 | Status sync and acceptance ledger (PR #2193) | Every admitted member landed | default | done |
+
+#### M68 outcome and lessons
+
+**Tracker.** S0 (#2178, PR #2181) and every admitted member landed:
+B1 #2184 (PR #2187), P1 #2155 (PR #2189), D1 #2166 (PR #2186), U1 #2171
+(PR #2185) and M1 #2137 (PR #2188). Each issue is closed. B1 was added after S0
+to free tmux synthesizer brief bytes that P1 and D1 needed; none was
+dropped. The declared order held: D1 landed before M1. B1 landed after D1
+and before P1, M1 and U1. #2179 closes on this change's merge, then the
+tracker #2180 and the M68 milestone close. Rounds: S0, P1 and M1 passed in
+round 1; D1 and B1 in round 2; U1 passed round 3, then its merge-up put the
+coordinator brief 23 bytes over the bootstrap guard and a reset round 1
+passed.
+
+**Acceptance ledger.** S1 ran the tests each member AC names at `main`
+`87de073`, with every member landed, and records the commands, results and
+SHA on #2179. The 10 test files named by P1, D1, U1, M1 and B1
+(release-trigger, crew-poll, crew-upgrade, crew-schedule, crew-config,
+size-meter, crew-render, render-parity, tmux-briefs and crew-bootstrap)
+pass under `scripts/run-tests.py`: 10 files, 0 failed. No check was left
+unrun.
+
+**Settled at S1.** No S0 text needed correcting. Values S0 left to the
+member: U1's coordinator procedure lives in the rendered companion
+`templates/runtimes/tmux/coordinator-upgrade.md`, named by the `read` field
+of each `upgrade-available` and upgrade outcome record; B1's companion is
+read before any train or land action.
+
+**Source delivery and release.** Every M68 unit is on `main`. None is in a
+release: their fragments wait in `changes/unreleased/` for 8.6.0, cut after
+S1. Completing M68 is not a release cut.
+
+**Lessons.** Each card closed one gap: a cut landed that its crew could not
+publish (P1); a chained heredoc, post and `rm` stalled a lead on a harness
+dialog (D1); a live crew never learned of a newer release (U1); and slice
+size was found only at fix time (M1). From the milestone itself:
+
+- Each new guard still needs its own negative control: B1 round 1 and U1
+  round 2 each shipped a new guard without one, as in M65's V1 and M67's
+  B1 ([inline guard-control lesson](../lessons/2026-11-15-inline-guard-controls.md)).
+- A merge-up can overrun a brief byte budget both sides fit: B1 and U1's
+  reset round moved procedures to on-demand companions
+  ([brief budget lesson](../lessons/2026-12-01-brief-budget-merge-up.md)).
+- A retry after a partial apply must not take a no-change fast path: U1
+  round 1 reported success after a failed reload.
 
 ## 6. Decisions
 
