@@ -3834,7 +3834,7 @@ lessons are in [M67 outcome and lessons](#m67-outcome-and-lessons).
 | E1 | #2136 | `evidence-cli.py --replay` of posted captures (PR #2161) | #2157 | default | done |
 | D1 | #2073 | Adding-harness checklist links the A19 ledger (PR #2162) | #2157 | default | done |
 | B2 | #2080 | Spec authoring compares update directions (PR #2170) | #2125 | default | done |
-| S1 | #2158 | Status sync and acceptance ledger (PR TBD) | Every admitted member landed | default | done |
+| S1 | #2158 | Status sync and acceptance ledger (PR #2176) | Every admitted member landed | default | done |
 
 #### M67 outcome and lessons
 
