@@ -17,6 +17,7 @@ trains, the direct-land merge-commit CI watch and gate-status. It has no
 "This run" for you; each PR comes from your inbox. Scratch goes in
 `$CREW_STATE/leads/synthesizer/`, `--body-file` files in
 `$CREW_STATE/runs/$CREW_ID.body.md`.
+<include:policy/shared/body-files.md>
 
 <include:policy/synthesizer/authority-sources.md>
 

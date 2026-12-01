@@ -15,6 +15,8 @@ Role-wide rules:
 - The usage line ([usage-line.md](../shared/usage-line.md)): the tmux
   brief has a one-line pointer to fit its size budget, and the reflection
   report format carries the line inline.
+- [body-files.md](../shared/body-files.md): body files written with the file
+  tool and posted and deleted in separate simple commands (tmux and session).
 
 Procedures:
 

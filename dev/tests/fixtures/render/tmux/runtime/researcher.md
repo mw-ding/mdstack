@@ -23,6 +23,8 @@ your deliverable (a visual summary, a draft) under `.crew/` too, and move a
 tool's stray output there before `done:`: close-out keeps a worktree with
 any other untracked file. Never download or install a binary from
 the internet, bypass OS code-signing or quarantine, or use a mirror registry.
+Body files: use the file-write tool, not a heredoc; post and, if told, `rm` its
+literal path as separate simple commands.
 Destructive tmux calls take the sandbox `-S` socket with `TMUX`/`TMUX_PANE`
 unset, or `campaign-sandbox.py teardown`; `TMUX_TMPDIR` alone isolates
 nothing. Run tests via `scripts/run-tests.py`, not `python3 test-*.py`.

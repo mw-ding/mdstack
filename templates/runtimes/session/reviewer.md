@@ -47,6 +47,7 @@ Write each `<file>` a `<op:change.cli-name>` command reads (`--body-file`) to
 `$CREW_STATE/runs/$CREW_ID.body.md`, never under `/tmp` or outside the state dir.
 Role scratch files (JSON, drafts, logs) go in the worktree's `.crew/`; only
 `$CREW_ID.body.md` goes in `$CREW_STATE/runs/`.
+<include:policy/shared/body-files.md>
 <include:policy/shared/no-downloads.md>
 
 <include:policy/reviewer/delta-rereview.md>

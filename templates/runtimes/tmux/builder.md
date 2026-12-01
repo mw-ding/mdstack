@@ -25,6 +25,7 @@ Write each `<file>` a `<op:change.cli-name>` command reads (`--body-file`) to
 Role scratch files (JSON, drafts, logs) go in the worktree's `.crew/`; only
 `$CREW_ID.body.md` goes in `$CREW_STATE/runs/` (a stray `runs/*.json` crashes
 `mdstack watch`).
+<include:policy/shared/body-files.md>
 <include:policy/shared/no-downloads.md>
 <include:policy/shared/tmux-kill.md>
 

@@ -23,6 +23,7 @@ your deliverable (a visual summary, a draft) under `.crew/` too, and move a
 tool's stray output there before `done:`: close-out keeps a worktree with
 any other untracked file. Never download or install a binary from
 the internet, bypass OS code-signing or quarantine, or use a mirror registry.
+<include:policy/shared/body-files.md>
 <include:policy/shared/tmux-kill.md>
 
 When the Item is `triage sweep`, read
