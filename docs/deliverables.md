@@ -212,7 +212,7 @@ conflicts on ([#325](https://github.com/mw-ding/mdstack/issues/325)).
 | `scripts/release-bundle.py` | Internal | n/a | Guards and tests: release tooling, run by the release workflow, not installed |
 | `scripts/release-check.py` | Internal | n/a | Guards and tests: release tooling, run by the release workflow, not installed |
 | `scripts/release-compat.py` | Internal | n/a | Guards and tests: release tooling, run by the release workflow, not installed |
-| `scripts/release-trigger.py` | Internal | n/a | Guards and tests: release tooling, run by the release workflow, not installed |
+| `scripts/release-trigger.py` | Internal | n/a | Guards and tests: release tooling, run by the release workflow and by the synthesizer's cut preflight from the repo checkout, not installed |
 | `scripts/required-docs.txt` | Internal | n/a | Guards and tests: required docs and sections, run by CI |
 | `scripts/run-tests.py` | Internal | n/a | Guards and tests: parallel test runner, run by CI, not installed |
 | `scripts/run-usage.py` | Deliverable | all | Role helper: a pass's usage line, wall-clock time, tokens from the harness session log, and model ([#1557](https://github.com/mw-ding/mdstack/issues/1557)) |
