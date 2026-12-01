@@ -2,7 +2,7 @@
 """Detect a landed release cut, wait for green CI and verify owner approval.
 
 Usage: release-trigger.py detect [--skip-invalid] | actor | ci-gate [--wait S]
-       [--interval S] | authorize | linkage
+       [--interval S] | authorize | linkage | preflight --pr N [--repo OWNER/NAME]
 
 Used by release.yml. Detect reads CHANGELOG.md and local tags, writing the
 version and readiness to GITHUB_OUTPUT. --skip-invalid makes a non-cut push
@@ -15,6 +15,14 @@ and one whole line `Release issue: #N`, same repository, never closed by a
 keyword. Actor fails early when the run
 was not started by RELEASE_OWNER. Ci-gate waits up to --wait seconds for the
 latest ci.yml push run on main at GITHUB_SHA and refuses unless it succeeded.
+Preflight is read-only and run by the synthesizer before it lands an open
+cut PR (its CHANGELOG.md patch adds a version heading): it reads the
+RELEASE_OWNER repository variable, the merging login (gh api user) and the
+PR's reviews and comments, prints one line naming the publisher, merger,
+merge-ok author and publishing coordinator (CREW_IDENTITY), and exits 1
+unless the variable is readable, the merger is RELEASE_OWNER and a merge-ok
+by it sits at the PR head, so publishing would not refuse after landing.
+A non-cut PR exits 0 with no checks. --repo defaults to GITHUB_REPOSITORY.
 No tag or release is written.
 Standard library only; offline fixtures run in CI.
 """
@@ -151,6 +159,55 @@ def authorize():
     return release_issue(view["body"], repo, [issue["number"] for issue in view["closingIssuesReferences"]])
 
 
+def is_cut(files):
+    """True when a CHANGELOG.md patch adds a version heading other than [Unreleased]."""
+    for file in files:
+        if file.get("filename") != "CHANGELOG.md":
+            continue
+        for line in (file.get("patch") or "").splitlines():
+            m = line.startswith("+") and rc.cc.VERSION_HEADING.match(line[1:])
+            if m and m.group(1) != "Unreleased":
+                return True
+    return False
+
+
+def preflight(repo, number, identity):
+    """Return (summary line, refusal or None) for an open PR; refusal None means publishing would pass."""
+    files = gh("api", "repos/%s/pulls/%s/files" % (repo, number), "--paginate", "--slurp")
+    if not is_cut([file for page in files for file in page]):
+        return "release-trigger: preflight: PR #%s is not a release cut; nothing to check" % number, None
+    try:
+        owner = gh("api", "repos/%s/actions/variables/RELEASE_OWNER" % repo).get("value") or ""
+    except subprocess.CalledProcessError:
+        owner = ""
+    merger = gh("api", "user")["login"]
+    pr = gh("api", "repos/%s/pulls/%s" % (repo, number))
+    posts = []
+    for endpoint in ("pulls/%s/reviews", "issues/%s/comments"):
+        pages = gh("api", "repos/%s/%s" % (repo, endpoint % number), "--paginate", "--slurp")
+        posts.extend(post for page in pages for post in page)
+    authors = sorted({post["user"]["login"] for post in posts if post.get("user", {}).get("login")
+                      and approved(pr, [post], post["user"]["login"])})
+    line = ("release-trigger: preflight PR #%s head %s: publisher RELEASE_OWNER=%s, merging login %s, "
+            "merge-ok author %s, publishing coordinator %s" % (number, pr["head"]["sha"][:12], owner or "unreadable",
+                                                                 merger, ",".join(authors) or "none", identity or "unset"))
+    if not owner:
+        return line, ("RELEASE_OWNER is unset or unreadable; set the repository variable, or run the preflight "
+                      "from an account that can read it")
+    if merger != owner:
+        return line, ("merging login %s is not RELEASE_OWNER %s, so release.yml would refuse the push actor; "
+                      "merge the cut PR from the owner account" % (merger, owner))
+    if not approved(pr, posts, owner):
+        return line, ("no merge-ok by RELEASE_OWNER %s at head %s, so release.yml would refuse approval; have the "
+                      "owner record the merge-ok (or a release-delegation merge-ok) at the head" % (owner, pr["head"]["sha"]))
+    view = gh("pr", "view", str(number), "--repo", repo, "--json", "body,closingIssuesReferences")
+    try:
+        release_issue(view["body"], repo, [issue["number"] for issue in view["closingIssuesReferences"]])
+    except rc.Failed as e:
+        return line, str(e)
+    return line, None
+
+
 def output(key, value):
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
         f.write("%s=%s\n" % (key, value))
@@ -158,7 +215,9 @@ def output(key, value):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=("detect", "actor", "ci-gate", "authorize", "linkage"))
+    ap.add_argument("mode", choices=("detect", "actor", "ci-gate", "authorize", "linkage", "preflight"))
+    ap.add_argument("--pr", type=int)
+    ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"))
     ap.add_argument("--skip-invalid", action="store_true")
     ap.add_argument("--wait", type=int, default=2400)
     ap.add_argument("--interval", type=int, default=30)
@@ -169,6 +228,16 @@ def main(argv=None):
         elif args.mode == "linkage":
             print("release-trigger: release issue #%s" % release_issue(os.environ.get("PR_BODY", ""),
                                                                       os.environ["GITHUB_REPOSITORY"]))
+        elif args.mode == "preflight":
+            if not args.pr or not args.repo:
+                raise rc.Failed("preflight needs --pr N and --repo OWNER/NAME (or GITHUB_REPOSITORY)")
+            try:
+                line, refusal = preflight(args.repo, args.pr, os.environ.get("CREW_IDENTITY"))
+            except (subprocess.CalledProcessError, KeyError, ValueError) as e:
+                raise rc.Failed("preflight could not read PR #%s: %s" % (args.pr, e))
+            print(line)
+            if refusal:
+                raise rc.Failed(refusal)
         elif args.mode == "actor":
             check_actor()
         elif args.mode == "ci-gate":
