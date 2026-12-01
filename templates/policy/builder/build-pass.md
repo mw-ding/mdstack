@@ -24,7 +24,11 @@
    `sensitive --diff` instead. Apply `crew:sensitive` and record matches
    (carry, re-check and override: PR conventions).<linkage-check> Open a non-draft PR: `<op:change.open>`, body per §3, written once, never
    edited; label it `crew:in-review`. Labels, fragment and posts use only
-   the opened number, never a guess (#2019).<land-publish><fragment-step>
+   the opened number, never a guess (#2019). Size line (#2137): run
+   `python3 <mdstack>/scripts/size-meter.py --base origin/<default-branch>`
+   at the committed head before opening and before each push; paste its
+   line in the PR body and in that push's note. Information only, never a
+   cap or a reason to split (#2133).<land-publish><fragment-step>
    After each push, read the head back (`<op:change.read-head>`); use that
    full SHA, never a local hash, in markers, evidence and `done:`.
    A CLI change that only runs against test fakes may use a named test

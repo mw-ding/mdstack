@@ -107,7 +107,11 @@ Build pass:
    allocation and pass `<mdstack>/scripts/check-pr-linkage.py` before opening
    (`<mdstack>/docs/backends/github.md` Builder linkage check). Open a non-draft PR: `gh pr create --base main --head <branch> --title <t> --body-file <file>`, body per §3, written once, never
    edited; label it `crew:in-review`. Labels, fragment and posts use only
-   the opened number, never a guess (#2019).
+   the opened number, never a guess (#2019). Size line (#2137): run
+   `python3 <mdstack>/scripts/size-meter.py --base origin/main`
+   at the committed head before opening and before each push; paste its
+   line in the PR body and in that push's note. Information only, never a
+   cap or a reason to split (#2133).
    Right after opening, before `done:`, set the fragment's `pr:`, pass
    `scripts/check-changelog-pr.py --base origin/main --pr <pr>`,
    push and post a round-0 `CI fix` note at the new head; review

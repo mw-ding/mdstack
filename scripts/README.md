@@ -258,6 +258,23 @@ python3 scripts/run-usage.py --engine codex --dir "$PWD" --start 2026-11-10T07:0
 python3 dev/tests/scripts/test-run-usage.py
 ```
 
+## Size meter
+
+`size-meter.py --base <ref>` prints the informational size line the builder
+puts in the PR body at open and in each push's note (#2137):
+`size: <n> changed non-test lines (<m> test) vs <merge-base-sha7>`, counted
+as added plus removed lines from `git diff --numstat -M` between the merge
+base and HEAD. Test paths (`dev/tests/**`, `tests/**`, `test/**`,
+`test_*.py`, `*_test.py`, `test-*.py`) count separately; data files count.
+Binary files count 0 and are listed. It has no cap or threshold, is not a
+`crew-precheck.py` step and adds no marker field; no reviewer, validator or
+gate reads it (#2133). Exit 0 at any size, 2 on a bad base.
+
+```sh
+python3 scripts/size-meter.py --base origin/main
+python3 dev/tests/scripts/test-size-meter.py
+```
+
 ## Step summary helper
 
 `step-summary.py` is the thin builder helper for the

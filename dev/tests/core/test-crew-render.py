@@ -1063,6 +1063,24 @@ class PackOverlay(unittest.TestCase):
                     for block in fence.findall(text) + text.split("\n\n"):
                         self.assertFalse("<<" in block and re.search(r"(?:^|[;&|]\s*)rm\s", block, re.M), block)
 
+    def test_builder_briefs_carry_the_size_line_and_reviewer_does_not(self):  # #2137
+        """The tmux and session builder briefs run the informational size meter at open and before each push; the fix
+        procedure carries it in each push's note; no reviewer brief names it."""
+        for runtime in ("tmux", "session"):
+            project = os.path.join(self.tmp, runtime + "-2137.toml")
+            with open(project, "w") as f:
+                f.write('[runtime]\nname = "%s"\n' % runtime)
+            code, out, got = self.render(project)
+            self.assertEqual(code, 0, out)
+            briefs = {rel: " ".join(text.split()) for rel, text in tree(got).items()}
+            with self.subTest(runtime=runtime):
+                self.assertIn("scripts/size-meter.py --base origin/main` at the committed head before opening and "
+                              "before each push; paste its line in the PR body and in that push's note. Information "
+                              "only, never a cap or a reason to split (#2133).", briefs["runtime/builder.md"])
+                fix = briefs.get("runtime/builder-fix.md", briefs["runtime/builder.md"])
+                self.assertIn("and the `size-meter.py` line (#2137), then push", fix)
+                self.assertNotIn("size-meter", briefs["runtime/reviewer.md"])
+
     def test_async_land_renders_synthesizer_and_builder_steps(self):
         code, out, sync = self.render(self.project(), "--org-profile", self.org)
         self.assertEqual(code, 0, out)
