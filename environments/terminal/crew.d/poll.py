@@ -35,7 +35,8 @@ unsigned marker is none, and a legacy poll-state entry seeds it quietly (#1835).
 Unless `runtime.options.auto_upgrade` is `off`, at most hourly a poll reads the github `[install]` source's latest
 release (`upgrade` in `poll-state.json`); a tag above the running VERSION is one coordinator `upgrade-available`
 record per version, with from, to, mode and `breaking` (a major bump, a `**Breaking:**` entry in any release
-between, or unreadable notes). A failed read waits for the next check and wakes nobody (#2171).
+between, or unreadable notes), whose `read` names the rendered coordinator-upgrade.md procedure. A failed read
+waits for the next check and wakes nobody (#2171).
 
 Every wake record carries the closed `context` work envelope (team, project, repo, item, change, head, pass, round;
 `null` when absent), and `repo.labels` maps this project's tracker labels to state tags on read (#1856).
@@ -550,7 +551,8 @@ def poll_once(values, state, args):
         events = []
         print("crew: poll: baseline of %d PRs, %d issues" % (len(new["prs"]), len(new["issues"])))
     found, new["upgrade"] = release_check(values, (prev or {}).get("upgrade", {}), time.time())
-    events += found  # not baseline-gated: a crew first polled on an old release still learns of the newer one
+    procedure = os.path.join(state, "render", "runtime", "coordinator-upgrade.md")  # the record names it, not the brief
+    events += [dict(e, read=procedure) for e in found]  # not baseline-gated: an old-release crew still learns of it
     heads = {"#%d" % pr["number"]: pr["headRefOid"] for pr in prs}
     with queue_lock(state):
         drop_superseded(os.path.join(state, "wake", "queue.jsonl"), heads)

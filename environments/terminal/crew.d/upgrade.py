@@ -97,10 +97,11 @@ def settle(values, state, session, timeout):
 
 
 def notify(values, state, project, event, source, target, **fields):
-    """Queue one coordinator wake record for the detached upgrade's outcome."""
+    """Queue one coordinator wake record for the detached upgrade's outcome; `read` names its procedure."""
     ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     rec = {"id": "upgrade-%s-%s" % (ts, os.urandom(3).hex()), "source": "upgrade", "reason": "upgrade", "event": event,
            "consumer": "coordinator", "refs": [source, target], "from": source, "to": target, **fields,
+           "read": str(Path(state) / "render" / "runtime" / "coordinator-upgrade.md"),
            "context": crew_render.crew_config.envelope(work_context(project, values)), "ts": ts}
     with queue_lock(state), open(Path(state) / "wake" / "queue.jsonl", "a", encoding="utf-8") as f:
         f.write(json.dumps(rec) + "\n")

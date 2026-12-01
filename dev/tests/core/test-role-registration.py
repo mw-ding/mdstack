@@ -151,13 +151,13 @@ class ShippedDiscovery(unittest.TestCase):
     def test_triggered_companions_follow_role_runtime_replacement(self):
         renderer = load("companion_renderer", os.path.join(os.path.dirname(SCRIPTS), "core", "crew-render.py"))
         for role, companion in (("builder", "builder-fix"), ("researcher", "researcher-triage"),
-                                ("synthesizer", "synthesizer-land")):
+                                ("synthesizer", "synthesizer-land"), ("coordinator", "coordinator-upgrade")):
             with self.subTest(role=role), tempfile.TemporaryDirectory() as tmp:
                 templates = renderer.ROLES[role]["templates"]["tmux"]
                 self.assertIn("templates/runtimes/tmux/" + companion + ".md", templates)
                 project = Path(tmp, "crew.toml")
                 project.write_text('[runtime]\nname = "tmux"\n[runtime.options.role_runtime]\n'
-                                   + role + ' = "%s"\n' % ("session" if role == "builder" else "grok-bot"))
+                                   + role + ' = "%s"\n' % ("session" if role in ("builder", "coordinator") else "grok-bot"))
                 with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                     self.assertEqual(renderer.main(["--project", str(project), "--out", tmp]), 0)
                 self.assertTrue(Path(tmp, "runtime", role + ".md").is_file())

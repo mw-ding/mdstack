@@ -451,8 +451,9 @@ class Upgrade(bootstrap_tests.Bootstrap):
         self.assertEqual(m["install"].call_count, 2)  # the dry run, then the install
         self.assertEqual(m["held"], [True])  # dispatch held through the reload, coordinator included
         m["watcher"].assert_called_once()  # re-armed after the reload
-        self.assertEqual([(r["event"], r["consumer"], r["refs"], r["source"]) for r in self.queued()],
-                         [("upgrade-done", "coordinator", ["v2.1.0", "v2.2.0"], "upgrade")])
+        self.assertEqual([(r["event"], r["consumer"], r["refs"], r["source"], r["read"]) for r in self.queued()],
+                         [("upgrade-done", "coordinator", ["v2.1.0", "v2.2.0"], "upgrade",
+                           str(Path(self.state) / "render" / "runtime" / "coordinator-upgrade.md"))])
 
     def test_detached_failure_retries_once_then_reports(self):  # #2171 AC6
         before = self.manifest.read_bytes()

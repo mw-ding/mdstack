@@ -1252,7 +1252,10 @@ version, deduplicated in `poll-state.json` across restarts, with `from`,
 number or the notes of any release after `from` up to `to` carry a
 `**Breaking:**` entry; unreadable notes count as `yes`.
 
-The coordinator brief's `upgrade-*` rule points here. On
+Each `upgrade-*` record's `read` names the rendered on-demand procedure
+`$CREW_STATE/render/runtime/coordinator-upgrade.md`
+(`templates/runtimes/tmux/coordinator-upgrade.md`), which the coordinator
+reads on that wake; the entry brief carries no upgrade rule. On
 `upgrade-available` the coordinator reports once in owner chat and posts
 once on the control item. It never applies a `breaking=yes` release under
 any mode; it posts an owner ask (owner profile: ask before Breaking).

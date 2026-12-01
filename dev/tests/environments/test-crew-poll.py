@@ -860,8 +860,9 @@ class Poll(Base):
                 with mock.patch.object(poll, "running_version", return_value=running), \
                         mock.patch("time.time", return_value=float(now)):
                     poll.poll_once(values, self.state, args)  # each poll reloads poll-state.json, as after a restart
-        self.assertEqual([(r["event"], r["consumer"], r["refs"], r["breaking"], r["mode"]) for r in self.queue()],
-                         [("upgrade-available", "coordinator", ["v8.1.0", "v8.4.0"], "no", "notify")])
+        self.assertEqual([(r["event"], r["consumer"], r["refs"], r["breaking"], r["mode"], r["read"]) for r in self.queue()],
+                         [("upgrade-available", "coordinator", ["v8.1.0", "v8.4.0"], "no", "notify",
+                           os.path.join(self.state, "render", "runtime", "coordinator-upgrade.md"))])
         self.assertEqual(latest.call_count, 3)  # not inside the hour; a current crew reads but never wakes
         with open(os.path.join(self.state, "poll-state.json")) as f:
             self.assertEqual(json.load(f)["upgrade"], {"checked_at": 1000.0 + 2 * hour, "latest": "v8.4.0",

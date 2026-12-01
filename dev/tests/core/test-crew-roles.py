@@ -66,7 +66,8 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(roles["reviewer"]["marker_role"], "reviewer-validator")
         for relation in ("engine_independent_of", "identity_independent_of"):
             self.assertEqual(roles["reviewer"][relation], "builder")
-        companions = {"builder": "builder-fix", "researcher": "researcher-triage", "synthesizer": "synthesizer-land"}
+        companions = {"builder": "builder-fix", "researcher": "researcher-triage", "synthesizer": "synthesizer-land",
+                      "coordinator": "coordinator-upgrade"}
         for r, v in roles.items():
             templates = [f"templates/runtimes/tmux/{r}.md"]
             if r in companions:
