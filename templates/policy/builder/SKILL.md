@@ -16,7 +16,8 @@ Role-wide rules:
 - [flavor.md](../shared/flavor.md): flavor line and change-flavor rule.
 - [signing.md](signing.md): signature and attribution.
 - [usage-line.md](../shared/usage-line.md): usage line above the signature
-  of every pass-reporting post (tmux and session).
+  of every pass-reporting post (tmux; the session brief has a one-line
+  pointer to fit its size budget).
 - [no-downloads.md](../shared/no-downloads.md): local tools only (tmux and
   session).
 - [body-files.md](../shared/body-files.md): body files written with the file

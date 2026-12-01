@@ -40,10 +40,9 @@ Later PRs: `inbox: <id>` names a `$CREW_INBOX` line; append `ack: <id>` to
 Write each `<file>` a `gh` command reads (`--body-file`) to
 `$CREW_STATE/runs/$CREW_ID.body.md`, never `/tmp` or outside the state dir.
 Scratch goes in the worktree's `.crew/`.
-Body files (#2166): write a `--body-file` file with the harness's file-write
-tool, not a heredoc; post it in one simple command. Where told to delete it,
-run `rm` on that one literal path in a separate simple command. Never chain a
-heredoc, the post and `rm` in one command: a safety dialog stalls it.
+Body files (#2166): write one with the file-write tool, post it in one simple
+command and, where told to delete it, `rm` that literal path in a separate
+simple command; never chain a heredoc, the post and `rm` in one command.
 Never download or install a binary from the internet, bypass OS code-signing or
 quarantine, or use an alternate or mirror package registry. If a CI tool is
 missing or its registry fails, skip that local check, say so in the merge

@@ -1023,7 +1023,7 @@ class PackOverlay(unittest.TestCase):
     def test_body_file_briefs_carry_the_simple_command_rule(self):  # #2166
         """Every tmux and session brief that names a body file location carries the body-file rule, leads and coordinator
         included, and no brief chains a heredoc with `rm`."""
-        rule = "Never chain a\nheredoc, the post and `rm` in one command"
+        rule = "never chain a heredoc, the post and `rm` in one command"
         fence = re.compile(r"```[a-z]*\n(.*?)```", re.S)
         roles = {"runtime/builder.md", "runtime/reviewer.md", "runtime/synthesizer.md", "runtime/researcher.md"}
         must = {"tmux": roles | {"runtime/coordinator.md", "runtime/synthesizer-lead.md"}, "session": roles}

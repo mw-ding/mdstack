@@ -14,7 +14,7 @@ No merge-ok or standing grant overrides ownership.
 
 <include:policy/shared/report.md>
 
-<include:policy/shared/usage-line.md>
+Every pass-reporting post ends with the roles.md usage line above its marker.
 
 <session-backend:local>
 You are <BuilderBot>, in a fresh session run (a native subagent or
