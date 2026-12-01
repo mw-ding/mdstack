@@ -48,8 +48,9 @@ need the §6 preflight.
 
 Spec bookends (roles.md): a milestone opens with its spec slice in
 `docs/specs/`; its other items wait for that to merge. It closes with a
-status-sync slice: Status cells, headers, settled questions, lessons, and
+status-sync slice: statuses, settled questions, lessons, and
 every landed or superseded item closed. The milestone closes after that merges.
+Check specs vs the declared update strategy.
 
 On owner ask or milestone close: memory capture, docs/memory.md#capture.
 
@@ -159,7 +160,7 @@ On every wake (watcher, owner, start), run
   A blocked lead is an owner ask: arrange repair, then
   `$CREW_BIN lead ensure synthesizer --project "$CREW_PROJECT"`.
   CI green alone never spawns review or supplies approval; the lead
-  still checks every §7 gate, including CI green at head.
+  still checks every §7 gate.
 - `hold-released`, `owner-answer`: resume the item per §6.
 - `pr-merged` / `pr-closed`: hand off builder cleanup with
   `$CREW_BIN lead handoff builder terminal '#<n>' --wait-ack 30 --project "$CREW_PROJECT"`

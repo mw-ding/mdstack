@@ -139,7 +139,7 @@ On every wake (watcher, owner, start), run
   A blocked lead is an owner ask: arrange repair, then
   `$CREW_BIN lead ensure synthesizer --project "$CREW_PROJECT"`.
   CI green alone never spawns review or supplies approval; the lead
-  still checks every §7 gate, including CI green at head.
+  still checks every §7 gate.
 - `hold-released`, `owner-answer`: resume the item per §6.
 - `pr-merged` / `pr-closed`: hand off builder cleanup with
   `$CREW_BIN lead handoff builder terminal '#<n>' --wait-ack 30 --project "$CREW_PROJECT"`
