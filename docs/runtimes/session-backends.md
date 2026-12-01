@@ -114,9 +114,10 @@ probes each other installed backend (its `EXECUTABLE` on `PATH`; a backend
 that cannot answer is skipped), names the one still running it and stops
 the crew there. Until then `mdstack up` refuses to start a second
 coordinator and points to `mdstack down`. After creating window 0, `mdstack
-up` waits a moment and reports `started` only when window 0 still exists
-and its process has not exited; otherwise it closes what is left of window
-0 and exits 1. Nothing restarts the shared herdr server or migrates a crew
+up` waits a moment and reports `started` only when the backend reads
+window 0's pane as live; a missing window, an exited process or an
+unreadable pane exits 1 after closing what is left of window 0 (a backend
+that cannot probe it keeps it and says why). Nothing restarts the shared herdr server or migrates a crew
 between hosts.
 
 ### herdr capability gaps

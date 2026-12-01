@@ -328,13 +328,14 @@ def prior_crew(values, session):
 
 
 def launched(session):
-    """Whether window 0 still holds a live coordinator after CREW_LAUNCH_SETTLE seconds (default 1): a launch that
-    exited or lost its session object fails here, not after a "started" line (#1653)."""
+    """Whether window 0 still holds a live coordinator after CREW_LAUNCH_SETTLE seconds (default 1): only a pane the
+    backend reads as live counts, so a launch that exited, lost its session object or left no readable pane fails
+    here, not after a "started" line (#1653)."""
     time.sleep(float(os.environ.get("CREW_LAUNCH_SETTLE", "1")))
     if not tmux.has_session(session):
         return False
     pane = tmux.pane(session, 0)
-    return not (pane and pane["dead"] == "1")
+    return bool(pane) and pane["dead"] != "1"
 
 
 def start(values, session, state, project_dir, env):
@@ -356,9 +357,13 @@ def start(values, session, state, project_dir, env):
         print("crew: coordinator launch failed: %s" % e)
         return 1
     if not launched(session):
-        with contextlib.suppress(RuntimeError):  # a dead window 0 left behind would read as a running crew
+        try:  # a dead window 0 left behind would read as a running crew
             tmux.kill_session(session)
-        print("crew: coordinator launch failed: window 0 of %s exited or is gone; nothing started" % session)
+            kept = ""
+        except RuntimeError as e:  # the backend refuses to close what it cannot probe
+            kept = " (%s)" % e
+        print("crew: coordinator launch failed: window 0 of %s exited, is gone or has no live pane; nothing "
+              "started%s" % (session, kept))
         return 1
     show_icon(values, session, 0, "coordinator")
     print("crew: started %s (window 0 %s, %s); attach with: %s" % (

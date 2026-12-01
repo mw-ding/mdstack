@@ -152,15 +152,22 @@ class Up(Base):
 
     def test_herdr_launch_that_exits_or_loses_its_workspace_reports_no_start(self):  # #1653
         self.select_herdr()
+        failed = "crew: coordinator launch failed: window 0 of crew-acme-widgets exited, is gone or has no live pane; " \
+                 "nothing started"
         for mode in ("exits", "loses"):
             with self.subTest(mode=mode):
                 r = self.crew("up", "--project", self.project, "--inputs", INPUTS, HERDR_RUN=mode)
                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-                self.assertIn("crew: coordinator launch failed: window 0 of crew-acme-widgets exited or is gone; "
-                              "nothing started\n", r.stdout)
+                self.assertIn(failed + "\n", r.stdout)
                 self.assertNotIn("crew: started", r.stdout)
                 with open(self.env["FAKE_HERDR_STATE"]) as f:
                     self.assertEqual(json.load(f)["workspaces"], [])  # no dead window 0 left to read as running
+        r = self.crew("up", "--project", self.project, "--inputs", INPUTS, HERDR_RUN="no-pane")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)  # a workspace with no readable pane is no coordinator
+        self.assertIn(failed + " (herdr: process probe unavailable; workspace retained)\n", r.stdout)
+        self.assertNotIn("crew: started", r.stdout)
+        with open(self.env["FAKE_HERDR_STATE"]) as f:
+            self.assertEqual(len(json.load(f)["workspaces"]), 1)  # never closed unprobed
 
     def test_up_refuses_a_checkout_of_another_repo(self):  # #1323
         subprocess.run(["git", "init", "-q", self.project_dir], check=True)

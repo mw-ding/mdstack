@@ -51,6 +51,9 @@ FAKE_TMUX = textwrap.dedent("""\
         state[session][index] = args[args.index("-n") + 1]
         launch = args[-1].split("exec ", 1)[1].split()[0]
         state.setdefault("_panes", {})[target] = os.environ.get("FAKE_TMUX_PANE", launch)
+    elif cmd == "display-message" and "#{pane_id}" in args[-1] and target.endswith(":0") and \\
+            "0" in state.get(target[:-2], {}):  # window 0's live pane (mdstack up's launch check, #1653); no such pid
+        print("%0 9000000 0 0 /dev/ttyp0", state.get("_panes", {}).get(target, ""))
     elif cmd == "display-message":
         print(state.get("_panes", {}).get(target, ""))
     elif cmd == "capture-pane":
@@ -228,7 +231,7 @@ FAKE_HERDR = textwrap.dedent('''\
     elif args[:2] == ["workspace", "close"]:
         state["workspaces"] = [w for w in state["workspaces"] if w["workspace_id"] != args[2]]
     elif args[:2] == ["pane", "list"]:
-        result["panes"] = [w for w in state["workspaces"] if w["workspace_id"] == args[3]]
+        result["panes"] = [w for w in state["workspaces"] if w["workspace_id"] == args[3] and not w.get("missing_pane")]
     elif args[0] == "pane":
         target = args[3] if args[1] == "process-info" else args[2]
         w = next(w for w in state["workspaces"] if w["pane_id"] == target)
@@ -243,7 +246,9 @@ FAKE_HERDR = textwrap.dedent('''\
             sys.exit(0)
         elif args[1] == "run":
             w["command"] = "codex" if "exec codex" in args[3] else "claude"
-            if os.environ.get("HERDR_RUN") == "exits":  # the launch exited: no shell process left (#1653)
+            if os.environ.get("HERDR_RUN") == "no-pane":  # the workspace stays, with no pane to read (#1653)
+                w["missing_pane"] = True
+            elif os.environ.get("HERDR_RUN") == "exits":  # the launch exited: no shell process left (#1653)
                 w["shell_pid"] = None
             elif os.environ.get("HERDR_RUN") == "loses":  # the workspace went with it
                 state["workspaces"].remove(w)
@@ -319,7 +324,10 @@ class Base(unittest.TestCase):
 
     def herdr_calls(self):
         path = self.env["FAKE_HERDR_LOG"]
-        return [json.loads(line) for line in open(path)] if os.path.exists(path) else []
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(line) for line in f]
 
     def crew(self, *args, stdin="", **env):
         return subprocess.run([sys.executable, CREW, *args], input=stdin, capture_output=True, text=True,
