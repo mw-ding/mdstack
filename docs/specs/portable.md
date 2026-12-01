@@ -3928,7 +3928,8 @@ passed.
 SHA on #2179. The 10 test files named by P1, D1, U1, M1 and B1
 (release-trigger, crew-poll, crew-upgrade, crew-schedule, crew-config,
 size-meter, crew-render, render-parity, tmux-briefs and crew-bootstrap)
-LEDGER_RESULT No check was left unrun.
+pass under `scripts/run-tests.py`: 10 files, 0 failed. No check was left
+unrun.
 
 **Settled at S1.** No S0 text needed correcting. Values S0 left to the
 member: U1's coordinator procedure lives in the rendered companion
