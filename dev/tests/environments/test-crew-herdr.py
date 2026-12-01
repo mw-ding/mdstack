@@ -36,6 +36,7 @@ class Herdr(SpawnBase):
         loader.exec_module(self.mod)
         self.mod.tmux.name = "herdr"
         self.backend = self.mod.tmux.backends["herdr"]
+        Path(self.state_file).unlink()  # SpawnBase's tmux crew; up refuses a herdr one while it lives (#1653)
         self.assertEqual(self.up().returncode, 0)
 
     def calls_herdr(self):
