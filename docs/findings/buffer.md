@@ -163,12 +163,19 @@ The live buffer. How to append, when to batch and who owns it are in
   and #2149, the lead quota wake that omitted `silent` and crashed the
   formatter
   ([observation](https://github.com/mw-ding/mdstack/issues/2143#issuecomment-7263820970)),
-  each PR counted once
+  each PR counted once.
+  Added 2026-12-01 by S0 (#2178) from the
+  [M67-close triage log](https://github.com/mw-ding/mdstack/issues/2173#issuecomment-7300948824):
+  #2172, a workspace with no readable coordinator pane satisfied
+  `launched()` and printed started
+  ([finding](https://github.com/mw-ding/mdstack/pull/2172#pullrequestreview-6123879849),
+  [repair](https://github.com/mw-ding/mdstack/pull/2172#pullrequestreview-6124191772),
+  [final pass](https://github.com/mw-ding/mdstack/pull/2172#pullrequestreview-6124550814))
 - **Smell:** A gate or action consumed only the fields, lines or flags it
   expected. A missing field, truncated status, unparsed flag, missing run
   record, later changes request or replayed authority read then passed as
   clean.
-- **Count:** 24
+- **Count:** 25
 - **Proposed fix layer:** types/schemas: validate the whole contract and
   treat anything incomplete as unknown; per-site regression tests hold it.
 - **Status:** fixed by #979, #981, #984, #991, #996, #1008, #1154, #1163,
@@ -238,12 +245,19 @@ The live buffer. How to append, when to batch and who owns it are in
   and #2149, a fake `agy` that accepted values the real CLI refuses
   ([finding](https://github.com/mw-ding/mdstack/pull/2149#pullrequestreview-6106063720),
   [repaired smoke](https://github.com/mw-ding/mdstack/pull/2149#pullrequestreview-6106680938)),
-  each PR counted once
+  each PR counted once.
+  Added 2026-12-01 by S0 (#2178) from the
+  [M67-close triage log](https://github.com/mw-ding/mdstack/issues/2173#issuecomment-7300948824):
+  #2165, a new `markers.read` operation left the personnel fake-host
+  binding and its export tests outside the initial targeted set
+  ([validation](https://github.com/mw-ding/mdstack/pull/2165#pullrequestreview-6121418461),
+  [repair](https://github.com/mw-ding/mdstack/pull/2165#pullrequestreview-6121830282),
+  [final pass](https://github.com/mw-ding/mdstack/pull/2165#pullrequestreview-6122142220))
 - **Smell:** A fixture or check took a shortcut around the production path.
   Examples are a moved doc source, a skipped render stage, a shell that
   masks exit codes, a snapshot over git internals, a lint that knew one
   syntax form and a checker that reads only tracked files.
-- **Count:** 18
+- **Count:** 19
 - **Proposed fix layer:** CI check: route tests through the production
   pipeline and make every assertion fail closed.
 - **Status:** fixed by #888, #992, #1066, #1073, #1080, #1169, #1243, #1253
@@ -348,13 +362,20 @@ The live buffer. How to append, when to batch and who owns it are in
 - **PR / repo:** cards #1200, #1201, #1202 and #1203; repairs #1080, #1084,
   #1085, #1104, #1110 and #1113. See
   [inline-evidence](../lessons/2026-11-01-inline-evidence.md) and
-  [typed-verify-evidence](../lessons/2026-10-29-typed-verify-evidence.md)
+  [typed-verify-evidence](../lessons/2026-10-29-typed-verify-evidence.md).
+  Added 2026-12-01 by S0 (#2178) from the
+  [M67-close triage log](https://github.com/mw-ding/mdstack/issues/2173#issuecomment-7300948824):
+  #2161, a `Proof` header printed inside fenced stdout replaced the real
+  capture and rejected valid replay
+  ([finding](https://github.com/mw-ding/mdstack/pull/2161#pullrequestreview-6120429298),
+  [repair](https://github.com/mw-ding/mdstack/pull/2161#pullrequestreview-6120546005),
+  [final pass](https://github.com/mw-ding/mdstack/pull/2161#pullrequestreview-6120683855))
 - **Smell:** The train evidence check judged surface text. It refused valid
   `user-attachments` media (#1200). It kept blocking on uncited files after a
   signed inline fix proof at head (#1201). It read paths quoted in code as
   required artifacts (#1202). Separately, every campaign PR appended to one
   shared scenario list and conflicted (#1203).
-- **Count:** 4
+- **Count:** 5
 - **Proposed fix layer:** CI check: the precheck keys on typed or signed proof;
   `merge=union` with a `check-repo.py` guard for the shared list.
 - **Status:** fixed by #1084, #1085, #1110 and #1113; every regression test

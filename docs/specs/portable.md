@@ -3886,6 +3886,24 @@ From the milestone itself:
 - A parser must skip the fences it has consumed: E1's round 1 read a capture
   header inside fenced stdout as a new pair.
 
+### M68: release flow and live upgrade
+
+Opening spec slice #2178 (S0) and closing slice #2179 (S1) bookend
+[#2180](https://github.com/mw-ding/mdstack/issues/2180), under the
+[owner's plan-ok](https://github.com/mw-ding/mdstack/issues/985#issuecomment-7301246343).
+The settled designs, member ACs and the order between members are in
+[v8-release-flow.md](v8-release-flow.md); this table holds the statuses.
+S0 is recorded as done for this opening slice, effective on merge.
+
+| ID | Issue | Scope | Depends on | Tier | Status |
+|---|---|---|---|---|---|
+| S0 | #2178 | [v8-release-flow.md](v8-release-flow.md), this section and the findings buffer bumps | Owner plan-ok | default | done |
+| P1 | #2155 | Crew-side release cut publisher preflight | #2178 | default | open |
+| D1 | #2166 | Body files written with the file tool; separate `rm` | #2178 | default | open |
+| U1 | #2171 | Release detection and opt-in quiet-point upgrade | #2178 | default | open |
+| M1 | #2137 | Informational size meter at open and each push | #2166 | default | open |
+| S1 | #2179 | Status sync and acceptance ledger | Every admitted member landed | default | open |
+
 ## 6. Decisions
 
 | Date | Decision | Source |
