@@ -14,6 +14,8 @@ Role-wide rules:
 
 - [landing-steering.md](../shared/landing-steering.md): landing authority
   and steering (tmux and session).
+- [body-files.md](../shared/body-files.md): body files written with the file
+  tool and posted and deleted in separate simple commands (tmux).
 - [signing.md](signing.md) and
   [landing-authority.md](../shared/landing-authority.md): the Grok Bot
   routines' signature and steering input list.

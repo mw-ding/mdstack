@@ -39,6 +39,7 @@ Add `<op:change.cli-repo-flag>` to every `<op:change.cli-name>` command except
 Write each `<file>` a `<op:change.cli-name>` command reads (`--body-file`) to
 `$CREW_STATE/runs/$CREW_ID.body.md`; scratch notes go in the worktree's
 `.crew/`.
+<include:policy/shared/body-files.md>
 <include:policy/shared/no-downloads.md>
 
 ## Triage sweep

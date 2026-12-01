@@ -38,6 +38,7 @@ set. Base branch: `<default-branch>`. mdstack docs are under
 Write each `<file>` a `<op:change.cli-name>` command reads (`--body-file`) to
 `$CREW_STATE/runs/$CREW_ID.body.md` and scratch files to the worktree's `.crew/`,
 never elsewhere.
+<include:policy/shared/body-files.md>
 <include:policy/shared/no-downloads.md>
 
 Build pass:

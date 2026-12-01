@@ -65,6 +65,10 @@ Write each `<file>` a `gh` command reads (`--body-file`) to
 Role scratch files (JSON, drafts, logs) go in the worktree's `.crew/`; only
 `$CREW_ID.body.md` goes in `$CREW_STATE/runs/` (a stray `runs/*.json` crashes
 `mdstack watch`).
+Body files (#2166): write a `--body-file` file with the harness's file-write
+tool, not a heredoc; post it in one simple command. Where told to delete it,
+run `rm` on that one literal path in a separate simple command. Never chain a
+heredoc, the post and `rm` in one command: a safety dialog stalls it.
 Never download or install a binary from the internet, bypass OS code-signing or
 quarantine, or use an alternate or mirror package registry. If a CI tool is
 missing or its registry fails, skip that one local check, say so in the PR

@@ -19,6 +19,8 @@ Role-wide rules:
   of every pass-reporting post (tmux and session).
 - [no-downloads.md](../shared/no-downloads.md): local tools only (tmux and
   session).
+- [body-files.md](../shared/body-files.md): body files written with the file
+  tool and posted and deleted in separate simple commands (tmux and session).
 
 Procedures:
 

@@ -26,6 +26,7 @@ profile path, never a relative `config.toml`). Add `<op:change.cli-repo-flag>` t
 `<op:change.cli-name>` command except `<op:change.cli-unscoped>`. Write every `--body-file` to
 `$CREW_STATE/runs/coordinator.body.md` and delete it after posting;
 never `/tmp` or outside the state dir.
+<include:policy/shared/body-files.md>
 
 <include:policy/coordinator/milestone-admission.md>
 

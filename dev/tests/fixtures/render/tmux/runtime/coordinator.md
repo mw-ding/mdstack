@@ -30,6 +30,10 @@ profile path, never a relative `config.toml`). Add `-R <owner>/<repo>` to every
 `gh` command except `gh api`. Write every `--body-file` to
 `$CREW_STATE/runs/coordinator.body.md` and delete it after posting;
 never `/tmp` or outside the state dir.
+Body files (#2166): write a `--body-file` file with the harness's file-write
+tool, not a heredoc; post it in one simple command. Where told to delete it,
+run `rm` on that one literal path in a separate simple command. Never chain a
+heredoc, the post and `rm` in one command: a safety dialog stalls it.
 
 Milestone admission: profile `max_active_milestones = 1`.
 Dispatch new builds from at most 1 open milestones, in
