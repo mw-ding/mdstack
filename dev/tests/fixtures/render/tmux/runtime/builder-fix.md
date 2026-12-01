@@ -12,7 +12,8 @@ conflict with `merge_up=builder`, or on kind `merge-up`, merge the default branc
 conflict, and use the existing merge-up note and re-check; no rebase or force-push.
 Kind `fix`: address each finding and any linked CI failure in the same fix,
 capture the note's proof at the committed head (a fenced block, an attachment URL or
-`N/A — because …`; inline backticks alone fail `PROOF`), then push and at once post the
+`N/A — because …`; inline backticks alone fail `PROOF`) and the `size-meter.py` line
+(#2137), then push and at once post the
 `🛠️ Ben · Fix · round <k> @ <sha7>` COMMENT review (`gh pr review <n> --comment --body-file <file>`) with its `pass=fix`
 marker (§3). Kind `ci-red`: fix CI, post a `CI fix` note likewise, its `round=` from a live
 `gh api --paginate repos/<owner>/<repo>/pulls/<n>/reviews`:
