@@ -268,7 +268,7 @@ class Parity(unittest.TestCase):
                 code, output = render(project, INPUTS, out)
                 self.assertEqual(code, 0, output)
                 for name in os.listdir(os.path.join(out, "runtime")):
-                    if not name.startswith(("coordinator", "synthesizer")) or name == "synthesizer-land.md":
+                    if not name.startswith(("coordinator", "synthesizer")) or name in ("synthesizer-land.md", "coordinator-upgrade.md"):
                         continue
                     with open(os.path.join(out, "runtime", name)) as f:
                         raw = f.read()

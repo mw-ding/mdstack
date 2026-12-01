@@ -62,6 +62,7 @@ sessions; running workers drain naturally when the cap drops:
 | `stuck_after` | integer, at least 1 | `1800` | Seconds finishing work (scheduler classes 1–6) stays deferred before one `schedule-stuck` coordinator wake ([observability](../scheduling.md#observability)) |
 | `slack_webhook_env` | string: environment variable name | none; required with Slack | Incoming webhook secret read only from the environment; a missing variable refuses `mdstack up` |
 | `slack_digest_interval` | positive integer | `3600` | Seconds without urgent progress before an away digest |
+| `auto_upgrade` | string: `off`, `notify` or `apply` | `"notify"` | none: release detection and in-place upgrade ([live upgrade](../runtimes/tmux.md#live-upgrade-at-a-quiet-point), #2171). `off` never checks. `notify` lets `mdstack poll` check the github `[install]` source at most hourly and queue one coordinator `upgrade-available` wake per newer version; the install never changes. `apply` also has the coordinator run `mdstack upgrade --version <to> --yes --detach` for a release with no major bump and no `**Breaking:**` entry; those stay an owner ask |
 | `poll_interval` | integer | `60` | seconds between `mdstack poll` runs, and the default `mdstack watch --source-interval` ([mdstack poll](../runtimes/tmux.md#mdstack-poll), #1300) |
 | `host_scan_interval` | integer, at least 1 | `15` | Seconds between the watcher's `pull` calls to each role host with runs ([remote wakes](../runtimes/multi-device.md#remote-wakes-and-messages), #346) |
 | `land_poll_interval` | integer, at least 1 | `60` | Seconds between `change.land-status` reads after an [asynchronous land](../interfaces.md#synthesizer-loop) request; read only under `land.mode = "async"` once its slices land (#873) |
@@ -132,6 +133,7 @@ brief renders the land options as for `tmux`:
 | `permission_mode` | as in [`tmux` options](#tmux-options) | `"bypass"` | none: the coordinator harness flags `mdstack up` launches with |
 | `launch` | table: `coordinator`, `resume`, `cwd` | none | `coordinator`, `resume` and `cwd` as in [Launch topology](#launch-topology); `roles` has no effect, since `mdstack up` never opens role windows on `session` and workers stay dispatched per pass |
 | `role_runtime` | table | none | as in `tmux`; see [Per-role runtime](#per-role-runtime) |
+| `auto_upgrade` | string: `off` or `notify` | `"notify"` | as in `tmux`; `apply` is refused at validation, since a session upgrade needs a coordinator restart (#2171) |
 
 ## Per-role runtime
 

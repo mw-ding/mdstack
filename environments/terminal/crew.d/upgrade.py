@@ -1,6 +1,6 @@
 """Upgrade a tmux or session install from this bundle (or --version), previewing before restarting roles.
 
-Usage: mdstack upgrade --project FILE [--version vX.Y.Z | --latest] [--dry-run] [--yes]
+Usage: mdstack upgrade --project FILE [--version vX.Y.Z | --latest] [--dry-run] [--yes] [--detach]
                      [--wait-timeout SECONDS] [--timeout SECONDS]
 
 --version fetches from the profile's [install] source; a source change without --version is refused. --latest is
@@ -19,18 +19,31 @@ A session profile (runtime.name = "session", #1541) applies the install with no 
 it has no role windows; restart the coordinator (exit it, then mdstack up) to load the new briefs.
 A changed pack.harness registry or source re-plans even with an unchanged render and tag; edited
 registry targets are reported as drift and never overwritten.
+--detach (tmux, with --version and --yes; #2171) re-runs the upgrade in a new session logging to upgrade.log under the
+state root, so the window-0 restart cannot kill it. That run holds dispatch with wake/upgrade.hold, waits (bounded by
+--wait-timeout) for a quiet point (no pause, handoff, land lock, open release cut or busy window), upgrades, removes
+the hold on every exit path and queues `upgrade-done` for the coordinator. It upgrades only this crew: no other project
+under the releases directory, releases/current unchanged. A failure or timeout retries once at the next quiet point
+(after a written install whose reload failed, the retry reloads again: CREW_UPGRADE_RELOAD); after the second failure
+a changed install is rolled back to the running version, then `upgrade-failed` names the install left and the log.
 """
+import argparse
 from argparse import Namespace
 import json
 import os
 from pathlib import Path
 import shlex
+import subprocess
+import sys
 import tempfile
 import time
 from crew_shared import (
-    brief_src, BUSY, commands, coordinator_dir, coordinator_harness, coordinator_launch, crew_render, dialog, ENGINE_CMD, harness, harnesses, identity,
-    LAUNCH, POINTER, proc, profile, receipts, require_ownership, role_notes, runs, stop_pane, tmux, unacked, wait_harness,
-    window_env)
+    brief_src, BUSY, commands, coordinator_dir, coordinator_harness, coordinator_launch, CREW_BIN, crew_render, dialog,
+    ENGINE_CMD, harness, harnesses, identity, LAUNCH, ownership_module, paused, POINTER, proc, profile, queue_lock,
+    receipts, require_ownership, role_notes, runs, stop_pane, tmux, unacked, wait_harness, window_env, work_context)
+
+QUIET_POLL = 2  # seconds between quiet-point probes of a detached upgrade (#2171)
+RELOAD_ENV = "CREW_UPGRADE_RELOAD"  # set by a detached retry: an unchanged install still reloads (#2185 R1)
 
 
 def register(sub):
@@ -38,6 +51,126 @@ def register(sub):
     p.add_argument("--latest", action="store_true", help="--version of the latest release (github source)")
     p.add_argument("--wait-timeout", type=float, default=300)
     p.add_argument("--timeout", type=float, default=15)
+    p.add_argument("--detach", action="store_true", help="with --version and --yes: upgrade at a quiet point, "
+                   "outside the crew session (log upgrade.log under the state root)")
+    p.add_argument("--detached", action="store_true", help=argparse.SUPPRESS)  # the --detach child
+
+
+def open_cut(values):
+    """`release cut #<n> open` while an open PR adds a CHANGELOG version heading (release.md Cut freeze), an
+    unreadable list or patch as `release cut unreadable: ...`, else None."""
+    poll, train = commands()["poll"], commands()["train"]
+    slug, changelog = "%s/%s" % (values["repo.owner"], values["repo.name"]), values.get("release.changelog", "CHANGELOG.md")
+    try:
+        for pr in poll.gh_json("pr", "list", "-R", slug, "--state", "open", "--limit", "100", "--json", "number,files"):
+            if any(f["path"] == changelog for f in pr.get("files") or []) and train.release_cut(poll, values, slug, pr["number"])[0]:
+                return "release cut #%d open" % pr["number"]
+    except (KeyError, TypeError, ValueError, RuntimeError) as e:
+        return "release cut unreadable: %s" % e
+    return None
+
+
+def unquiet(values, state, session):
+    """Why now is not a quiet point for a detached upgrade (#2171), or None: a project pause, a handoff (ownership not
+    active), the land lock, an open release cut, or a window still running a pass (`busy`)."""
+    if paused(state) is not None:
+        return "project paused"
+    try:
+        mode = ownership_module.status(values)
+    except (OSError, ValueError, KeyError, RuntimeError) as e:
+        mode = "unreadable (%s)" % e
+    if mode != "active":
+        return "ownership " + mode
+    if commands()["land-lock"].held(state):
+        return "land lock held"
+    return open_cut(values) or busy(values, state, session, tmux.list_windows(session))
+
+
+def settle(values, state, session, timeout):
+    """Wait, bounded by timeout seconds, for a quiet point: None, or `wait timed out: <why>`."""
+    deadline = time.monotonic() + timeout
+    while reason := unquiet(values, state, session):
+        if time.monotonic() >= deadline:
+            return "wait timed out: " + reason
+        time.sleep(QUIET_POLL)
+    return None
+
+
+def notify(values, state, project, event, source, target, **fields):
+    """Queue one coordinator wake record for the detached upgrade's outcome; `read` names its procedure."""
+    ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    rec = {"id": "upgrade-%s-%s" % (ts, os.urandom(3).hex()), "source": "upgrade", "reason": "upgrade", "event": event,
+           "consumer": "coordinator", "refs": [source, target], "from": source, "to": target, **fields,
+           "read": str(Path(state) / "render" / "runtime" / "coordinator-upgrade.md"),
+           "context": crew_render.crew_config.envelope(work_context(project, values)), "ts": ts}
+    with queue_lock(state), open(Path(state) / "wake" / "queue.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec) + "\n")
+    print("crew upgrade: %s %s -> %s" % (event, source, target), flush=True)
+
+
+def detach(args):
+    """--detach (#2171): re-run this upgrade in a new session, logging to upgrade.log under the state root, so the
+    window-0 restart it causes cannot kill it (as `handoff stopped` re-runs itself)."""
+    _, _, state = profile(args, runtimes=("tmux",))
+    if not args.version or not args.yes or args.dry_run or args.latest:
+        raise ValueError("--detach needs --version and --yes, without --dry-run or --latest")
+    argv = [sys.executable, CREW_BIN, "upgrade", "--detached", "--project", args.project, "--version", args.version,
+            "--yes", "--wait-timeout", str(args.wait_timeout), "--timeout", str(args.timeout)] + (
+        ["--org-profile", args.org_profile] if args.org_profile else [])
+    log = os.path.join(state, "upgrade.log")
+    with open(log, "a") as f:
+        child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
+                                 start_new_session=True)
+    print("crew upgrade: upgrading to %s at a quiet point outside the session (pid %d, log %s)" % (
+        args.version, child.pid, log))
+    return 0
+
+
+def installed_tag(state):
+    """The tag install.json records, or None."""
+    try:
+        return json.loads((Path(state) / "install.json").read_text()).get("tag")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def detached(args):
+    """The --detach child: hold dispatch (wake/upgrade.hold), wait for a quiet point, apply to this crew only (no
+    install.follow: another project or releases/current is never touched), and queue `upgrade-done`. A failure or wait
+    timeout retries once at the next quiet point; an attempt that wrote the install but failed its reload makes the
+    retry reload again rather than report `no changes`. After the second failure an install left changed is rolled
+    back to `from` the same way, then `upgrade-failed` names the install it left and the log. The hold goes on every
+    exit path."""
+    values, session, state = profile(args, runtimes=("tmux",))
+    source, target = commands()["poll"].running_version(), args.version
+    hold = Path(state) / "wake" / "upgrade.hold"
+    hold.parent.mkdir(parents=True, exist_ok=True)
+    hold.write_text(json.dumps({"pid": os.getpid(), "from": source, "to": target}) + "\n")
+    before = installed_tag(state)
+    apply = lambda version: run(Namespace(**{**vars(args), "detached": False, "follow": False, "version": version}))
+    try:
+        for attempt in (1, 2):
+            problem = settle(values, state, session, args.wait_timeout)
+            if problem is None:
+                if installed_tag(state) != before:
+                    os.environ[RELOAD_ENV] = "1"  # inherited by fetch's re-exec of the installed bundle
+                code = apply(target)
+                if code == 0:
+                    notify(values, state, args.project, "upgrade-done", source, target)
+                    return 0
+                problem = "upgrade exited %d" % code
+            print("crew upgrade: attempt %d: %s" % (attempt, problem), flush=True)
+        if installed_tag(state) != before and commands()["poll"].release_version(source):
+            os.environ[RELOAD_ENV] = "1"
+            print("crew upgrade: rolling back to %s" % source, flush=True)
+            apply(source)
+        left = installed_tag(state)
+        notify(values, state, args.project, "upgrade-failed", source, target, problem=problem,
+               install="unchanged" if left == before else "left at %s" % left, log=str(Path(state) / "upgrade.log"))
+        return 1
+    finally:
+        os.environ.pop(RELOAD_ENV, None)
+        hold.unlink(missing_ok=True)
 
 
 def busy(values, state, session, windows):
@@ -191,6 +324,10 @@ def run(args):
     try:
         if args.uninstall or args.remove_labels or args.routines_removed or args.smoke:
             raise ValueError("use mdstack bootstrap for uninstall or smoke")
+        if getattr(args, "detach", False):  # an in-process caller may build args without them
+            return detach(args)
+        if getattr(args, "detached", False):
+            return detached(args)
         values, session, state = profile(args, runtimes=("tmux", "session"))
         if session and "reload" not in tmux.CAPABILITIES:
             raise ValueError("%s: in-place upgrade unsupported; stop the crew and restart the updated install" % tmux.name)
@@ -220,6 +357,7 @@ def run(args):
             raise ValueError("install source changed to %s; this bundle was not fetched from it: run mdstack upgrade "
                              "--version <tag> to fetch and verify it" % " ".join(
                                  filter(None, (install.get("source", "github"), install.get("location")))))
+        installed = False
         with tempfile.TemporaryDirectory(prefix="crew-upgrade-") as tmp:
             argv = ["--project", args.project, "--out", tmp] + (["--org-profile", args.org_profile] if args.org_profile else [])
             if crew_render.main(argv):
@@ -235,9 +373,12 @@ def run(args):
                     and previous.get("pack") == bootstrap.pack_record(args.org_profile, args.project)
                     and (Path(state) / "config.toml").read_bytes() == bootstrap.profile_file(args.project).read_bytes()
                     and not launchers):
-                print("crew upgrade: no changes")
-                return 0
-            if bootstrap.run(Namespace(**{**vars(args), "dry_run": True})):
+                if not (session and os.environ.get(RELOAD_ENV)):
+                    print("crew upgrade: no changes")
+                    return 0
+                installed = True  # a detached retry after a failed reload: the install is current, reload again
+                print("crew upgrade: no changes; reloading after a failed reload", flush=True)
+            elif bootstrap.run(Namespace(**{**vars(args), "dry_run": True})):
                 return 1
             if args.dry_run:
                 for launcher, _ in launchers:
@@ -263,7 +404,7 @@ def run(args):
             if pid := commands()["down"].stop_watcher(state):  # it would re-exec on half-written code (#1346)
                 raise ValueError("the watcher (pid %s) is still armed; no install written" % (pid if pid > 0 else "unknown"))
             try:
-                if not require_ownership(values) or bootstrap.run(args):
+                if not require_ownership(values) or (not installed and bootstrap.run(args)):
                     return 1
                 reload(values, session, state, args, windows)
             finally:

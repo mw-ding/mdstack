@@ -32,6 +32,12 @@ A new authenticated coordinator `pass=steer cmd=merge-ok` record at an open crew
 `merge-ok-recorded` record for the synthesizer, even after CI went green; a duplicate, another head or author, or an
 unsigned marker is none, and a legacy poll-state entry seeds it quietly (#1835).
 
+Unless `runtime.options.auto_upgrade` is `off`, at most hourly a poll reads the github `[install]` source's latest
+release (`upgrade` in `poll-state.json`); a tag above the running VERSION is one coordinator `upgrade-available`
+record per version, with from, to, mode and `breaking` (a major bump, a `**Breaking:**` entry in any release
+between, or unreadable notes), whose `read` names the rendered coordinator-upgrade.md procedure. A failed read
+waits for the next check and wakes nobody (#2171).
+
 Every wake record carries the closed `context` work envelope (team, project, repo, item, change, head, pass, round;
 `null` when absent), and `repo.labels` maps this project's tracker labels to state tags on read (#1856).
 
@@ -64,6 +70,10 @@ TRANSIENT_GH = re.compile(r"HTTP 5\d\d|time(d ?)?out|connection reset|unexpected
 RETRY_DELAYS = (1, 2, 4)  # seconds between poll's attempts; well inside mdstack watch's default --source-timeout
 RATE_LIMIT_GH = re.compile(r"rate limit|HTTP 429", re.IGNORECASE)
 SECONDARY_WAIT = 60  # seconds; GitHub asks a secondary-rate-limited client to wait at least a minute
+RELEASE_CHECK = 3600  # seconds between release checks (#2171)
+RELEASE_REPO = "mw-ding/mdstack"  # the github [install] source, as crew-install.py reads it
+STABLE_TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
+BREAKING = re.compile(r"\*\*Breaking:\*\*")
 
 
 class Transient(RuntimeError):
@@ -408,6 +418,68 @@ def event_context(project, values, e):
     return envelope(work_context(project, values))
 
 
+def running_version():
+    """The running bundle's VERSION, or None when absent or unreadable (a source checkout)."""
+    try:
+        with open(os.path.join(ROOT, "VERSION")) as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def release_version(tag):
+    """(major, minor, patch) of a stable release tag vX.Y.Z, else None (an rc tag or a commit release id)."""
+    m = STABLE_TAG.fullmatch(tag or "")
+    return tuple(map(int, m.groups())) if m else None
+
+
+def release_breaking(running, latest, read):
+    """`yes` when `latest` changes the major or the notes of any release in (running, latest] carry a `**Breaking:**`
+    entry; unreadable notes, or a list missing `latest`, count as `yes` (#2171)."""
+    if latest[0] != running[0]:
+        return "yes"
+    try:
+        tags = [r["tagName"] for r in read("release", "list", "-R", RELEASE_REPO, "--exclude-drafts",
+                                           "--exclude-pre-releases", "--limit", "100", "--json", "tagName")]
+        between = [t for t in tags if (v := release_version(t)) and running < v <= latest]
+        if latest not in map(release_version, between):
+            return "yes"
+        for tag in between:
+            if BREAKING.search(read("release", "view", tag, "-R", RELEASE_REPO, "--json", "body")["body"] or ""):
+                return "yes"
+    except (RuntimeError, KeyError, TypeError, ValueError):
+        return "yes"
+    return "no"
+
+
+def release_check(values, upgrade, now, running=None, latest=None, read=None):
+    """Release detection (#2171): (events, the next `upgrade` poll-state entry). With `auto_upgrade` not `off`, a
+    github `[install]` source and a stable running VERSION, at most every RELEASE_CHECK seconds it reads the latest
+    release, records `checked_at` and `latest`, and queues one coordinator `upgrade-available` record per newer
+    version (`notified` survives restarts) with from, to, breaking and the mode. A failed read waits for the next check
+    and wakes nobody."""
+    mode = values.get("runtime.options.auto_upgrade", "notify")
+    running = running if running is not None else running_version()
+    if mode == "off" or values.get("install.source", "github") != "github" or not release_version(running):
+        return [], upgrade
+    if now - upgrade.get("checked_at", now - RELEASE_CHECK) < RELEASE_CHECK:
+        return [], upgrade
+    upgrade = dict(upgrade, checked_at=now)
+    try:
+        tag = (latest or commands()["bootstrap"].crew_install.latest)()
+    except (OSError, ValueError, RuntimeError) as e:
+        print("crew: poll: release check failed (%s); next check in %ds" % (e, RELEASE_CHECK))
+        return [], upgrade
+    upgrade["latest"] = tag
+    newer = release_version(tag)
+    if not newer or newer <= release_version(running) or tag in upgrade.get("notified", []):
+        return [], upgrade
+    breaking = release_breaking(release_version(running), newer, read or gh_json)
+    upgrade["notified"] = upgrade.get("notified", []) + [tag]
+    return [{"event": "upgrade-available", "consumer": "coordinator", "refs": [running, tag], "from": running,
+             "to": tag, "breaking": breaking, "mode": mode}], upgrade
+
+
 def drop_superseded(queue, heads):
     """Drop queued ci-failed records for a PR whose live head has moved past theirs (#578); caller holds the lock."""
     if not os.path.exists(queue):
@@ -478,6 +550,9 @@ def poll_once(values, state, args):
     if prev is None:  # first run: record a baseline only; the §6 step 3 sweep covers what happened before it
         events = []
         print("crew: poll: baseline of %d PRs, %d issues" % (len(new["prs"]), len(new["issues"])))
+    found, new["upgrade"] = release_check(values, (prev or {}).get("upgrade", {}), time.time())
+    procedure = os.path.join(state, "render", "runtime", "coordinator-upgrade.md")  # the record names it, not the brief
+    events += [dict(e, read=procedure) for e in found]  # not baseline-gated: an old-release crew still learns of it
     heads = {"#%d" % pr["number"]: pr["headRefOid"] for pr in prs}
     with queue_lock(state):
         drop_superseded(os.path.join(state, "wake", "queue.jsonl"), heads)

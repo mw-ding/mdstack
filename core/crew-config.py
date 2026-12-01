@@ -140,7 +140,8 @@ RUNTIME_OPTIONS = {"grok-bot": {"max_active_milestones": (int, 1)},
                                         "hold_label_blocks": (bool, True), "permission_mode": (str, "bypass"),
                                         "confinement": (str, "off"), "sandbox_env": (str, ""), "notes": (dict, {}), "launch": (dict, None),
                                         "role_runtime": (dict, None),
-                                        "slack_webhook_env": (str, None), "slack_digest_interval": (int, 3600)},
+                                        "slack_webhook_env": (str, None), "slack_digest_interval": (int, 3600),
+                                        "auto_upgrade": (str, "notify")},  # release detection and quiet-point upgrade (#2171)
                    # Hosted or hand-started coordinator with native-subagent or CLI workers (docs/runtimes/session.md, #914).
                    "session": {"max_active_milestones": (int, 1), "session_backend": (str, "native"), "builders": (int, 5),
                                "reviewers": (int, 2), "researchers": (int, 0), "present_builders": (int, None),  # opt-in sweep (#1724)
@@ -153,7 +154,8 @@ RUNTIME_OPTIONS = {"grok-bot": {"max_active_milestones": (int, 1)},
                                # mdstack up's coordinator launch (#1548): its tmux session, harness flags and topology
                                "session": (str, None), "permission_mode": (str, "bypass"), "launch": (dict, None),
                                "role_runtime": (dict, None),  # one role from another runtime's templates (#1055)
-                               "isolation": (str, "worktree")}}  # assigned-checkout: pre-provisioned checkouts (#1959)
+                               "isolation": (str, "worktree"),  # assigned-checkout: pre-provisioned checkouts (#1959)
+                               "auto_upgrade": (str, "notify")}}
 SESSION_BACKENDS = {"tmux": sessions.CHOICES, "session": ["native", "cli", "hosted"]}  # runtime.options.session_backend
 LAUNCH_SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")  # launch.resume: a harness conversation id
 TRIAGE_MODES = ["shadow", "apply"]  # [triage] mode (docs/triage.md Shadow mode and calibration)
@@ -1030,6 +1032,9 @@ def validate(profile, err, backends=BACKENDS, pack_dir=None, item=None, status_i
             check_choice(err, "runtime.options.tmux_server", opts.get("tmux_server"), ["default", "dedicated"])
             check_choice(err, "runtime.options.isolation", opts.get("isolation"), ["worktree", "assigned-checkout"])
             check_choice(err, "runtime.options.lone_pr_land", opts.get("lone_pr_land"), ["train", "direct"])
+            check_choice(err, "runtime.options.auto_upgrade", opts.get("auto_upgrade"), ["off", "notify", "apply"])
+            if rt["name"] == "session" and opts.get("auto_upgrade") == "apply":  # its upgrade restarts the coordinator
+                err("runtime.options.auto_upgrade", '"apply" is tmux only; a session upgrade needs a coordinator restart')
             check_choices(err, "runtime.options.merge_grant_scope", opts.get("merge_grant_scope", []), MERGE_GRANT_SCOPES)
             if "spec" in opts.get("merge_grant_scope", []) and opts.get("merge_grant", "none") == "none":
                 err("runtime.options.merge_grant_scope", "spec needs a standing merge_grant; merge_grant is none")

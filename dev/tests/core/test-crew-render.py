@@ -341,6 +341,20 @@ class TmuxBriefs(unittest.TestCase):
                 self.assertNotIn(moved, got["synthesizer.md"])
                 self.assertIn(moved, got["synthesizer-land.md"])
 
+    def test_coordinator_upgrade_procedure_renders_beside_the_brief(self):  # #2171
+        with tempfile.TemporaryDirectory() as tmp:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(cr.main(["--project", example_profile(tmp), "--out", tmp]), 0)
+            got = tree(os.path.join(tmp, "runtime"))
+        entry, procedure = got["coordinator.md"], " ".join(got["coordinator-upgrade.md"].split())
+        self.assertNotIn("upgrade-", entry)
+        self.assertNotRegex(procedure, r"<(?:op:|include:|strategy:|flavor-|to>)")
+        for rule in ("each record's `read` names this file", "Never apply a `breaking=yes` release under any mode",
+                     "`mode=notify` never upgrades", "--yes --detach --project",
+                     "`upgrade-done`: record `from` and `to` on the control item",
+                     "`upgrade-failed`: escalate once to the owner"):
+            self.assertIn(rule, procedure)
+
     def test_synthesizer_land_block_moves_byte_identical(self):  # #2184
         root = os.path.join(os.path.dirname(SCRIPTS), "templates", "runtimes", "tmux")
         with open(os.path.join(root, "synthesizer.md"), encoding="utf-8") as f:
@@ -549,7 +563,7 @@ class TmuxBriefs(unittest.TestCase):
         got = tree(os.path.join(tmp, "out"))
         self.assertEqual(sorted(got), sorted(["runtime/%s.md" % r for r in cr.ROLES] +
                                             ["runtime/builder-fix.md", "runtime/researcher-triage.md",
-                                             "runtime/synthesizer-land.md", "runtime/builder-lead.md", "runtime/reviewer-lead.md", "runtime/solo.md",
+                                             "runtime/coordinator-upgrade.md", "runtime/synthesizer-land.md", "runtime/builder-lead.md", "runtime/reviewer-lead.md", "runtime/solo.md",
                                              "runtime/synthesizer-lead.md"]))
         self.assertEqual(sorted(got), sorted(expected))
         for rel, text in expected.items():
@@ -831,7 +845,8 @@ class TmuxBriefs(unittest.TestCase):
         self.assertIn("A single ready PR with none close merges alone immediately", synth)
         self.assertIn("`$CREW_BIN land-lock acquire", synth)
         for rel, brief in got.items():
-            if rel in ("runtime/builder-fix.md", "runtime/researcher-triage.md", "runtime/synthesizer-land.md"):
+            if rel in ("runtime/builder-fix.md", "runtime/researcher-triage.md", "runtime/synthesizer-land.md",
+                       "runtime/coordinator-upgrade.md"):
                 entry = rel.split("/")[1].split("-")[0]
                 brief += got["runtime/" + entry + ".md"]
             with self.subTest(brief=rel):
@@ -1464,7 +1479,7 @@ class PackOverlay(unittest.TestCase):
         self.assertEqual(got["runtime/reviewer.md"], before["runtime/reviewer.md"] + section("reviewer"))
         self.assertEqual({rel for rel in got if got[rel] != before[rel]},
                          set(got) - {"runtime/solo.md", "runtime/builder-fix.md", "runtime/researcher-triage.md",
-                                     "runtime/synthesizer-land.md"})
+                                     "runtime/synthesizer-land.md", "runtime/coordinator-upgrade.md"})
         budget = os.path.join(self.tmp, "budget")
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(cr.main(["--project", tmux, "--out", budget], normalize_paths=True), 0)
@@ -1599,7 +1614,7 @@ class RoleRuntime(unittest.TestCase):
         _, _, upstream = self.render()
         code, out, got = self.render('{ coordinator = "session" }')
         self.assertEqual(code, 0, out)
-        self.assertEqual(sorted(got), sorted(upstream))
+        self.assertEqual(sorted(got), sorted(set(upstream) - {"runtime/coordinator-upgrade.md"}))  # a tmux companion
         self.assertEqual({rel for rel in got if got[rel] != upstream[rel]}, {"runtime/coordinator.md"})
         self.assertTrue(got["runtime/coordinator.md"].startswith("# Coordinator brief: <owner>/<repo> (session)\n"))
         self.assertIn("Concurrency caps: builder runs `5`, reviewer passes", got["runtime/coordinator.md"])
@@ -1882,7 +1897,7 @@ class SecretRetrieval(unittest.TestCase):
     def test_rule_in_coordinators_and_no_secret_print(self):
         with tempfile.TemporaryDirectory() as tmp:
             for runtime, got in self.renders(tmp):
-                coordinators = sorted(rel for rel in got if rel.startswith("coordinator") and rel != "coordinator-wiring.md")
+                coordinators = sorted(rel for rel in got if rel.startswith("coordinator") and rel not in ("coordinator-wiring.md", "coordinator-upgrade.md"))
                 self.assertTrue(coordinators, runtime)
                 for rel, text in got.items():
                     flat = " ".join(text.split())
@@ -1916,7 +1931,7 @@ class OwnerConfigAuthorization(unittest.TestCase):
     def test_rule_in_every_coordinator_brief(self):
         with tempfile.TemporaryDirectory() as tmp:
             for runtime, got in SecretRetrieval().renders(tmp):
-                coordinators = sorted(rel for rel in got if rel.startswith("coordinator") and rel != "coordinator-wiring.md")
+                coordinators = sorted(rel for rel in got if rel.startswith("coordinator") and rel not in ("coordinator-wiring.md", "coordinator-upgrade.md"))
                 self.assertTrue(coordinators, runtime)
                 for rel in coordinators:
                     flat = " ".join(got[rel].split())

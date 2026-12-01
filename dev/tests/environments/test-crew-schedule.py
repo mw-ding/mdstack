@@ -668,6 +668,14 @@ class DecideCommand(Fixture):
         self.assertEqual(self.call("decide", "--pool", "reviewer")["deferred"][0]["reasons"], ["demand-unreadable"])
         self.assertEqual(self.call("decide", "--pool", "builder")["admit"][0]["ref"], "#9")
 
+    def test_upgrade_hold_admits_nothing_until_removed(self):  # #2171: a detached upgrade's dispatch hold
+        self.put("wake/upgrade.hold", '{"to": "v8.4.0"}\n')
+        for pool in ("builder", "reviewer"):
+            out = self.call("decide", "--pool", pool)
+            self.assertEqual((out["admit"], [d["reasons"] for d in out["deferred"]]), ([], [["upgrade-hold"]]))
+        os.remove(os.path.join(self.state, "wake", "upgrade.hold"))
+        self.assertEqual(self.call("decide", "--pool", "builder")["admit"][0]["ref"], "#9")
+
     def test_reservations_count_as_busy_for_the_first_target(self):
         now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         self.put("schedule/reservations.json", json.dumps([dict(ref=r, pool="builder", time=now) for r in ("#9", "#77")]))

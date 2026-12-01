@@ -1233,6 +1233,21 @@ class ResolveTest(unittest.TestCase):
         self.assertFails("crew.toml:runtime.options.lone_pr_land: expected string, got boolean",
                          VALID.replace("builders = 3", "lone_pr_land = true"))
 
+    def test_auto_upgrade_option(self):  # #2171: notify by default; apply on tmux only
+        self.assertResolves(['runtime.options.auto_upgrade = "notify"  # core'], VALID)
+        session = VALID.replace('name = "tmux"\noptions = { builders = 3 }', 'name = "session"\noptions = { %s }')
+        for mode in ("off", "notify", "apply"):
+            self.assertResolves(['runtime.options.auto_upgrade = "%s"  # project' % mode],
+                                VALID.replace("builders = 3", 'auto_upgrade = "%s"' % mode))
+        for mode in ("off", "notify"):
+            self.assertResolves(['runtime.options.auto_upgrade = "%s"  # project' % mode],
+                                session % 'auto_upgrade = "%s"' % mode)
+        self.assertResolves(['runtime.options.auto_upgrade = "notify"  # core'], session % "")
+        self.assertFails('crew.toml:runtime.options.auto_upgrade: "apply" is tmux only; a session upgrade needs a '
+                         'coordinator restart', session % 'auto_upgrade = "apply"')
+        self.assertFails("crew.toml:runtime.options.auto_upgrade: unknown value 'auto' (expected one of: off, notify, "
+                         "apply)", VALID.replace("builders = 3", 'auto_upgrade = "auto"'))
+
     def test_mirror_option(self):
         """runtime.options.mirror (#877 B1): live-copy by default, none is an opt-in that conflicts with a deferral."""
         self.assertResolves(['runtime.options.mirror = "live-copy"  # core'], VALID)

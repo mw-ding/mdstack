@@ -285,8 +285,8 @@ def fetch(args):
     if transport:
         env["CREW_BOOTSTRAP_TRANSPORT"] = json.dumps(transport)
     code = subprocess.run(argv, env=env).returncode
-    if code or getattr(args, "cmd", "bootstrap") != "upgrade":
-        return code
+    if code or getattr(args, "cmd", "bootstrap") != "upgrade" or not getattr(args, "follow", True):
+        return code  # follow=False (a detached crew upgrade, #2171): no other project, releases/current unchanged
     return commands()["install"].follow(args, destination, argv, env)  # the other projects, then releases/current
 
 

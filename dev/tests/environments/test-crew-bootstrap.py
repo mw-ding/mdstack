@@ -435,7 +435,8 @@ class Bootstrap(doctor_tests.DoctorBase):
         rendered = Path(self.tmp) / "rendered"
         names = ["briefs/builder.md", "runtime/coordinator-steering-dispatcher.md",
                  "runtime/reviewer-engines.md", "runtime/synthesizer.md",
-                 "runtime/builder-fix.md", "runtime/researcher-triage.md", "runtime/synthesizer-land.md"]
+                 "runtime/builder-fix.md", "runtime/researcher-triage.md", "runtime/synthesizer-land.md",
+                 "runtime/coordinator-upgrade.md"]
         for name in names + ["runtime/wiring.md"]:
             path = rendered / name
             path.parent.mkdir(parents=True, exist_ok=True)
