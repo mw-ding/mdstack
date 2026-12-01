@@ -197,20 +197,78 @@ PROFILE = textwrap.dedent("""\
     """)
 
 
+# herdr's workspace and pane CLI over a JSON state file; Base installs it so no test reaches an installed herdr.
+FAKE_HERDR = textwrap.dedent('''\
+    #!/usr/bin/env python3
+    import json, os, sys
+    from pathlib import Path
+    args = sys.argv[1:]
+    path = Path(os.environ["FAKE_HERDR_STATE"])
+    state = json.loads(path.read_text()) if path.exists() else {"workspaces": [], "next": 1}
+    with open(os.environ["FAKE_HERDR_LOG"], "a") as f:
+        f.write(json.dumps(args) + "\\n")
+    if not args:
+        sys.exit(0)
+    if os.environ.get("HERDR_FAIL") == " ".join(args[:2]):
+        print("server unavailable", file=sys.stderr)
+        sys.exit(1)
+    result = {}
+    if args[:2] == ["workspace", "list"]:
+        result["workspaces"] = state["workspaces"]
+    elif args[:2] == ["workspace", "create"]:
+        n = state["next"]
+        state["next"] += 1
+        w = {"workspace_id": "w" + str(n), "label": args[args.index("--label") + 1],
+             "pane_id": "w%d:p1" % n, "terminal_id": "terminal-" + str(n),
+             "shell_pid": 9000000 + n, "screen": "› ", "command": "claude"}
+        state["workspaces"].append(w)
+        result["workspace"] = w
+    elif args[:2] == ["workspace", "rename"]:
+        next(w for w in state["workspaces"] if w["workspace_id"] == args[2])["label"] = " ".join(args[3:])
+    elif args[:2] == ["workspace", "close"]:
+        state["workspaces"] = [w for w in state["workspaces"] if w["workspace_id"] != args[2]]
+    elif args[:2] == ["pane", "list"]:
+        result["panes"] = [w for w in state["workspaces"] if w["workspace_id"] == args[3]]
+    elif args[0] == "pane":
+        target = args[3] if args[1] == "process-info" else args[2]
+        w = next(w for w in state["workspaces"] if w["pane_id"] == target)
+        if args[1] == "get":
+            result["pane"] = w
+        elif args[1] == "process-info":
+            result["process_info"] = {"pane_id": target, "foreground_processes": [{"name": w["command"]}]}
+            if "shell_pid" in w:
+                result["process_info"]["shell_pid"] = w["shell_pid"]
+        elif args[1] == "read":
+            print(w["screen"])
+            sys.exit(0)
+        elif args[1] == "run":
+            w["command"] = "codex" if "exec codex" in args[3] else "claude"
+        elif args[1] == "send-text":
+            w["screen"] = "› " + args[3]
+        elif args[1] == "send-keys" and not os.environ.get("HERDR_STUCK"):
+            w["screen"] = w["screen"].removeprefix("› ") + "\\n› "
+    path.write_text(json.dumps(state))
+    if args[:2] not in (["pane", "run"], ["pane", "send-text"], ["pane", "send-keys"]):
+        print(json.dumps({"result": result}))
+    ''')
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
         bindir = os.path.join(self.tmp, "bin")
         os.makedirs(bindir)
-        fake = os.path.join(bindir, "tmux")
-        with open(fake, "w") as f:
-            f.write(FAKE_TMUX)
-        os.chmod(fake, 0o755)
+        for name, text in (("tmux", FAKE_TMUX), ("herdr", FAKE_HERDR)):
+            fake = os.path.join(bindir, name)
+            with open(fake, "w") as f:
+                f.write(text)
+            os.chmod(fake, 0o755)
         self.log = os.path.join(self.tmp, "tmux.log")
         self.state_file = os.path.join(self.tmp, "tmux.json")
         self.env = dict(os.environ, PATH=bindir + os.pathsep + os.environ["PATH"],
-                        FAKE_TMUX_LOG=self.log, FAKE_TMUX_STATE=self.state_file)
+                        FAKE_TMUX_LOG=self.log, FAKE_TMUX_STATE=self.state_file,
+                        FAKE_HERDR_LOG=os.path.join(self.tmp, "herdr.log"),
+                        FAKE_HERDR_STATE=os.path.join(self.tmp, "herdr.json"))
         for name in ("CREW_PROJECT", "MDSTACK_CONFIG", "CREW_ROOT"):  # a crew window's own config never leaks in (#1324)
             self.env.pop(name, None)
         self.env["MDSTACK_COPY_CLAIMS"] = os.path.join(self.tmp, "copy-claims")  # never the real host store (#391)

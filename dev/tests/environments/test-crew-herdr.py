@@ -10,67 +10,13 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import textwrap
 import unittest
 from unittest.mock import patch
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # dev/tests/: crew_testlib
-from crew_testlib import CREW, SECRET, SpawnBase
+from crew_testlib import CREW, FAKE_HERDR, SECRET, SpawnBase
 
 
-FAKE = textwrap.dedent('''\
-    #!/usr/bin/env python3
-    import json, os, sys
-    from pathlib import Path
-    args = sys.argv[1:]
-    path = Path(os.environ["FAKE_HERDR_STATE"])
-    state = json.loads(path.read_text()) if path.exists() else {"workspaces": [], "next": 1}
-    with open(os.environ["FAKE_HERDR_LOG"], "a") as f:
-        f.write(json.dumps(args) + "\\n")
-    if not args:
-        sys.exit(0)
-    if os.environ.get("HERDR_FAIL") == " ".join(args[:2]):
-        print("server unavailable", file=sys.stderr)
-        sys.exit(1)
-    result = {}
-    if args[:2] == ["workspace", "list"]:
-        result["workspaces"] = state["workspaces"]
-    elif args[:2] == ["workspace", "create"]:
-        n = state["next"]
-        state["next"] += 1
-        w = {"workspace_id": "w" + str(n), "label": args[args.index("--label") + 1],
-             "pane_id": "w%d:p1" % n, "terminal_id": "terminal-" + str(n),
-             "shell_pid": 9000000 + n, "screen": "› ", "command": "claude"}
-        state["workspaces"].append(w)
-        result["workspace"] = w
-    elif args[:2] == ["workspace", "rename"]:
-        next(w for w in state["workspaces"] if w["workspace_id"] == args[2])["label"] = " ".join(args[3:])
-    elif args[:2] == ["workspace", "close"]:
-        state["workspaces"] = [w for w in state["workspaces"] if w["workspace_id"] != args[2]]
-    elif args[:2] == ["pane", "list"]:
-        result["panes"] = [w for w in state["workspaces"] if w["workspace_id"] == args[3]]
-    elif args[0] == "pane":
-        target = args[3] if args[1] == "process-info" else args[2]
-        w = next(w for w in state["workspaces"] if w["pane_id"] == target)
-        if args[1] == "get":
-            result["pane"] = w
-        elif args[1] == "process-info":
-            result["process_info"] = {"pane_id": target, "foreground_processes": [{"name": w["command"]}]}
-            if "shell_pid" in w:
-                result["process_info"]["shell_pid"] = w["shell_pid"]
-        elif args[1] == "read":
-            print(w["screen"])
-            sys.exit(0)
-        elif args[1] == "run":
-            w["command"] = "codex" if "exec codex" in args[3] else "claude"
-        elif args[1] == "send-text":
-            w["screen"] = "› " + args[3]
-        elif args[1] == "send-keys" and not os.environ.get("HERDR_STUCK"):
-            w["screen"] = w["screen"].removeprefix("› ") + "\\n› "
-    path.write_text(json.dumps(state))
-    if args[:2] not in (["pane", "run"], ["pane", "send-text"], ["pane", "send-keys"]):
-        print(json.dumps({"result": result}))
-    ''')
 
 
 class Herdr(SpawnBase):
@@ -81,7 +27,7 @@ class Herdr(SpawnBase):
         self.herdr_state = Path(self.tmp) / "herdr.json"
         self.herdr_log = Path(self.tmp) / "herdr.log"
         self.env.update(FAKE_HERDR_STATE=str(self.herdr_state), FAKE_HERDR_LOG=str(self.herdr_log))
-        for name, text in [("herdr", FAKE), ("ps", "#!/bin/sh\ncase \"$*\" in *lstart*) echo started;; esac\n")]:
+        for name, text in [("herdr", FAKE_HERDR), ("ps", "#!/bin/sh\ncase \"$*\" in *lstart*) echo started;; esac\n")]:
             binary = Path(self.tmp) / "bin" / name
             binary.write_text(text)
             binary.chmod(0o755)
