@@ -1,7 +1,7 @@
 ---
 type: fixed
 issue: 2166
-pr: TBD
+pr: 2186
 date: 2026-12-01
 box-skill: none
 ---
