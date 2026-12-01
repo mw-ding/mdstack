@@ -1,7 +1,7 @@
 ---
 type: changed
 issue: 2080
-pr: TBD
+pr: 2170
 date: 2026-11-30
 box-skill: none
 ---
