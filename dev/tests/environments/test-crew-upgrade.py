@@ -7,8 +7,10 @@ import os
 from pathlib import Path
 import re
 import shutil
+import shlex
 import subprocess
 import sys
+import time
 import unittest
 from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # dev/tests/: crew_testlib
@@ -407,6 +409,129 @@ class Upgrade(bootstrap_tests.Bootstrap):
             self.assertEqual(upgrade.run(args), 1)  # a watcher outliving its grace: nothing installed
             self.assertEqual(apply.call_count, 1)  # the dry run only
             start.assert_not_called()
+
+    def detached_args(self, **kw):
+        return Namespace(**dict(dict(project=self.project, org_profile=None, version="v2.2.0", dev=False, pre=False,
+                                     uninstall=False, remove_labels=False, routines_removed=False, smoke=False,
+                                     dry_run=False, yes=True, wait_timeout=5, timeout=1, latest=False, detach=False,
+                                     detached=True, cmd="upgrade"), **kw))
+
+    def queued(self):
+        path = Path(self.state) / "wake/queue.jsonl"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def detached_run(self, args, unquiet, apply=0):
+        """Run the --detach child in process; --version's fetch re-runs this bundle's upgrade, as the fetched one."""
+        bootstrap, hold = cli.commands()["bootstrap"], Path(self.state) / "wake/upgrade.hold"
+        values, _ = cli.crew_render.resolve(self.project, None)
+        held = []
+        with mock.patch.object(upgrade, "profile", return_value=(values, "session", self.state)), \
+                mock.patch.object(upgrade, "require_ownership", return_value=True), \
+                mock.patch.object(cli.commands()["poll"], "running_version", return_value="v2.1.0"), \
+                mock.patch.object(bootstrap, "fetch", side_effect=lambda a: upgrade.run(
+                    Namespace(**{**vars(a), "version": None, "detached": False}))), \
+                mock.patch.object(bootstrap, "source", return_value="v2.2.0"), \
+                mock.patch.object(bootstrap, "run", return_value=apply) as install, \
+                mock.patch.object(upgrade, "unquiet", side_effect=unquiet) as probe, \
+                mock.patch.object(upgrade, "busy", return_value=None), \
+                mock.patch.object(upgrade, "reload", side_effect=lambda *a: held.append(hold.exists())) as reload, \
+                mock.patch.object(upgrade, "time", mock.Mock(wraps=upgrade.time, sleep=mock.Mock())) as clock, \
+                mock.patch.object(cli.commands()["down"], "stop_watcher", return_value=None), \
+                mock.patch.object(cli.commands()["up"], "watcher") as watcher, \
+                mock.patch.dict(os.environ, self.env):
+            code = upgrade.run(args)
+        self.assertFalse(hold.exists())  # removed on every exit path
+        return code, dict(probe=probe, install=install, reload=reload, sleep=clock.sleep, watcher=watcher, held=held)
+
+    def test_detached_defers_until_quiet_then_upgrades(self):  # #2171 AC3
+        code, m = self.detached_run(self.detached_args(), ["ben-7: status not finished", None])
+        self.assertEqual(code, 0)
+        self.assertEqual(m["probe"].call_count, 2)
+        m["sleep"].assert_called_once_with(upgrade.QUIET_POLL)
+        self.assertEqual(m["install"].call_count, 2)  # the dry run, then the install
+        self.assertEqual(m["held"], [True])  # dispatch held through the reload, coordinator included
+        m["watcher"].assert_called_once()  # re-armed after the reload
+        self.assertEqual([(r["event"], r["consumer"], r["refs"], r["source"]) for r in self.queued()],
+                         [("upgrade-done", "coordinator", ["v2.1.0", "v2.2.0"], "upgrade")])
+
+    def test_detached_failure_retries_once_then_reports(self):  # #2171 AC6
+        before = self.manifest.read_bytes()
+        code, m = self.detached_run(self.detached_args(), [None, None], apply=1)  # verify (the dry run) fails
+        self.assertEqual((code, m["install"].call_count, m["reload"].call_count), (1, 2, 0))
+        self.assertEqual(self.manifest.read_bytes(), before)
+        (rec,) = self.queued()
+        self.assertEqual((rec["event"], rec["refs"], rec["problem"], rec["log"]),
+                         ("upgrade-failed", ["v2.1.0", "v2.2.0"], "upgrade exited 1", str(Path(self.state) / "upgrade.log")))
+        (Path(self.state) / "wake/queue.jsonl").unlink()
+        code, m = self.detached_run(self.detached_args(wait_timeout=0), lambda *a: "ben-7: harness mid-turn")
+        self.assertEqual((code, m["install"].call_count, m["probe"].call_count), (1, 0, 2))  # a timeout is a failure
+        self.assertEqual([(r["event"], r["problem"]) for r in self.queued()],
+                         [("upgrade-failed", "wait timed out: ben-7: harness mid-turn")])
+        self.assertEqual(self.manifest.read_bytes(), before)
+
+    def test_quiet_point_probes(self):  # #2171: pause, handoff, land lock, open cut, then busy windows
+        values, _ = cli.crew_render.resolve(self.project, None)
+        poll, lock = cli.commands()["poll"], cli.commands()["land-lock"]
+        cut = [{"number": 5, "files": [{"path": "CHANGELOG.md"}]}, {"number": 6, "files": [{"path": "x.md"}]}]
+        patch = [{"filename": "CHANGELOG.md", "patch": "@@\n+## [2.2.0] - 2026-12-01\n"}]
+
+        def probe(paused=None, mode="active", held=False, gh=lambda *a: [], busy=None):
+            with mock.patch.object(upgrade, "paused", return_value=paused), \
+                    mock.patch.object(upgrade.ownership_module, "status", return_value=mode), \
+                    mock.patch.object(lock, "held", return_value=held), \
+                    mock.patch.object(poll, "gh_json", side_effect=gh), \
+                    mock.patch.object(upgrade.tmux, "list_windows", return_value=[]), \
+                    mock.patch.object(upgrade, "busy", return_value=busy):
+                return upgrade.unquiet(values, self.state, "session")
+
+        def broken(*a):
+            raise RuntimeError("crew: gh pr list failed")
+        self.assertIsNone(probe())
+        self.assertEqual(probe(paused={"reason": "x"}), "project paused")
+        self.assertEqual(probe(mode="draining"), "ownership draining")
+        self.assertEqual(probe(held=True), "land lock held")
+        self.assertEqual(probe(gh=lambda *a: cut if a[0] == "pr" else patch), "release cut #5 open")
+        self.assertEqual(probe(gh=broken), "release cut unreadable: crew: gh pr list failed")
+        self.assertEqual(probe(busy="ben-7: harness mid-turn"), "ben-7: harness mid-turn")
+
+    def test_detach_needs_version_and_yes(self):
+        for flags in ((), ("--version", "v2.2.0"), ("--yes",), ("--version", "v2.2.0", "--yes", "--dry-run")):
+            with self.subTest(flags=flags):
+                result = self.upgrade("--detach", *flags)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("--detach needs --version and --yes", result.stdout)
+        self.assertFalse((Path(self.state) / "upgrade.log").exists())
+
+    def test_detached_upgrade_survives_the_window_0_restart(self):  # #2171 AC4, on a real tmux server
+        sock, shim = Path(self.tmp) / "tmux.sock", Path(self.tmp) / "real-tmux"
+        shim.mkdir()
+        (shim / "tmux").write_text('#!/bin/sh\nexec %s -f /dev/null -S %s "$@"\n' % (shutil.which("tmux"), sock))
+        (shim / "tmux").chmod(0o755)
+        env = {k: v for k, v in self.env.items() if k not in ("TMUX", "TMUX_PANE")}
+        env["PATH"] = "%s:%s" % (shim, env["PATH"])
+        with mock.patch.dict(os.environ, env, clear=True):
+            _, session, _ = upgrade.profile(Namespace(project=self.project, org_profile=None))
+        script = Path(self.tmp) / "window0.sh"
+        script.write_text("".join("export %s=%s\n" % (k, shlex.quote(v)) for k, v in env.items() if k.isidentifier()) +
+                          "%s %s upgrade --detach --project %s --version v9.9.9 --yes --wait-timeout 2\nexec /bin/sleep 300\n" % (
+                              shlex.quote(sys.executable), shlex.quote(str(self.cli)), shlex.quote(self.project)))
+        tmux = [str(shim / "tmux")]
+        self.addCleanup(subprocess.run, tmux + ["kill-server"], capture_output=True)
+        subprocess.run(tmux + ["new-session", "-d", "-s", session, "sh %s" % shlex.quote(str(script))], check=True)
+        hold = Path(self.state) / "wake/upgrade.hold"
+        deadline = time.monotonic() + 30
+        while not hold.exists() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        pid = json.loads(hold.read_text())["pid"]
+        subprocess.run(tmux + ["respawn-pane", "-k", "-t", "=%s:0" % session, "/bin/sleep 300"], check=True)  # the reload
+        time.sleep(0.5)
+        os.kill(pid, 0)  # still running outside the session
+        while hold.exists() and time.monotonic() < deadline:
+            time.sleep(0.2)
+        self.assertFalse(hold.exists())
+        log = (Path(self.state) / "upgrade.log").read_text()
+        self.assertIn("crew upgrade: attempt 2: wait timed out: ", log)
+        self.assertEqual([r["event"] for r in self.queued()], ["upgrade-failed"])
 
     def test_upgrade_stops_a_lock_holding_watcher_whose_pid_file_was_lost(self):  # #1346 review R2
         wake = Path(self.state) / "wake"

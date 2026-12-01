@@ -724,6 +724,8 @@ def evaluate(args, values, session, state, now):
     elif not team and not unreadable and snap["holds"] == UNKNOWN:
         unreadable = "holds"
     refusal = unreadable + "-unreadable" if unreadable else None
+    if not refusal and os.path.exists(os.path.join(state, "wake", "upgrade.hold")):
+        refusal = "upgrade-hold"  # a detached upgrade waits for a quiet point: admit nothing new (#2171)
     if team and not refusal:
         refusal = blocked(snap["repos"][repo], args.pool) if repo in snap["repos"] else "profile-unreadable"
     if refusal:
