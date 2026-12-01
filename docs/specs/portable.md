@@ -3818,19 +3818,73 @@ The settled fixes, member ACs and the order between members are in
 [v8-backlog-reliability.md](v8-backlog-reliability.md); this table holds the
 statuses. S0 is recorded as done for this opening slice, effective on merge.
 
+Statuses below are synced by #2158: every admitted member landed with the PR
+shown, and no member was added after S0 or dropped. The acceptance ledger and
+lessons are in [M67 outcome and lessons](#m67-outcome-and-lessons).
+
 | ID | Issue | Scope | Depends on | Tier | Status |
 |---|---|---|---|---|---|
-| S0 | #2157 | [v8-backlog-reliability.md](v8-backlog-reliability.md) and this section | Owner plan-ok | default | done |
-| L1 | #2096 | A failed launch does not spend the lead's crash restart | #2157 | default | open |
-| B1 | #2125 | CI-fix note binds the latest verdict or reset round | #2157 | default | open |
-| L2 | #2097 | Launches pin the resolved crew root | #2096 | default | open |
-| L3 | #2100 | Kill ignores the crew temp file; item-less discard audit | #2097 | default | open |
-| L4 | #1653 | Backend switch finds the prior crew; launch verified | #2097, #2100 | default | open |
-| C1 | #2138 | Assigned-checkout claim in session dispatch; host keys | #2157 | default | open |
-| E1 | #2136 | `evidence-cli.py --replay` of posted captures | #2157 | default | open |
-| D1 | #2073 | Adding-harness checklist links the A19 ledger | #2157 | default | open |
-| B2 | #2080 | Spec authoring compares update directions | #2125 | default | open |
-| S1 | #2158 | Status sync and acceptance ledger | Every admitted member landed | default | open |
+| S0 | #2157 | [v8-backlog-reliability.md](v8-backlog-reliability.md) and this section (PR #2160) | Owner plan-ok | default | done |
+| L1 | #2096 | A failed launch does not spend the lead's crash restart (PR #2163) | #2157 | default | done |
+| B1 | #2125 | CI-fix note binds the latest verdict or reset round (PR #2165) | #2157 | default | done |
+| L2 | #2097 | Launches pin the resolved crew root (PR #2167) | #2096 | default | done |
+| L3 | #2100 | Kill ignores the crew temp file; item-less discard audit (PR #2169) | #2097 | default | done |
+| L4 | #1653 | Backend switch finds the prior crew; launch verified (PR #2172) | #2097, #2100 | default | done |
+| C1 | #2138 | Assigned-checkout claim in session dispatch; host keys (PR #2164) | #2157 | default | done |
+| E1 | #2136 | `evidence-cli.py --replay` of posted captures (PR #2161) | #2157 | default | done |
+| D1 | #2073 | Adding-harness checklist links the A19 ledger (PR #2162) | #2157 | default | done |
+| B2 | #2080 | Spec authoring compares update directions (PR #2170) | #2125 | default | done |
+| S1 | #2158 | Status sync and acceptance ledger (PR #2176) | Every admitted member landed | default | done |
+
+#### M67 outcome and lessons
+
+**Tracker.** S0 (#2157, PR #2160) and every admitted member landed:
+L1 #2096 (PR #2163), B1 #2125 (PR #2165), L2 #2097 (PR #2167), L3 #2100
+(PR #2169), L4 #1653 (PR #2172), C1 #2138 (PR #2164), E1 #2136 (PR #2161),
+D1 #2073 (PR #2162) and B2 #2080 (PR #2170). Each issue is closed. No
+member was added after S0 and none was dropped. The declared orders held:
+L1, L2, L3 and L4 landed in that order, and B1 before B2. #2158 closes on
+this change's merge, then the tracker #2159 and the M67 milestone close.
+Rounds: S0, L1, L2, L3, D1 and B2 passed in round 1; L4, C1 and E1 in
+round 2; B1 in round 3, after a round-2 review pass held for red CI.
+
+**Acceptance ledger.** S1 ran the tests each member AC names at `main`
+`851631f`, with every member landed, and records the commands, results and
+SHA on #2158. The 13 test files named by L1–L4, B1–B2, C1, E1 and D1
+(crew-lead, crew-route, crew-up, session-adapters, crew-kill, crew-down,
+crew-copy-claim, evidence-cli, crew-render, render-parity, tmux-briefs,
+crew-bootstrap and campaign-run, which replays the A19 ledger) pass under
+`scripts/run-tests.py`. D1's repository checks pass under
+`scripts/check-repo.py`. No check was left unrun.
+
+**Settled at S1.** No S0 text needed correcting. Values S0 left to the
+member: L3's item-less discard record is appended to
+`<state>/discards.jsonl`; L4's herdr attach line is
+`herdr workspace focus <id> && herdr`; E1's replay also reads a plain
+markdown record besides the live change record.
+
+**Source delivery and release.** Every M67 unit is on `main`. None is in a
+release: their fragments wait in `changes/unreleased/` for 8.5.0, cut after
+S1. Completing M67 is not a release cut.
+
+**Lessons.** No member added a lesson file. Each card closed one gap: a
+failed launch spent a lead restart (L1); a CI fix was signed for the wrong
+round (B1); one crew's root leaked into another's windows (L2); kill refused
+on the crew's own temp file and could not discard an item-less run (L3); a
+backend switch stranded the prior crew and `up` reported an unverified
+start (L4); session dispatch could share a held checkout (C1); posted
+captures were never replayed (E1); the harness checklist omitted the A19
+ledger (D1); and a spec could contradict the declared update strategy (B2).
+From the milestone itself:
+
+- Each new guard still needs its own negative control: B1's reset guard and
+  C1's render guard each shipped with a control for a sibling guard only,
+  as in M65's V1 ([inline guard-control lesson](../lessons/2026-11-15-inline-guard-controls.md)).
+- A launch check must require a positive result: L4's round 1 read an
+  unreadable coordinator pane as live, so a bare workspace printed
+  `started`.
+- A parser must skip the fences it has consumed: E1's round 1 read a capture
+  header inside fenced stdout as a new pair.
 
 ## 6. Decisions
 
