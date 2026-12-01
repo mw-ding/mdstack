@@ -268,11 +268,15 @@ class Parity(unittest.TestCase):
                 code, output = render(project, INPUTS, out)
                 self.assertEqual(code, 0, output)
                 for name in os.listdir(os.path.join(out, "runtime")):
-                    if not name.startswith(("coordinator", "synthesizer")):
+                    if not name.startswith(("coordinator", "synthesizer")) or name == "synthesizer-land.md":
                         continue
                     with open(os.path.join(out, "runtime", name)) as f:
                         raw = f.read()
                     self.assertLessEqual(len(raw.encode("utf-8")), 16384, (runtime, name))
+                    companion = os.path.join(out, "runtime", "synthesizer-land.md")
+                    if name == "synthesizer.md" and os.path.exists(companion):
+                        with open(companion) as f:
+                            raw += f.read()
                     text = " ".join(raw.split())
                     brief_rules = rules if runtime == "grok-bot" else reference["brief"]
                     for rule in brief_rules:
@@ -493,7 +497,11 @@ class Parity(unittest.TestCase):
                 self.assertEqual(code, 0, output)
                 for name, rules in contract.items():
                     with open(os.path.join(out, "runtime", name + ".md")) as f:
-                        text = " ".join(f.read().split())
+                        text = f.read()
+                    if name == "synthesizer":
+                        with open(os.path.join(out, "runtime", "synthesizer-land.md")) as f:
+                            text += f.read()
+                    text = " ".join(text.split())
                     self.assertIn('lone_pr_land = "%s"' % policy, text)
                     for rule in rules:
                         self.assertIn(rule, text, name)

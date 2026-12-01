@@ -9,7 +9,7 @@ marker_role = "synthesizer"
 passes = ["land"]
 inputs = { land = ["change"] }
 engine_source = "tier"
-templates = { tmux = ["templates/runtimes/tmux/synthesizer.md"] }
+templates = { tmux = ["templates/runtimes/tmux/synthesizer.md", "templates/runtimes/tmux/synthesizer-land.md"] }
 events = { tmux = ["ci-passed", "review-approved", "merge-up", "selfgate-passed", "merge-ok-recorded"] }
 window_band = [1, 1]
 window_name = "{name}"

@@ -216,9 +216,10 @@ class CurrentBriefs(unittest.TestCase):
         briefs, grant = render()
         self.assertEqual(sorted(briefs), ["builder-fix.md", "builder-lead.md", "builder.md", "coordinator.md",
                                          "researcher-triage.md", "researcher.md",
-                                         "reviewer-lead.md", "reviewer.md", "solo.md", "synthesizer-lead.md",
-                                         "synthesizer.md"])
-        companions = {"builder.md": "builder-fix.md", "researcher.md": "researcher-triage.md"}
+                                         "reviewer-lead.md", "reviewer.md", "solo.md", "synthesizer-land.md",
+                                         "synthesizer-lead.md", "synthesizer.md"])
+        companions = {"builder.md": "builder-fix.md", "researcher.md": "researcher-triage.md",
+                      "synthesizer.md": "synthesizer-land.md"}
         problems = [p for n, t in briefs.items() if n not in companions.values()
                     for p in lint(n, t + briefs.get(companions.get(n), ""), grant)]
         self.assertEqual(problems, [])
