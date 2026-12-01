@@ -153,12 +153,22 @@ The live buffer. How to append, when to batch and who owns it are in
   ([finding](https://github.com/mw-ding/mdstack/pull/1905#pullrequestreview-5908877174));
   and #1906, its invalid earlier ack
   ([finding](https://github.com/mw-ding/mdstack/pull/1906#pullrequestreview-5909433991)),
+  each PR counted once.
+  Added 2026-12-01 by S1 (#2158) from the
+  [2026-11-30 triage log](https://github.com/mw-ding/mdstack/issues/2156#issuecomment-7290364437):
+  #2147, its same-account quota detection omitted the team's other
+  registered repos
+  ([finding](https://github.com/mw-ding/mdstack/pull/2147#pullrequestreview-6105092180),
+  [repair](https://github.com/mw-ding/mdstack/pull/2147#pullrequestreview-6105206307)),
+  and #2149, the lead quota wake that omitted `silent` and crashed the
+  formatter
+  ([observation](https://github.com/mw-ding/mdstack/issues/2143#issuecomment-7263820970)),
   each PR counted once
 - **Smell:** A gate or action consumed only the fields, lines or flags it
   expected. A missing field, truncated status, unparsed flag, missing run
   record, later changes request or replayed authority read then passed as
   clean.
-- **Count:** 22
+- **Count:** 24
 - **Proposed fix layer:** types/schemas: validate the whole contract and
   treat anything incomplete as unknown; per-site regression tests hold it.
 - **Status:** fixed by #979, #981, #984, #991, #996, #1008, #1154, #1163,
@@ -217,12 +227,23 @@ The live buffer. How to append, when to batch and who owns it are in
   ([finding](https://github.com/mw-ding/mdstack/pull/1908#pullrequestreview-5910048200));
   and #1909, a direct disposition test that missed the parked-wait wake
   ([finding](https://github.com/mw-ding/mdstack/pull/1909#pullrequestreview-5910488046)),
+  each PR counted once.
+  Added 2026-12-01 by S1 (#2158) from the
+  [2026-11-30 triage log](https://github.com/mw-ding/mdstack/issues/2156#issuecomment-7290364437):
+  #2135, an in-process login proof that bypassed the shipped doctor
+  ([finding](https://github.com/mw-ding/mdstack/pull/2135#pullrequestreview-6101819758),
+  [repair](https://github.com/mw-ding/mdstack/pull/2135#pullrequestreview-6101847188));
+  #2140, an ambient executable that hid the CI fallback
+  ([CI repair](https://github.com/mw-ding/mdstack/pull/2140#pullrequestreview-6104209521));
+  and #2149, a fake `agy` that accepted values the real CLI refuses
+  ([finding](https://github.com/mw-ding/mdstack/pull/2149#pullrequestreview-6106063720),
+  [repaired smoke](https://github.com/mw-ding/mdstack/pull/2149#pullrequestreview-6106680938)),
   each PR counted once
 - **Smell:** A fixture or check took a shortcut around the production path.
   Examples are a moved doc source, a skipped render stage, a shell that
   masks exit codes, a snapshot over git internals, a lint that knew one
   syntax form and a checker that reads only tracked files.
-- **Count:** 15
+- **Count:** 18
 - **Proposed fix layer:** CI check: route tests through the production
   pipeline and make every assertion fail closed.
 - **Status:** fixed by #888, #992, #1066, #1073, #1080, #1169, #1243, #1253

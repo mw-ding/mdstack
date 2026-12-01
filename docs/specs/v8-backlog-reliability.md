@@ -1,7 +1,11 @@
 # Spec: crew lifecycle reliability, checkout claims and evidence replay
 
-**Status: open (M67, [#2159](https://github.com/mw-ding/mdstack/issues/2159)).**
-This spec is the opening slice S0 ([#2157](https://github.com/mw-ding/mdstack/issues/2157)).
+**Status: built (M67, [#2159](https://github.com/mw-ding/mdstack/issues/2159));
+every member landed, and the closing slice S1
+([#2158](https://github.com/mw-ding/mdstack/issues/2158)) ran the acceptance ledger.**
+Outcome, ledger summary and lessons:
+[portable spec, M67 outcome](portable.md#m67-outcome-and-lessons).
+This spec was the opening slice S0 ([#2157](https://github.com/mw-ding/mdstack/issues/2157)).
 It records each member's settled fix, its numbered acceptance criteria, its
 named paths and the order between members that touch the same code. Member
 statuses live in [portable spec, M67](portable.md#m67-crew-lifecycle-reliability-checkout-claims-and-evidence-replay).
