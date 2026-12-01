@@ -243,6 +243,10 @@ FAKE_HERDR = textwrap.dedent('''\
             sys.exit(0)
         elif args[1] == "run":
             w["command"] = "codex" if "exec codex" in args[3] else "claude"
+            if os.environ.get("HERDR_RUN") == "exits":  # the launch exited: no shell process left (#1653)
+                w["shell_pid"] = None
+            elif os.environ.get("HERDR_RUN") == "loses":  # the workspace went with it
+                state["workspaces"].remove(w)
         elif args[1] == "send-text":
             w["screen"] = "› " + args[3]
         elif args[1] == "send-keys" and not os.environ.get("HERDR_STUCK"):
@@ -272,6 +276,7 @@ class Base(unittest.TestCase):
         for name in ("CREW_PROJECT", "MDSTACK_CONFIG", "CREW_ROOT"):  # a crew window's own config never leaks in (#1324)
             self.env.pop(name, None)
         self.env["MDSTACK_COPY_CLAIMS"] = os.path.join(self.tmp, "copy-claims")  # never the real host store (#391)
+        self.env["CREW_LAUNCH_SETTLE"] = "0"  # mdstack up checks its coordinator launch at once (#1653)
         self.env["CREW_WATCHER"] = "off"  # mdstack up/upgrade start no detached watcher unless a test asks (#1346)
         # Stub engine CLIs, last on PATH: spawn and lead start pick only an engine whose executable is installed
         # (#631), so the suite needs none installed; an installed real CLI, or a test's own in bin/, comes first.
@@ -306,6 +311,15 @@ class Base(unittest.TestCase):
         self.project = os.path.join(self.project_dir, "crew.toml")
         with open(self.project, "w") as f:
             f.write(PROFILE.format(runtime=runtime, engine=engine, state=os.path.join(self.tmp, "state")))
+
+    def select_herdr(self):
+        """Switch the profile's session_backend to herdr (#1653); a test's tmux state stays the prior crew."""
+        with open(self.project, "a") as f:
+            f.write('\n[runtime.options]\nsession_backend = "herdr"\n')
+
+    def herdr_calls(self):
+        path = self.env["FAKE_HERDR_LOG"]
+        return [json.loads(line) for line in open(path)] if os.path.exists(path) else []
 
     def crew(self, *args, stdin="", **env):
         return subprocess.run([sys.executable, CREW, *args], input=stdin, capture_output=True, text=True,

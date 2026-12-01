@@ -5,6 +5,8 @@ config.toml hook that lacks stored trust. Never write Codex config. Also refuse 
 repo, tmux briefs would cite docs under a missing paths.mdstack (#1323), or a launcher sandboxes sessions with no
 writable root over the checkout's .git and neither runtime.options.sandbox_env nor CREW_SANDBOX_ENV is set (#1544).
 Warn before launching when the stable builder-copy trust root is untrusted; only the owner accepts it (#1792).
+Refuse while the crew still runs on a backend other than session_backend, and report "started" only once window 0's
+coordinator is still live after launch (#1653).
 
 `runtime.options.launch` picks the topology: coordinator tmux|none, roles tmux|hosted|none, resume fresh|ask|<id>;
 `--resume` overrides launch.resume. A session profile (`runtime.name = "session"`, #1548) gets the coordinator only, in
@@ -36,6 +38,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 from crew_shared import (
     brief_src, commands, coordinator_dir, coordinator_harness, coordinator_launch, coordinator_window, CREW_BIN, crew_render, crew_root, HERE, harnesses, kill_run,
     load, NAMES, paused, profile, ownership_module, proc, receipts, refuse_paused, repo_id, require_ownership,
@@ -317,8 +320,25 @@ def attach_hint(session):
     return tmux.attach_hint(session)
 
 
+def prior_crew(values, session):
+    """The refusal line when session still runs on a backend other than the profile's, else None (#1653)."""
+    prior = commands()["down"].prior_backend(values, session)
+    return prior and "crew: refusing to start: %s still runs on %s, not session_backend %s; stop it with mdstack " \
+        "down first" % (session, prior, tmux.name)
+
+
+def launched(session):
+    """Whether window 0 still holds a live coordinator after CREW_LAUNCH_SETTLE seconds (default 1): a launch that
+    exited or lost its session object fails here, not after a "started" line (#1653)."""
+    time.sleep(float(os.environ.get("CREW_LAUNCH_SETTLE", "1")))
+    if not tmux.has_session(session):
+        return False
+    pane = tmux.pane(session, 0)
+    return not (pane and pane["dead"] == "1")
+
+
 def start(values, session, state, project_dir, env):
-    """Open window 0 with the coordinator; 1 on a harness refusal."""
+    """Open window 0 with the coordinator and verify it launched; 1 on a harness refusal or a failed launch."""
     try:
         cmd = coordinator_cmd(values, project_dir, state)
     except RuntimeError as e:
@@ -329,8 +349,17 @@ def start(values, session, state, project_dir, env):
     window = coordinator_window(values)
     private = {values["runtime.options.slack_webhook_env"]: os.environ[values["runtime.options.slack_webhook_env"]]} \
         if values["backends.owner-channel.name"] == "slack" else None
-    tmux.new_session(session, window, project_dir, env, coordinator_launch(values, cmd, launch(values, "resume")),
-                     private_env=private)
+    try:
+        tmux.new_session(session, window, project_dir, env, coordinator_launch(values, cmd, launch(values, "resume")),
+                         private_env=private)
+    except RuntimeError as e:
+        print("crew: coordinator launch failed: %s" % e)
+        return 1
+    if not launched(session):
+        with contextlib.suppress(RuntimeError):  # a dead window 0 left behind would read as a running crew
+            tmux.kill_session(session)
+        print("crew: coordinator launch failed: window 0 of %s exited or is gone; nothing started" % session)
+        return 1
     show_icon(values, session, 0, "coordinator")
     print("crew: started %s (window 0 %s, %s); attach with: %s" % (
         session, window, values["engines.coordinator"], attach_hint(session)))
@@ -392,6 +421,10 @@ def up(args):
     if tmux.has_session(session):
         print("crew: %s already running; attach with: %s" % (session, attach_hint(session)))
         return start_roles(args, values, state)
+    refusal = prior_crew(values, session)
+    if refusal:
+        print(refusal)
+        return 1
     try:
         notes = role_notes(values, state, "coordinator")
     except RuntimeError as e:
@@ -528,6 +561,10 @@ def team(args):
     if tmux.has_session(session):
         print("crew: %s already running; attach with: %s" % (session, attach_hint(session)))
         return team_reconcile(args, repos, root, session) or team_roles(args, repos)
+    refusal = prior_crew(values, session)
+    if refusal:
+        print(refusal)
+        return 1
     try:
         notes = role_notes(values, root, "coordinator")
     except RuntimeError as e:

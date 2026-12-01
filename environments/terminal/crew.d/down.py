@@ -11,11 +11,14 @@ Both modes first stop the armed watcher (SIGTERM; refuses if it outlives the gra
 An attended owner terminal previews finished grants before shutdown and offers `prune` confirmation. Authority is
 edited only after successful teardown. --keep-grant, --preserve and noninteractive/role down skip pruning.
 Plain down also removes regular runs/coordinator.* scratch files after a successful stop, or when nothing is running; symlinks stay.
+After a session_backend switch, a crew the profile's backend cannot see is found and stopped on the backend that still
+runs it (#1653).
 """
 import contextlib
 import fcntl
 import glob
 import os
+import shutil
 import signal
 import time
 from crew_shared import commands, kill_run, profile, remote_run, runs, stop_pane, tmux
@@ -50,6 +53,21 @@ def stop_watcher(state):
         while watcher(state) and time.monotonic() < deadline:
             time.sleep(0.1)
     return watcher(state)
+
+
+def prior_backend(values, session):
+    """The installed backend other than the profile's on which session still runs, else None (#1653): a crew started
+    before a session_backend switch. A backend that cannot answer is skipped; the profile's own is never probed here."""
+    for name, adapter in tmux.backends.items():
+        if name == tmux.name or not shutil.which(adapter.EXECUTABLE):
+            continue
+        adapter.bind(session, values.get("runtime.options.tmux_server") or "default")
+        try:
+            if adapter.has_session(session):
+                return name
+        except (RuntimeError, OSError, ValueError, KeyError):
+            continue
+    return None
 
 
 def land_locked(state):
@@ -95,6 +113,10 @@ def teardown(args):
     preserve = getattr(args, "preserve", False)
     keep_work = preserve or getattr(args, "keep_work", False)
     live = tmux.has_session(session)
+    prior = None if live else prior_backend(values, session)
+    if prior:
+        print("crew: %s runs on %s, not session_backend %s; stopping it there" % (session, prior, tmux.name))
+        tmux.name, live = prior, True
     remote = any(remote_run.host_of(rec) for _, rec in runs(state))  # they outlive the primary's session
     watching = watcher(state)
     if not live and not preserve and not remote and not watching:

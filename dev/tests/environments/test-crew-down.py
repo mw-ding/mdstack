@@ -94,6 +94,18 @@ class Down(Base):
         self.assertEqual([c for c in self.calls() if c[0].startswith("kill-")], [])
         self.assertTrue(os.path.isfile(os.path.join(self.state, "runs", "coordinator.body.md")))
 
+    def test_down_after_a_backend_switch_stops_the_prior_tmux_crew(self):  # #1653
+        with open(self.state_file, "w") as f:
+            json.dump({"crew-acme-widgets": {"0": "ash", "1": "sam"}}, f)
+        self.select_herdr()
+        r = self.crew("down", "--project", self.project)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(r.stdout, "crew: crew-acme-widgets runs on tmux, not session_backend herdr; stopping it there\n"
+                                   "crew: stopped crew-acme-widgets\n")
+        self.assertEqual([c for c in self.calls() if c[0].startswith("kill-")],
+                         [["kill-window", "-t", "=crew-acme-widgets:1"], ["kill-session", "-t", "=crew-acme-widgets"]])
+        self.assertEqual(self.herdr_calls(), [["workspace", "list"]])  # the profile's backend, probed once
+
     def test_down_without_session_is_noop(self):
         r = self.crew("down", "--project", self.project)
         self.assertEqual(r.returncode, 0)
