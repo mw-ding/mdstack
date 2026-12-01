@@ -15,6 +15,7 @@ reads only, off unless `triage.enabled`, #747); closed milestones queued after a
 (#374); a non-GitHub tracker scanned through its `tracker.list-items` binding per `triage.trackers` id, never `gh`,
 and `poll --triage-only` on a session profile (#1404). Run in CI.
 """
+import argparse
 import importlib.machinery
 import importlib.util
 import json
@@ -611,6 +612,62 @@ class PollDecide(unittest.TestCase):
                          None)
 
 
+class ReleaseCheck(unittest.TestCase):
+    """Release detection (#2171): at most hourly, one upgrade-available per newer version, and the Breaking boundary."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.poll = load_crew().commands()["poll"]
+
+    def check(self, upgrade, now, running="v8.1.0", latest="v8.4.0", breaking="no", **values):
+        reader = mock.Mock(side_effect=latest) if isinstance(latest, Exception) else mock.Mock(return_value=latest)
+        with mock.patch.object(self.poll, "release_breaking", return_value=breaking), mock.patch("builtins.print"):
+            events, state = self.poll.release_check(values, upgrade, now, running, reader)
+        return events, json.loads(json.dumps(state)), reader.call_count  # poll-state.json round trip
+
+    def test_newer_release_wakes_once_per_version_hourly(self):
+        events, state, reads = self.check({}, 1000.0)
+        self.assertEqual(events, [{"event": "upgrade-available", "consumer": "coordinator", "refs": ["v8.1.0", "v8.4.0"],
+                                   "from": "v8.1.0", "to": "v8.4.0", "breaking": "no", "mode": "notify"}])
+        self.assertEqual((state, reads), ({"checked_at": 1000.0, "latest": "v8.4.0", "notified": ["v8.4.0"]}, 1))
+        self.assertEqual(self.check(state, 1000.0 + 60)[::2], ([], 0))  # inside the hour: no read
+        later = 1000.0 + self.poll.RELEASE_CHECK
+        self.assertEqual(self.check(state, later)[::2], ([], 1))  # same version again: no wake
+        events, state, _ = self.check(state, later, latest="v8.5.0", breaking="yes", **{
+            "runtime.options.auto_upgrade": "apply"})
+        self.assertEqual([(e["to"], e["breaking"], e["mode"]) for e in events], [("v8.5.0", "yes", "apply")])
+        self.assertEqual(state["notified"], ["v8.4.0", "v8.5.0"])
+
+    def test_current_failed_or_disabled_wakes_nobody(self):
+        self.assertEqual(self.check({}, 1000.0, latest="v8.1.0")[::2], ([], 1))
+        self.assertEqual(self.check({}, 1000.0, latest="v8.0.9")[::2], ([], 1))
+        events, state, reads = self.check({}, 1000.0, latest=ValueError("could not read the latest release with gh"))
+        self.assertEqual((events, state, reads), ([], {"checked_at": 1000.0}, 1))  # retried next hour, not a wake
+        for case in ({"runtime.options.auto_upgrade": "off"}, {"install.source": "url"}):
+            with self.subTest(case=case):
+                self.assertEqual(self.check({}, 1000.0, **case), ([], {}, 0))
+        for running in ("abc1234", None, "v8.2.0-rc.1"):  # a commit release id or no VERSION: no query
+            with self.subTest(running=running), mock.patch.object(self.poll, "running_version", return_value=running):
+                self.assertEqual(self.check({}, 1000.0, running=running or "")[::2], ([], 0))
+
+    def test_breaking_boundary(self):
+        notes = {"v8.2.0": "### Added\n- x", "v8.3.0": "### Changed\n- **Breaking:** y", "v8.4.0": "### Fixed\n- z"}
+
+        def read(*args, broken=()):
+            if args[:2] == ("release", "list"):
+                return [{"tagName": t} for t in ("v8.5.0-rc.1", "v8.4.0", "v8.3.0", "v8.2.0", "v8.1.0", "v8.0.0")]
+            if args[2] in broken:
+                raise RuntimeError("crew: gh release view failed")
+            return {"body": notes[args[2]]}
+        breaking = self.poll.release_breaking
+        self.assertEqual(breaking((8, 1, 0), (9, 0, 0), read), "yes")  # a major bump, no read needed
+        self.assertEqual(breaking((8, 1, 0), (8, 2, 0), read), "no")
+        self.assertEqual(breaking((8, 3, 0), (8, 4, 0), read), "no")
+        self.assertEqual(breaking((8, 1, 0), (8, 4, 0), read), "yes")  # v8.3.0 in between carries one
+        self.assertEqual(breaking((8, 3, 0), (8, 4, 0), lambda *a: read(*a, broken=("v8.4.0",))), "yes")
+        self.assertEqual(breaking((8, 1, 0), (8, 6, 0), read), "yes")  # the list lacks the latest tag: unreadable
+
+
 class GhRetry(unittest.TestCase):
     """gh_json retries transient GitHub failures with bounded backoff before reporting (#702)."""
 
@@ -787,6 +844,28 @@ class Poll(Base):
             return []
         with open(path) as f:
             return [json.loads(line) for line in f]
+
+    def test_upgrade_available_once_per_version_across_restarts(self):  # #2171 AC1
+        for dst, src in (("prs", "prs-none.json"), ("issues", "issues-none.json")):
+            shutil.copy(os.path.join(POLL, src), os.path.join(self.gh_dir, dst + ".json"))
+        crew = load_crew()
+        poll, values = crew.commands()["poll"], crew.crew_render.resolve(self.project, None)[0]
+        args = argparse.Namespace(project=self.project, org_profile=None)
+        latest = mock.Mock(return_value="v8.4.0")
+        hour = poll.RELEASE_CHECK
+        with mock.patch.dict(os.environ, self.env), mock.patch("builtins.print"), \
+                mock.patch.object(poll, "release_breaking", return_value="no"), \
+                mock.patch.object(crew.commands()["bootstrap"].crew_install, "latest", latest):
+            for running, now in (("v8.1.0", 1000), ("v8.1.0", 1060), ("v8.1.0", 1000 + hour), ("v8.4.0", 1000 + 2 * hour)):
+                with mock.patch.object(poll, "running_version", return_value=running), \
+                        mock.patch("time.time", return_value=float(now)):
+                    poll.poll_once(values, self.state, args)  # each poll reloads poll-state.json, as after a restart
+        self.assertEqual([(r["event"], r["consumer"], r["refs"], r["breaking"], r["mode"]) for r in self.queue()],
+                         [("upgrade-available", "coordinator", ["v8.1.0", "v8.4.0"], "no", "notify")])
+        self.assertEqual(latest.call_count, 3)  # not inside the hour; a current crew reads but never wakes
+        with open(os.path.join(self.state, "poll-state.json")) as f:
+            self.assertEqual(json.load(f)["upgrade"], {"checked_at": 1000.0 + 2 * hour, "latest": "v8.4.0",
+                                                       "notified": ["v8.4.0"]})
 
     def test_once_baseline_then_one_record_per_change(self):
         self.assertIn("baseline", self.serve("prs-none.json"))
