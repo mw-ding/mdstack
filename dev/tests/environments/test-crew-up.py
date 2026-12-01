@@ -133,6 +133,42 @@ class Up(Base):
         self.assertEqual(opts, [["set-option", "-t", "=crew-acme-widgets:", "renumber-windows", "off"],
                                 ["set-option", "-t", "=crew-acme-widgets:", "base-index", "0"]])
 
+    def test_up_refuses_a_second_coordinator_while_the_prior_tmux_crew_lives(self):  # #1653
+        with open(self.state_file, "w") as f:
+            json.dump({"crew-acme-widgets": {"0": "ash"}}, f)
+        self.select_herdr()
+        r = self.up()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("crew: refusing to start: crew-acme-widgets still runs on tmux, not session_backend herdr; stop "
+                      "it with mdstack down first\n", r.stdout)
+        self.assertNotIn("started", r.stdout)
+        self.assertEqual([c for c in self.calls() if c[0] == "new-session"], [])
+        self.assertNotIn(["workspace", "create"], [c[:2] for c in self.herdr_calls()])
+        self.assertEqual(self.crew("down", "--project", self.project).returncode, 0)
+        r = self.up()  # once down stopped it, up starts on herdr with herdr's attach line
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("; attach with: herdr workspace focus w1 && herdr\n", r.stdout)
+        self.assertNotIn("tmux attach", r.stdout)
+
+    def test_herdr_launch_that_exits_or_loses_its_workspace_reports_no_start(self):  # #1653
+        self.select_herdr()
+        failed = "crew: coordinator launch failed: window 0 of crew-acme-widgets exited, is gone or has no live pane; " \
+                 "nothing started"
+        for mode in ("exits", "loses"):
+            with self.subTest(mode=mode):
+                r = self.crew("up", "--project", self.project, "--inputs", INPUTS, HERDR_RUN=mode)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn(failed + "\n", r.stdout)
+                self.assertNotIn("crew: started", r.stdout)
+                with open(self.env["FAKE_HERDR_STATE"]) as f:
+                    self.assertEqual(json.load(f)["workspaces"], [])  # no dead window 0 left to read as running
+        r = self.crew("up", "--project", self.project, "--inputs", INPUTS, HERDR_RUN="no-pane")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)  # a workspace with no readable pane is no coordinator
+        self.assertIn(failed + " (herdr: process probe unavailable; workspace retained)\n", r.stdout)
+        self.assertNotIn("crew: started", r.stdout)
+        with open(self.env["FAKE_HERDR_STATE"]) as f:
+            self.assertEqual(len(json.load(f)["workspaces"]), 1)  # never closed unprobed
+
     def test_up_refuses_a_checkout_of_another_repo(self):  # #1323
         subprocess.run(["git", "init", "-q", self.project_dir], check=True)
         subprocess.run(["git", "-C", self.project_dir, "remote", "add", "origin", "git@github.com:other/widgets.git"],

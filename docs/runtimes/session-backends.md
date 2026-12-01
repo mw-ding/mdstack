@@ -99,11 +99,26 @@ emoji-and-space prefix stripped (#1157).
 | Operation | herdr |
 |---|---|
 | Create (C6) | `herdr workspace create --cwd <worktree> --label <label> --no-focus --env CREW_<NAME>=<value> ...`, then `herdr pane run <pane-id> 'exec <launch>'`. Refuse an occupied run index or an unreachable server. Only names, paths and logins cross argv; the launch derives credentials inside the pane. Private coordinator environment delivery is unsupported and refused before create. |
-| Attach (C8) | `mdstack attach <window>` streams the visible screen without sending keys; Ctrl-C detaches and leaves the run untouched. `--rw` explicitly focuses that workspace and attaches the default herdr client. Tiled `builders` attach is unsupported; attach individual runs. |
+| Attach (C8) | `mdstack attach <window>` streams the visible screen without sending keys; Ctrl-C detaches and leaves the run untouched. `--rw` explicitly focuses that workspace and attaches the default herdr client. Tiled `builders` attach is unsupported; attach individual runs. `mdstack up` prints `herdr workspace focus <workspace-id> && herdr` for window 0 as its attach line (plain `herdr` when that workspace cannot be read), never a tmux command. |
 | Doorbell (C1, C3) | The shared dialog check runs first. An empty harness composer (`›` or `❯`) must be visible before `pane send-text <pane-id> '<fixed-line>'`, a 0.3 s settle and `pane send-keys <pane-id> enter`. Confirm a new empty composer and no draft holding the line; otherwise report ambiguous, never retype. There are no cursor coordinates, so nonempty or unrecognizable composers refuse input. Delivery still requires the inbox `ack:`. |
 | Identity probe (C5) | Locate the workspace by its exact crew label and index, require one pane, read its `terminal_id` from `pane get` and `shell_pid` from `pane process-info`, then `ps -o lstart= -p <pid>`. The terminal handle, PID and OS start time use the existing recorded identity comparison; missing PID means dead, and unavailable process data means ambiguous. |
 | State read (C1, C5) | `pane process-info` supplies foreground process names; `pane read <pane-id> --source visible --format text` supplies screen text. Agent lifecycle reports are ignored. The CLI has no last-output timestamp; activity is unknown (`0`), never a fabricated fresh time. |
 | Kill (C6) | Use the existing OS process-group and descendant stop: SIGTERM, grace period, SIGKILL, survival check. Only then `workspace close <workspace-id>`. Unavailable probes or surviving groups retain the workspace and fail. Other workspaces and the shared server remain running. |
+
+### Switching backends
+
+Changing `session_backend` while a crew runs leaves that crew on its old
+backend ([#1653](https://github.com/mw-ding/mdstack/issues/1653)). When the
+profile's backend has no session under the crew's name, `mdstack down`
+probes each other installed backend (its `EXECUTABLE` on `PATH`; a backend
+that cannot answer is skipped), names the one still running it and stops
+the crew there. Until then `mdstack up` refuses to start a second
+coordinator and points to `mdstack down`. After creating window 0, `mdstack
+up` waits a moment and reports `started` only when the backend reads
+window 0's pane as live; a missing window, an exited process or an
+unreadable pane exits 1 after closing what is left of window 0 (a backend
+that cannot probe it keeps it and says why). Nothing restarts the shared herdr server or migrates a crew
+between hosts.
 
 ### herdr capability gaps
 

@@ -154,6 +154,17 @@ class ShippedBackends(unittest.TestCase):
                          {"tmux": ("tmux", {"reload", "dead-keeps-pid", "icon"}),
                           "herdr": ("herdr", {"doorbell", "icon"})})
 
+    def test_herdr_attach_hint_focuses_window_0_then_opens_herdr(self):  # #1653: never a tmux command
+        a = load("crew_herdr_hint", os.path.join(os.path.dirname(SCRIPTS), "environments", "terminal", "sessions",
+                                                 "herdr", "adapter.py"))
+        listed = {"workspaces": [{"workspace_id": "w2", "label": "crew-x:1:ben-7"},
+                                 {"workspace_id": "w 1", "label": "\U0001f525 crew-x:0:ash"}]}
+        with mock.patch.object(a, "call", return_value=listed):
+            self.assertEqual(a.attach_hint("crew-x"), "herdr workspace focus 'w 1' && herdr")
+            self.assertEqual(a.attach_hint("crew-y"), "herdr")
+        with mock.patch.object(a, "call", side_effect=RuntimeError("herdr workspace failed: down")):
+            self.assertEqual(a.attach_hint("crew-x"), "herdr")
+
     def test_tmux_makes_its_default_socket_directory(self):  # #346: a fresh role host's runner, before any tmux run
         a = load("crew_tmux_fresh", os.path.join(os.path.dirname(SCRIPTS), "environments", "terminal", "sessions", "tmux",
                                                  "adapter.py"))

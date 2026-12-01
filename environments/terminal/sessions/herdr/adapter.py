@@ -185,7 +185,13 @@ def attach(target, read_only=True):
 
 
 def attach_hint(session):
-    return shlex.join(["tmux", "attach", "-t", session])
+    """The owner's attach line: focus window 0's workspace, then open the default herdr client, as attach --rw does
+    (#1653); plain `herdr` when that workspace cannot be read."""
+    try:
+        w = workspace(session, 0)
+    except (RuntimeError, ValueError, KeyError):
+        w = None
+    return shlex.join(["herdr", "workspace", "focus", w["workspace_id"]]) + " && herdr" if w else "herdr"
 
 
 def view(name, commands):

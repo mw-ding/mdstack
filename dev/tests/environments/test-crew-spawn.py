@@ -639,12 +639,13 @@ class Spawn(SpawnBase):
 
     def test_dead_pane_reads_dead_not_its_launch_word(self):  # #139 F20
         self.env["FAKE_TMUX_PANE"] = "dead"
+        before = len(self.calls())  # setUp's up reads window 0 once it launched (#1653)
         start = time.monotonic()
         r = self.crew("spawn", "builder", "--issue", "7", "--project", self.project, "--timeout", "30")
         self.assertLess(time.monotonic() - start, 15)  # fails fast, without waiting out the timeout
         self.assertEqual(r.returncode, 1)
         self.assertIn("foreground is 'dead'", r.stdout)
-        shown = [c for c in self.calls() if c[0] == "display-message"]
+        shown = [c for c in self.calls()[before:] if c[0] == "display-message"]
         self.assertEqual(shown[0][-1], "#{?pane_dead,dead,#{pane_current_command}}")
 
     def push_pr(self, n, message):

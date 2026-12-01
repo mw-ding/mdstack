@@ -51,6 +51,9 @@ FAKE_TMUX = textwrap.dedent("""\
         state[session][index] = args[args.index("-n") + 1]
         launch = args[-1].split("exec ", 1)[1].split()[0]
         state.setdefault("_panes", {})[target] = os.environ.get("FAKE_TMUX_PANE", launch)
+    elif cmd == "display-message" and "#{pane_id}" in args[-1] and target.endswith(":0") and \\
+            "0" in state.get(target[:-2], {}):  # window 0's live pane (mdstack up's launch check, #1653); no such pid
+        print("%0 9000000 0 0 /dev/ttyp0", state.get("_panes", {}).get(target, ""))
     elif cmd == "display-message":
         print(state.get("_panes", {}).get(target, ""))
     elif cmd == "capture-pane":
@@ -197,23 +200,88 @@ PROFILE = textwrap.dedent("""\
     """)
 
 
+# herdr's workspace and pane CLI over a JSON state file; Base installs it so no test reaches an installed herdr.
+FAKE_HERDR = textwrap.dedent('''\
+    #!/usr/bin/env python3
+    import json, os, sys
+    from pathlib import Path
+    args = sys.argv[1:]
+    path = Path(os.environ["FAKE_HERDR_STATE"])
+    state = json.loads(path.read_text()) if path.exists() else {"workspaces": [], "next": 1}
+    with open(os.environ["FAKE_HERDR_LOG"], "a") as f:
+        f.write(json.dumps(args) + "\\n")
+    if not args:
+        sys.exit(0)
+    if os.environ.get("HERDR_FAIL") == " ".join(args[:2]):
+        print("server unavailable", file=sys.stderr)
+        sys.exit(1)
+    result = {}
+    if args[:2] == ["workspace", "list"]:
+        result["workspaces"] = state["workspaces"]
+    elif args[:2] == ["workspace", "create"]:
+        n = state["next"]
+        state["next"] += 1
+        w = {"workspace_id": "w" + str(n), "label": args[args.index("--label") + 1],
+             "pane_id": "w%d:p1" % n, "terminal_id": "terminal-" + str(n),
+             "shell_pid": 9000000 + n, "screen": "› ", "command": "claude"}
+        state["workspaces"].append(w)
+        result["workspace"] = w
+    elif args[:2] == ["workspace", "rename"]:
+        next(w for w in state["workspaces"] if w["workspace_id"] == args[2])["label"] = " ".join(args[3:])
+    elif args[:2] == ["workspace", "close"]:
+        state["workspaces"] = [w for w in state["workspaces"] if w["workspace_id"] != args[2]]
+    elif args[:2] == ["pane", "list"]:
+        result["panes"] = [w for w in state["workspaces"] if w["workspace_id"] == args[3] and not w.get("missing_pane")]
+    elif args[0] == "pane":
+        target = args[3] if args[1] == "process-info" else args[2]
+        w = next(w for w in state["workspaces"] if w["pane_id"] == target)
+        if args[1] == "get":
+            result["pane"] = w
+        elif args[1] == "process-info":
+            result["process_info"] = {"pane_id": target, "foreground_processes": [{"name": w["command"]}]}
+            if "shell_pid" in w:
+                result["process_info"]["shell_pid"] = w["shell_pid"]
+        elif args[1] == "read":
+            print(w["screen"])
+            sys.exit(0)
+        elif args[1] == "run":
+            w["command"] = "codex" if "exec codex" in args[3] else "claude"
+            if os.environ.get("HERDR_RUN") == "no-pane":  # the workspace stays, with no pane to read (#1653)
+                w["missing_pane"] = True
+            elif os.environ.get("HERDR_RUN") == "exits":  # the launch exited: no shell process left (#1653)
+                w["shell_pid"] = None
+            elif os.environ.get("HERDR_RUN") == "loses":  # the workspace went with it
+                state["workspaces"].remove(w)
+        elif args[1] == "send-text":
+            w["screen"] = "› " + args[3]
+        elif args[1] == "send-keys" and not os.environ.get("HERDR_STUCK"):
+            w["screen"] = w["screen"].removeprefix("› ") + "\\n› "
+    path.write_text(json.dumps(state))
+    if args[:2] not in (["pane", "run"], ["pane", "send-text"], ["pane", "send-keys"]):
+        print(json.dumps({"result": result}))
+    ''')
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
         bindir = os.path.join(self.tmp, "bin")
         os.makedirs(bindir)
-        fake = os.path.join(bindir, "tmux")
-        with open(fake, "w") as f:
-            f.write(FAKE_TMUX)
-        os.chmod(fake, 0o755)
+        for name, text in (("tmux", FAKE_TMUX), ("herdr", FAKE_HERDR)):
+            fake = os.path.join(bindir, name)
+            with open(fake, "w") as f:
+                f.write(text)
+            os.chmod(fake, 0o755)
         self.log = os.path.join(self.tmp, "tmux.log")
         self.state_file = os.path.join(self.tmp, "tmux.json")
         self.env = dict(os.environ, PATH=bindir + os.pathsep + os.environ["PATH"],
-                        FAKE_TMUX_LOG=self.log, FAKE_TMUX_STATE=self.state_file)
+                        FAKE_TMUX_LOG=self.log, FAKE_TMUX_STATE=self.state_file,
+                        FAKE_HERDR_LOG=os.path.join(self.tmp, "herdr.log"),
+                        FAKE_HERDR_STATE=os.path.join(self.tmp, "herdr.json"))
         for name in ("CREW_PROJECT", "MDSTACK_CONFIG", "CREW_ROOT"):  # a crew window's own config never leaks in (#1324)
             self.env.pop(name, None)
         self.env["MDSTACK_COPY_CLAIMS"] = os.path.join(self.tmp, "copy-claims")  # never the real host store (#391)
+        self.env["CREW_LAUNCH_SETTLE"] = "0"  # mdstack up checks its coordinator launch at once (#1653)
         self.env["CREW_WATCHER"] = "off"  # mdstack up/upgrade start no detached watcher unless a test asks (#1346)
         # Stub engine CLIs, last on PATH: spawn and lead start pick only an engine whose executable is installed
         # (#631), so the suite needs none installed; an installed real CLI, or a test's own in bin/, comes first.
@@ -248,6 +316,18 @@ class Base(unittest.TestCase):
         self.project = os.path.join(self.project_dir, "crew.toml")
         with open(self.project, "w") as f:
             f.write(PROFILE.format(runtime=runtime, engine=engine, state=os.path.join(self.tmp, "state")))
+
+    def select_herdr(self):
+        """Switch the profile's session_backend to herdr (#1653); a test's tmux state stays the prior crew."""
+        with open(self.project, "a") as f:
+            f.write('\n[runtime.options]\nsession_backend = "herdr"\n')
+
+    def herdr_calls(self):
+        path = self.env["FAKE_HERDR_LOG"]
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(line) for line in f]
 
     def crew(self, *args, stdin="", **env):
         return subprocess.run([sys.executable, CREW, *args], input=stdin, capture_output=True, text=True,
