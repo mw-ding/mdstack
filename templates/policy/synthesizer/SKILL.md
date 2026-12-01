@@ -20,6 +20,8 @@ Role-wide rules:
   pointer to fit its size budget).
 - [landing-steering.md](../shared/landing-steering.md): landing authority
   and steering (tmux and session).
+- [body-files.md](../shared/body-files.md): body files written with the file
+  tool and posted and deleted in separate simple commands (tmux, tmux lead and session).
 - [flavor.md](../shared/flavor.md) and
   [landing-authority.md](../shared/landing-authority.md): the Grok Bot
   synthesizer's flavor rule and steering input list.

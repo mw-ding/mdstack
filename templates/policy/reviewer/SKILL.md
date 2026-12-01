@@ -18,6 +18,8 @@ Role-wide rules:
   skip. Who records a skip stays in each runtime template.
 - [no-downloads.md](../shared/no-downloads.md): local tools only (tmux and
   session).
+- [body-files.md](../shared/body-files.md): body files written with the file
+  tool and posted and deleted in separate simple commands (tmux and session).
 - [usage-line.md](../shared/usage-line.md): usage line above the signature
   of every pass-reporting post (tmux and session).
 

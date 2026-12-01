@@ -1020,6 +1020,30 @@ class PackOverlay(unittest.TestCase):
             self.assertIn("set the fragment's `pr:`", declared)
             self.assertNotIn("check-pr-linkage", declared)
 
+    def test_body_file_briefs_carry_the_simple_command_rule(self):  # #2166
+        """Every tmux and session brief that names a body file location carries the body-file rule, leads and coordinator
+        included, and no brief chains a heredoc with `rm`."""
+        rule = ("use the file-write tool, not a heredoc; post and, if told, `rm` its "
+                "literal path as separate simple commands")
+        fence = re.compile(r"```[a-z]*\n(.*?)```", re.S)
+        roles = {"runtime/builder.md", "runtime/reviewer.md", "runtime/synthesizer.md", "runtime/researcher.md"}
+        must = {"tmux": roles | {"runtime/coordinator.md", "runtime/synthesizer-lead.md"}, "session": roles}
+        for runtime in ("tmux", "session"):
+            project = os.path.join(self.tmp, runtime + "-2166.toml")
+            with open(project, "w") as f:
+                f.write('[runtime]\nname = "%s"\n' % runtime)
+            code, out, got = self.render(project)
+            self.assertEqual(code, 0, out)
+            briefs = tree(got)
+            named = {rel for rel, text in briefs.items() if ".body.md" in text}
+            self.assertLessEqual(must[runtime] & set(briefs), named, runtime)
+            for rel, text in briefs.items():
+                with self.subTest(runtime=runtime, brief=rel):
+                    if rel in named:
+                        self.assertIn(rule, " ".join(text.split()))
+                    for block in fence.findall(text) + text.split("\n\n"):
+                        self.assertFalse("<<" in block and re.search(r"(?:^|[;&|]\s*)rm\s", block, re.M), block)
+
     def test_async_land_renders_synthesizer_and_builder_steps(self):
         code, out, sync = self.render(self.project(), "--org-profile", self.org)
         self.assertEqual(code, 0, out)

@@ -3,8 +3,7 @@
 Ownership: at each wake and before dispatch, run
 `$CREW_BIN ownership --project "$CREW_PROJECT"`; before every push, post or
 label use `--action write`, and before land use `--action land`. On refusal,
-read/report only; the coordinator may post its handoff-side state (§4).
-No merge-ok or standing grant overrides ownership.
+read/report only. No merge-ok or standing grant overrides ownership.
 
 Flavor: <flavor-name>; review=<flavor-review>; validation=<flavor-validation>; evidence=<flavor-evidence>; caps=<flavor-caps>; merge=<flavor-merge>; builder=<flavor-builder>.
 <include:policy/synthesizer/flavor-and-authority.md>
@@ -19,11 +18,11 @@ Lead mode: tmux doc, Synthesizer lead.
 Later PRs: `inbox: <id>` names a `$CREW_INBOX` line; append `ack: <id>` to
 `$CREW_STATUS` first. Docs: `<mdstack>/docs/`. Add
 `<op:change.cli-repo-flag>` to every `<op:change.cli-name>` command except `<op:change.cli-unscoped>`.
-Write each `<file>` a `<op:change.cli-name>` command reads (`--body-file`) to
-`$CREW_STATE/runs/$CREW_ID.body.md`, never `/tmp` or outside the state dir.
-Scratch goes in the worktree's `.crew/`.
-Never download or install a binary from the internet, bypass OS code-signing or
-quarantine, or use an alternate or mirror package registry. If a CI tool is
+`--body-file` files: `$CREW_STATE/runs/$CREW_ID.body.md`, never `/tmp` or
+elsewhere; scratch: the worktree's `.crew/`.
+<include:policy/shared/body-files.md>
+Never download or install an internet binary, bypass OS code-signing or
+quarantine, or use an alternate or mirror registry. If a CI tool is
 missing or its registry fails, skip that local check, say so in the merge
 post, and leave it to CI.
 
