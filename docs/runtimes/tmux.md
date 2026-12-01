@@ -1238,6 +1238,46 @@ record, then upgrades. An install that does not verify is not adopted: the
 refusal names the mismatch and points at `mdstack bootstrap`. Adoption covers
 a tmux install only.
 
+#### Live upgrade at a quiet point
+
+A live crew learns of a newer release by itself (#2171). Unless
+`runtime.options.auto_upgrade` is `off`, `mdstack poll` reads the github
+`[install]` source's latest release at most hourly and records `checked_at`
+and `latest` under `upgrade` in `poll-state.json`. A non-github source, a
+running commit release id or a missing `VERSION` makes no query; a failed
+read waits for the next hour and wakes nobody. A latest tag above the
+running `VERSION` queues one coordinator `upgrade-available` record per
+version, deduplicated in `poll-state.json` across restarts, with `from`,
+`to`, `mode` and `breaking`. `breaking=yes` when `to` changes the major
+number or the notes of any release after `from` up to `to` carry a
+`**Breaking:**` entry; unreadable notes count as `yes`.
+
+The coordinator brief's `upgrade-*` rule points here. On
+`upgrade-available` the coordinator reports once in owner chat and posts
+once on the control item. It never applies a `breaking=yes` release under
+any mode; it posts an owner ask (owner profile: ask before Breaking).
+`mode=notify` never upgrades. With `mode=apply` and `breaking=no` it runs
+`$CREW_BIN upgrade --version vX.Y.Z --yes --detach --project "$CREW_PROJECT"`,
+`vX.Y.Z` being the record's `to`, and comes back on the new brief after the
+reload. On `upgrade-done` it records `from` and `to` on the control item;
+on `upgrade-failed` it escalates once to the owner with the record's
+`problem` and `log`.
+
+`--detach` re-runs the
+upgrade in a new session, logging to `upgrade.log` under the state root,
+so the window-0 restart does not kill it. The detached run writes
+`wake/upgrade.hold`, which `mdstack schedule` reads as `upgrade-hold`:
+admit nothing new. Bounded by `--wait-timeout`, it waits for a quiet point:
+no project pause, ownership `active` (no handoff), no land lock, no open
+release cut and every window idle (the in-flight probe above). It then runs
+the normal upgrade: verify, reload with the coordinator last, re-arm the
+watcher. It removes the hold on every exit path and queues `upgrade-done`
+with `from` and `to`, which the coordinator records on the control item. A
+failed fetch, verify or reload, or a wait timeout, leaves the install and
+`releases/current` untouched; the run retries once at the next quiet point,
+then queues `upgrade-failed` with the problem and the log path, and the
+coordinator escalates once. It touches only the crew's own state root.
+
 Create `crew:*` labels only with `mdstack doctor --fix`. Never make them by
 hand. `--fix` also resets a runbook label's color and description to the
 runbook's values. An extra `crew:*` name is still a namespace collision.
@@ -1993,6 +2033,8 @@ exactly one consuming role ([protocol §8](../protocol.md#8-safety)):
 | Owner lifts `crew:hold`, `crew:escalated` or `crew:needs-md` from an open crew PR or `crew:ready` issue (it leaves `poll-state.json`'s `held`) | `hold-released` | coordinator (#394) |
 | A held item (in `held`) or one with an open `asks/<n>.json` gains an owner comment or PR review, hold and ask unchanged | `owner-answer` | coordinator (#394) |
 | `crew:ready` issue newly assigned | `issue-assigned` | builder |
+| Latest github release above the running `VERSION`, once per version, checked at most hourly ([live upgrade](#live-upgrade-at-a-quiet-point)) | `upgrade-available` | coordinator (#2171) |
+| A detached upgrade applied, or failed after its one retry (queued by `mdstack upgrade --detach`, not poll) | `upgrade-done` / `upgrade-failed` | coordinator (#2171) |
 | Open crew PR head turns `CONFLICTING` (`UNKNOWN` is no conflict), including after another land | `pr-conflicting` | builder (merge-up via the builder lead, before any CI) |
 | Express change: new builder `pass=selfgate verdict=pass` at head with CI green | `selfgate-passed` | synthesizer |
 | New authenticated coordinator `pass=steer cmd=merge-ok` record at the current full head SHA, whatever CI shows; duplicates, other heads or authors and a legacy state entry emit none (#1835) | `merge-ok-recorded` | synthesizer (a reason to re-read gates; never approval or a CI waiver) |
