@@ -181,6 +181,77 @@ class ReleaseTriggerTest(unittest.TestCase):
                     seen = [c for c in log.read_text().splitlines() if not c.startswith('api ')]
                     self.assertEqual(seen, calls)
 
+    def preflight_gh(self, owner="owner", merger="owner", posts=(POST,), files=None, body=BODY):
+        """Fake gh for preflight: files, RELEASE_OWNER, user, PR, reviews, comments, PR view."""
+        files = files if files is not None else [{"filename": "CHANGELOG.md", "patch": "+## [1.2.3] - 2026-11-01"}]
+        def fake(*args):
+            path = args[1] if args[0] == "api" else ""
+            if path.endswith("/files"):
+                return [files]
+            if path.endswith("/variables/RELEASE_OWNER"):
+                if owner is None:
+                    raise subprocess.CalledProcessError(1, "gh")
+                return {"name": "RELEASE_OWNER", "value": owner}
+            if path == "user":
+                return {"login": merger}
+            if path.endswith("/reviews"):
+                return [list(posts)]
+            if path.endswith("/comments"):
+                return [[]]
+            if args[0] == "pr":
+                return {"body": body, "closingIssuesReferences": []}
+            return {"number": 7, "head": {"sha": HEAD}}
+        return patch.object(rt, "gh", side_effect=fake)
+
+    def run_preflight(self, **kw):
+        out, err = io.StringIO(), io.StringIO()
+        with self.preflight_gh(**kw), patch.dict(os.environ, {"CREW_IDENTITY": "md-mt"}), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = rt.main(["preflight", "--pr", "7", "--repo", "owner/repo"])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_preflight_passes_matching_publisher_merger_and_merge_ok(self):
+        """#2155: the line names publisher, merger, merge-ok author and publishing coordinator."""
+        code, out, err = self.run_preflight()
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(out, "release-trigger: preflight PR #7 head %s: publisher RELEASE_OWNER=owner, merging login "
+                              "owner, merge-ok author owner, publishing coordinator md-mt\n" % HEAD[:12])
+        delegated = ("<!-- crew:v1 role=coordinator pass=steer pr=7 sha=%s round=n/a verdict=n/a cmd=merge-ok "
+                     "cmd-id=release-delegation -->" % HEAD)
+        self.assertEqual(self.run_preflight(posts=[dict(POST, body=delegated)])[0], 0)
+
+    def test_preflight_refuses_what_release_yml_would_refuse(self):
+        cases = [(dict(merger="bot"), "merging login bot is not RELEASE_OWNER owner", "merge the cut PR from the owner account"),
+                 (dict(posts=[dict(POST, user={"login": "bot"})]), "no merge-ok by RELEASE_OWNER owner", "have the owner record"),
+                 (dict(posts=[dict(POST, body=MARKER.replace(HEAD, MERGE))]), "no merge-ok by RELEASE_OWNER owner", "at the head"),
+                 (dict(owner=None), "RELEASE_OWNER is unset or unreadable", "set the repository variable"),
+                 (dict(owner=""), "RELEASE_OWNER is unset or unreadable", "set the repository variable"),
+                 (dict(body="Closes #4\n"), "no `Release issue: #N` line", "correct the cut PR body")]
+        for kw, mismatch, fix in cases:
+            with self.subTest(kw=kw):
+                code, out, err = self.run_preflight(**kw)
+                self.assertEqual(code, 1)
+                self.assertIn("release-trigger: preflight PR #7", out)
+                self.assertIn(mismatch, err)
+                self.assertIn(fix, err)
+        self.assertIn("merge-ok author bot,", self.run_preflight(posts=[dict(POST, user={"login": "bot"})])[1])
+        self.assertIn("publisher RELEASE_OWNER=unreadable", self.run_preflight(owner=None)[1])
+
+    def test_preflight_skips_non_cut_and_refuses_unreadable_pr(self):
+        for files in ([{"filename": "README.md", "patch": "+## [1.2.3]"}],
+                      [{"filename": "CHANGELOG.md", "patch": "+- A fix.\n+## [Unreleased]"}]):
+            with self.subTest(files=files):
+                code, out, err = self.run_preflight(files=files, merger="bot", owner=None)
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn("not a release cut", out)
+        with patch.object(rt, "gh", side_effect=subprocess.CalledProcessError(1, "gh")), \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(rt.main(["preflight", "--pr", "7", "--repo", "owner/repo"]), 1)
+        self.assertIn("could not read PR #7", err.getvalue())
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": ""}), contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(rt.main(["preflight", "--pr", "7", "--repo", ""]), 1)
+        self.assertIn("preflight needs --pr N", err.getvalue())
+
     def test_ci_state_needs_latest_green_run_at_sha(self):
         def run(status="completed", conclusion="success", sha=MERGE, created="2026-11-01T12:00:00Z"):
             return {"id": 1, "head_sha": sha, "status": status, "conclusion": conclusion, "created_at": created}

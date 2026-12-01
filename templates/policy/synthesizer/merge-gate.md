@@ -30,3 +30,7 @@ For each PR:
    immediately before each train member lands. Check inline N/A reasons.
    Missing, stale, malformed or failed results block unless the
    owner's recorded per-change merge-ok is at head; standing grants never waive it.
+   Cut PR (its `CHANGELOG.md` diff adds `## [X.Y.Z]`) in a repo with
+   `scripts/release-trigger.py`: run its `preflight --pr <n> --repo <owner>/<repo>`
+   from the worktree. Nonzero: do not land; append `blocked: #<n> <head-sha>
+   release-preflight` and report its output to the coordinator.

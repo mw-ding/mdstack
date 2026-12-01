@@ -63,7 +63,9 @@ manual fallback.
    per-PR merge-ok at the cut PR's head (`pass=steer cmd=merge-ok sha=<head>`),
    or a recorded [release delegation](#release-delegation) stands in for it.
    The standing merge grant never covers a cut PR. CI validates and builds the
-   bundle on the real cut before it can land.
+   bundle on the real cut before it can land. The merge-ok must come from the
+   `RELEASE_OWNER` account, which Step 3's preflight checks before landing
+   ([#2155](https://github.com/mw-ding/mdstack/issues/2155)).
    A cut PR may carry a small release-pipeline fix (only
    `.github/workflows/release.yml`, `.github/workflows/ci.yml`,
    `scripts/release-*.py` or `scripts/changelog-cut.py`) with its entry
@@ -72,7 +74,23 @@ manual fallback.
    [#616](https://github.com/mw-ding/mdstack/issues/616)). Any other change
    goes in its own PR.
    See [Cut freeze](#cut-freeze) for what holds while it is open.
-3. **Trigger.** The synthesizer lands the cut PR. `release.yml` runs on
+3. **Trigger.** Before landing, the synthesizer runs the read-only
+   `scripts/release-trigger.py preflight --pr <n> --repo <owner>/<repo>` from
+   its worktree.
+   It reads the `RELEASE_OWNER` repository variable, the merging login
+   (`gh api user`) and the cut PR's reviews and comments, and prints one line
+   naming the publisher, the merging login, the merge-ok author and the
+   publishing coordinator (`CREW_IDENTITY`). It exits 1, naming the mismatch
+   and the fix, when the variable is unset or unreadable, the merging login is
+   not `RELEASE_OWNER` (merge from the owner account), no merge-ok by
+   `RELEASE_OWNER` sits at the PR head (have the owner record it; a
+   [release delegation](#release-delegation) merge-ok from that account
+   counts) or the linkage check fails. It reuses the approval check's
+   `approved()` and `release_issue()`, so it refuses only what Steps 3 and 7
+   would refuse after landing. On exit 1 the synthesizer does not land; it
+   reports `blocked: #<n> <head-sha> release-preflight` with the printed
+   line. A non-cut PR skips it. Then the synthesizer lands the cut PR.
+   `release.yml` runs on
    `push` to `main` touching `CHANGELOG.md`. It proceeds only for a new top
    versioned section `[X.Y.Z]`, empty `[Unreleased]` and no existing
    `vX.Y.Z`; otherwise it exits green with a one-line summary. For a real
