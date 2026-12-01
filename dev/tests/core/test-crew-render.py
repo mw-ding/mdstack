@@ -1023,7 +1023,7 @@ class PackOverlay(unittest.TestCase):
     def test_body_file_briefs_carry_the_simple_command_rule(self):  # #2166
         """Every tmux and session brief that names a body file location carries the body-file rule, leads and coordinator
         included, and no brief chains a heredoc with `rm`."""
-        rule = ("write with the file-write tool, not a heredoc; post and `rm` its "
+        rule = ("use the file-write tool, not a heredoc; post and, if told, `rm` its "
                 "literal path as separate simple commands")
         fence = re.compile(r"```[a-z]*\n(.*?)```", re.S)
         roles = {"runtime/builder.md", "runtime/reviewer.md", "runtime/synthesizer.md", "runtime/researcher.md"}

@@ -38,7 +38,7 @@ Later PRs: `inbox: <id>` names a `$CREW_INBOX` line; append `ack: <id>` to
 `-R <owner>/<repo>` to every `gh` command except `gh api`.
 `--body-file` files: `$CREW_STATE/runs/$CREW_ID.body.md`, never `/tmp` or
 elsewhere; scratch: the worktree's `.crew/`.
-Body files: write with the file-write tool, not a heredoc; post and `rm` its
+Body files: use the file-write tool, not a heredoc; post and, if told, `rm` its
 literal path as separate simple commands.
 Never download or install an internet binary, bypass OS code-signing or
 quarantine, or use an alternate or mirror registry. If a CI tool is
