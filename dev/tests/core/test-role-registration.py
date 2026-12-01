@@ -150,7 +150,8 @@ class ShippedDiscovery(unittest.TestCase):
 
     def test_triggered_companions_follow_role_runtime_replacement(self):
         renderer = load("companion_renderer", os.path.join(os.path.dirname(SCRIPTS), "core", "crew-render.py"))
-        for role, companion in (("builder", "builder-fix"), ("researcher", "researcher-triage")):
+        for role, companion in (("builder", "builder-fix"), ("researcher", "researcher-triage"),
+                                ("synthesizer", "synthesizer-land")):
             with self.subTest(role=role), tempfile.TemporaryDirectory() as tmp:
                 templates = renderer.ROLES[role]["templates"]["tmux"]
                 self.assertIn("templates/runtimes/tmux/" + companion + ".md", templates)

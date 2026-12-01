@@ -316,7 +316,8 @@ class TmuxBriefs(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(cr.main(["--project", example_profile(tmp), "--out", tmp]), 0)
             got = tree(os.path.join(tmp, "runtime"))
-            for role, companion in (("builder", "builder-fix"), ("researcher", "researcher-triage")):
+            for role, companion in (("builder", "builder-fix"), ("researcher", "researcher-triage"),
+                                    ("synthesizer", "synthesizer-land")):
                 with self.subTest(role=role):
                     entry, procedure = got[role + ".md"], got[companion + ".md"]
                     self.assertIn("$CREW_STATE/render/runtime/" + companion + ".md", entry)
@@ -333,6 +334,24 @@ class TmuxBriefs(unittest.TestCase):
             self.assertIn("Instead of Scope and Output".lower(), got["researcher.md"].lower())
             self.assertNotIn("pass=triage-log", got["researcher.md"])
             self.assertIn("pass=triage-log", got["researcher-triage.md"])
+            synth = " ".join(got["synthesizer.md"].split())
+            self.assertIn("Before step 3, or any train or land action, read "
+                          "`$CREW_STATE/render/runtime/synthesizer-land.md`", synth)
+            for moved in ("Land rule (protocol §7", "Merge train (tmux doc", "A single ready PR with none close"):
+                self.assertNotIn(moved, got["synthesizer.md"])
+                self.assertIn(moved, got["synthesizer-land.md"])
+
+    def test_synthesizer_land_block_moves_byte_identical(self):  # #2184
+        root = os.path.join(os.path.dirname(SCRIPTS), "templates", "runtimes", "tmux")
+        with open(os.path.join(root, "synthesizer.md"), encoding="utf-8") as f:
+            entry = f.read()
+        with open(os.path.join(root, "synthesizer-land.md"), encoding="utf-8") as f:
+            procedure = f.read()
+        block = procedure.split("\n\n", 2)[2]
+        self.assertTrue(block.startswith("<strategy:rebase>Rebase backend"))
+        self.assertTrue(block.endswith("never compose around them by hand.\n"))
+        self.assertNotIn("Land rule (protocol §7", entry)
+        self.assertNotIn("<land-rule>", entry)
 
     def test_disabled_researcher_requires_no_companion_operations(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -530,7 +549,7 @@ class TmuxBriefs(unittest.TestCase):
         got = tree(os.path.join(tmp, "out"))
         self.assertEqual(sorted(got), sorted(["runtime/%s.md" % r for r in cr.ROLES] +
                                             ["runtime/builder-fix.md", "runtime/researcher-triage.md",
-                                             "runtime/builder-lead.md", "runtime/reviewer-lead.md", "runtime/solo.md",
+                                             "runtime/synthesizer-land.md", "runtime/builder-lead.md", "runtime/reviewer-lead.md", "runtime/solo.md",
                                              "runtime/synthesizer-lead.md"]))
         self.assertEqual(sorted(got), sorted(expected))
         for rel, text in expected.items():
@@ -643,7 +662,7 @@ class TmuxBriefs(unittest.TestCase):
                     got = tree(os.path.join(tmp, "out"))
                     for role in ("coordinator", "synthesizer"):
                         self.assertIn('lone_pr_land = "%s"' % (policy or "train"), got["runtime/%s.md" % role])
-                    synth = " ".join(got["runtime/synthesizer.md"].split())
+                    synth = " ".join((got["runtime/synthesizer.md"] + got["runtime/synthesizer-land.md"]).split())
                     for rule in ('exactly one ready PR lands immediately',
                                  'no update-branch, no one-member train',
                                  'Only the tested-with-default-branch gate is waived',
@@ -801,7 +820,7 @@ class TmuxBriefs(unittest.TestCase):
             code = cr.main(["--project", project, "--out", os.path.join(tmp, "out")])
         self.assertEqual(code, 0, out.getvalue())
         got = tree(os.path.join(tmp, "out"))
-        synth = got["runtime/synthesizer.md"]
+        synth = got["runtime/synthesizer.md"] + got["runtime/synthesizer-land.md"]
         self.assertIn("Standing-grant candidate: resolve `runtime.options.merge_grant` live", synth)
         self.assertIn("`hold_label_blocks = false`", synth)
         self.assertIn('`mirror_deferral = "#110 roadmap PRs per #140"`', synth)
@@ -812,8 +831,8 @@ class TmuxBriefs(unittest.TestCase):
         self.assertIn("A single ready PR with none close merges alone immediately", synth)
         self.assertIn("`$CREW_BIN land-lock acquire", synth)
         for rel, brief in got.items():
-            if rel in ("runtime/builder-fix.md", "runtime/researcher-triage.md"):
-                entry = "builder" if "builder" in rel else "researcher"
+            if rel in ("runtime/builder-fix.md", "runtime/researcher-triage.md", "runtime/synthesizer-land.md"):
+                entry = rel.split("/")[1].split("-")[0]
                 brief += got["runtime/" + entry + ".md"]
             with self.subTest(brief=rel):
                 self.assertIn("/opt/mdstack/docs/protocol.md", brief)
@@ -1031,7 +1050,8 @@ class PackOverlay(unittest.TestCase):
         code, out, managed = self.render(self.project(), "--org-profile", self.org)
         self.assertEqual(code, 0, out)
         managed = tree(managed)
-        self.assertEqual({k for k in managed if managed[k] != sync[k]}, {"runtime/synthesizer.md", "runtime/builder.md"})
+        self.assertEqual({k for k in managed if managed[k] != sync[k]},
+                         {"runtime/synthesizer.md", "runtime/synthesizer-land.md", "runtime/builder.md"})
         synth = managed["runtime/synthesizer.md"]
         for text in ('Run `$CREW_BIN land request --project "$CREW_PROJECT" --pr <n> --head <head-sha>`',
                      "it records the intent, sends `ex land <n> --expect-head <head-sha>` only when",
@@ -1238,7 +1258,7 @@ class PackOverlay(unittest.TestCase):
         self.async_pack('mode = "async"\nserializes = true\ntests_against_tip = true\n')
         code, out, got = self.render(self.project(), "--org-profile", self.org)
         self.assertEqual(code, 0, out)
-        synth = tree(got)["runtime/synthesizer.md"]
+        synth = tree(got)["runtime/synthesizer-land.md"]
         rule = synth.index("Backend queue (`land.tests_against_tip`): the rules below and the merge train\n"
                            "section do not apply.")
         self.assertLess(synth.index("Before step 3, look at every open crew PR:"), rule)
@@ -1401,7 +1421,8 @@ class PackOverlay(unittest.TestCase):
         self.assertEqual(got["runtime/coordinator.md"], before["runtime/coordinator.md"] + section("coordinator"))
         self.assertEqual(got["runtime/reviewer.md"], before["runtime/reviewer.md"] + section("reviewer"))
         self.assertEqual({rel for rel in got if got[rel] != before[rel]},
-                         set(got) - {"runtime/solo.md", "runtime/builder-fix.md", "runtime/researcher-triage.md"})
+                         set(got) - {"runtime/solo.md", "runtime/builder-fix.md", "runtime/researcher-triage.md",
+                                     "runtime/synthesizer-land.md"})
         budget = os.path.join(self.tmp, "budget")
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(cr.main(["--project", tmux, "--out", budget], normalize_paths=True), 0)
@@ -1438,7 +1459,8 @@ class PackOverlay(unittest.TestCase):
                 code, out, got = self.render(path, "--org-profile", self.org)
                 self.assertEqual(code, 0, out)
                 renders[name, runtime] = tree(got)
-        changed = {"tmux": {"runtime/builder.md", "runtime/builder-fix.md", "runtime/solo.md", "runtime/synthesizer.md"},
+        changed = {"tmux": {"runtime/builder.md", "runtime/builder-fix.md", "runtime/solo.md", "runtime/synthesizer.md",
+                            "runtime/synthesizer-land.md"},
                    "grok-bot": {"runtime/builder-b1.md", "runtime/builder-b2.md", "runtime/synthesizer.md"}}
         for runtime in ("tmux", "grok-bot"):
             merge, rebase = renders["none", runtime], renders["rebase", runtime]
@@ -1459,7 +1481,7 @@ class PackOverlay(unittest.TestCase):
         self.assertNotIn("Use a merge\ncommit for updates", tmux["runtime/solo.md"])
         self.assertIn("rebase onto it and upload a new head (`gh pr update-branch", tmux["runtime/solo.md"])
         self.assertIn("rebase onto the default branch and upload (no trains)", tmux["runtime/synthesizer.md"])
-        self.assertIn("`bisect` refuse, so every train rule below is void.", tmux["runtime/synthesizer.md"])
+        self.assertIn("`bisect` refuse, so every train rule below is void.", tmux["runtime/synthesizer-land.md"])
         self.assertIn("rebase onto\nmain, resolve, upload a new head", grok["runtime/builder-b2.md"])
         self.assertIn("never train, and run\nchange.update-from-base", grok["runtime/synthesizer.md"])
 
