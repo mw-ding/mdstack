@@ -3908,7 +3908,7 @@ The acceptance ledger and lessons are in
 | D1 | #2166 | Body files written with the file tool; separate `rm` (PR #2186) | #2178 | default | done |
 | U1 | #2171 | Release detection and opt-in quiet-point upgrade (PR #2185) | #2178 | default | done |
 | M1 | #2137 | Informational size meter at open and each push (PR #2188) | #2166 | default | done |
-| S1 | #2179 | Status sync and acceptance ledger (PR TBD) | Every admitted member landed | default | done |
+| S1 | #2179 | Status sync and acceptance ledger (PR #2193) | Every admitted member landed | default | done |
 
 #### M68 outcome and lessons
 
