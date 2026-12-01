@@ -68,7 +68,11 @@ item: it sets the spec's Status cells, the README Status and the runtime and
 binding headers ("design" to shipped, checked by `check-repo.py --only
 design-headers`), records the open questions the milestone settled and its
 lessons, and confirms every landed or superseded item is closed in the
-tracker. The milestone closes only after that slice merges. Mid-milestone
+tracker. The milestone closes only after that slice merges. Before
+publishing a spec, its author compares every direction it gives for updating
+a published change (merge-up, rebase, force-push) with the backend's declared
+[update strategy](interfaces.md#rebase-update-from-base) (`merge` by default)
+and rewords any direction that contradicts it (#2080). Mid-milestone
 scope (a new sub-milestone or an added item) gets a one-row spec amendment in
 the next change that touches the spec, at the latest in the status-sync slice.
 Refreshing open items' criteria after an owner decision follows the
