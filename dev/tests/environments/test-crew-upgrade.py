@@ -469,6 +469,63 @@ class Upgrade(bootstrap_tests.Bootstrap):
                          [("upgrade-failed", "wait timed out: ben-7: harness mid-turn")])
         self.assertEqual(self.manifest.read_bytes(), before)
 
+    def reload_failure_run(self, reloads):
+        """The detached child on the real install path (this bundle as the fetched release; fetch re-enters it at the
+        requested tag), with reload() failing per `reloads`; returns (exit, reload calls, fetch versions)."""
+        bootstrap = cli.commands()["bootstrap"]
+        values, _ = cli.crew_render.resolve(self.project, None)
+        fetched = []
+
+        def fetch(a):
+            fetched.append((a.version, a.follow))
+            (self.bundle / "VERSION").write_text(a.version + "\n")
+            return upgrade.run(Namespace(**{**vars(a), "version": None, "detached": False}))
+        args = self.detached_args(harness=None, proposal=None, runtime=None, flavor=None)
+        with mock.patch.dict(os.environ, self.env), \
+                mock.patch.object(upgrade, "profile", return_value=(values, "session", self.state)), \
+                mock.patch.object(upgrade, "require_ownership", return_value=True), \
+                mock.patch.object(upgrade, "unquiet", return_value=None), \
+                mock.patch.object(upgrade, "busy", return_value=None), \
+                mock.patch.object(cli.commands()["poll"], "running_version", return_value="v2.1.0"), \
+                mock.patch.object(bootstrap, "ROOT", self.bundle.resolve()), \
+                mock.patch.object(bootstrap, "fetch", side_effect=fetch), \
+                mock.patch.object(upgrade, "reload", side_effect=reloads) as reload, \
+                mock.patch.object(cli.commands()["down"], "stop_watcher", return_value=None), \
+                mock.patch.object(cli.commands()["up"], "watcher"):
+            code = upgrade.run(args)
+        self.assertNotIn(upgrade.RELOAD_ENV, os.environ)
+        self.assertFalse((Path(self.state) / "wake/upgrade.hold").exists())
+        return code, reload.call_count, fetched
+
+    def test_failed_reload_retry_reloads_instead_of_no_changes(self):  # #2185 R1
+        code, reloads, fetched = self.reload_failure_run([RuntimeError("reload failed"), None])
+        self.assertEqual((code, reloads), (0, 2))  # the retry reloads the written install, never `no changes`
+        self.assertEqual(json.loads(self.manifest.read_text())["tag"], "v2.2.0")
+        self.assertEqual([(r["event"], r["refs"]) for r in self.queued()], [("upgrade-done", ["v2.1.0", "v2.2.0"])])
+        self.assertEqual(fetched, [("v2.2.0", False), ("v2.2.0", False)])
+
+    def test_failed_reload_twice_rolls_back_and_reports(self):  # #2185 R1
+        code, reloads, fetched = self.reload_failure_run(RuntimeError("reload failed"))
+        self.assertEqual((code, reloads), (1, 3))  # two attempts, then the rollback's reload
+        self.assertEqual(fetched, [("v2.2.0", False), ("v2.2.0", False), ("v2.1.0", False)])
+        self.assertEqual(json.loads(self.manifest.read_text())["tag"], "v2.1.0")
+        (rec,) = self.queued()  # never upgrade-done
+        self.assertEqual((rec["event"], rec["install"], rec["problem"]), ("upgrade-failed", "unchanged", "upgrade exited 1"))
+
+    def test_detached_fetch_never_follows_other_projects(self):  # #2185 R2: one crew's apply touches only its own
+        bootstrap, install = cli.commands()["bootstrap"], cli.commands()["install"]
+        args = Namespace(version="v2.2.0", pre=False, org_profile=None, project=self.project, harness=None,
+                         proposal=None, runtime=None, flavor=None, dry_run=False, yes=True, smoke=False,
+                         cmd="upgrade", wait_timeout=5, timeout=1)
+        with mock.patch.object(bootstrap.crew_install, "fetch", return_value=("0" * 64, None, None)), \
+                mock.patch.object(bootstrap, "pack_pin"), \
+                mock.patch.object(bootstrap.subprocess, "run", return_value=Namespace(returncode=0)), \
+                mock.patch.object(install, "follow", return_value=0) as follow, mock.patch("builtins.print"):
+            self.assertEqual(bootstrap.fetch(Namespace(**vars(args), follow=False)), 0)
+            follow.assert_not_called()  # no other crew's project, releases/current unchanged
+            self.assertEqual(bootstrap.fetch(args), 0)  # an owner's upgrade keeps following (#1317)
+            follow.assert_called_once()
+
     def test_quiet_point_probes(self):  # #2171: pause, handoff, land lock, open cut, then busy windows
         values, _ = cli.crew_render.resolve(self.project, None)
         poll, lock = cli.commands()["poll"], cli.commands()["land-lock"]

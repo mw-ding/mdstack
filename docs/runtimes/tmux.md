@@ -1270,13 +1270,22 @@ so the window-0 restart does not kill it. The detached run writes
 admit nothing new. Bounded by `--wait-timeout`, it waits for a quiet point:
 no project pause, ownership `active` (no handoff), no land lock, no open
 release cut and every window idle (the in-flight probe above). It then runs
-the normal upgrade: verify, reload with the coordinator last, re-arm the
-watcher. It removes the hold on every exit path and queues `upgrade-done`
-with `from` and `to`, which the coordinator records on the control item. A
-failed fetch, verify or reload, or a wait timeout, leaves the install and
-`releases/current` untouched; the run retries once at the next quiet point,
-then queues `upgrade-failed` with the problem and the log path, and the
-coordinator escalates once. It touches only the crew's own state root.
+the normal upgrade for this crew only: verify, reload with the coordinator
+last, re-arm the watcher. It removes the hold on every exit path and queues
+`upgrade-done` with `from` and `to`, which the coordinator records on the
+control item. It touches only the crew's own state root: unlike an owner's
+`mdstack upgrade --version`, it upgrades no other project served by the same
+`releases/` directory and leaves `releases/current` (the owner launcher)
+where it was (#2097).
+
+A failed fetch or verify, or a wait timeout, leaves the install untouched.
+The run retries once at the next quiet point. An attempt that wrote the
+install but failed its reload makes the retry reload again rather than
+report `no changes`. After the second failure, an install left changed is
+rolled back to `from` the same way (fetch, install, reload). The run then
+queues `upgrade-failed` with the problem, `install` (`unchanged`, or the tag
+it was left at when the rollback failed) and the log path. The coordinator
+escalates once. `upgrade-done` is queued only after a reload succeeded.
 
 Create `crew:*` labels only with `mdstack doctor --fix`. Never make them by
 hand. `--fix` also resets a runbook label's color and description to the

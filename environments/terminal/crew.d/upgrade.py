@@ -22,8 +22,10 @@ registry targets are reported as drift and never overwritten.
 --detach (tmux, with --version and --yes; #2171) re-runs the upgrade in a new session logging to upgrade.log under the
 state root, so the window-0 restart cannot kill it. That run holds dispatch with wake/upgrade.hold, waits (bounded by
 --wait-timeout) for a quiet point (no pause, handoff, land lock, open release cut or busy window), upgrades, removes
-the hold on every exit path and queues `upgrade-done` for the coordinator; a failure or timeout retries once at the
-next quiet point, then queues `upgrade-failed` with the log.
+the hold on every exit path and queues `upgrade-done` for the coordinator. It upgrades only this crew: no other project
+under the releases directory, releases/current unchanged. A failure or timeout retries once at the next quiet point
+(after a written install whose reload failed, the retry reloads again: CREW_UPGRADE_RELOAD); after the second failure
+a changed install is rolled back to the running version, then `upgrade-failed` names the install left and the log.
 """
 import argparse
 from argparse import Namespace
@@ -41,6 +43,7 @@ from crew_shared import (
     receipts, require_ownership, role_notes, runs, stop_pane, tmux, unacked, wait_harness, window_env, work_context)
 
 QUIET_POLL = 2  # seconds between quiet-point probes of a detached upgrade (#2171)
+RELOAD_ENV = "CREW_UPGRADE_RELOAD"  # set by a detached retry: an unchanged install still reloads (#2185 R1)
 
 
 def register(sub):
@@ -122,29 +125,50 @@ def detach(args):
     return 0
 
 
+def installed_tag(state):
+    """The tag install.json records, or None."""
+    try:
+        return json.loads((Path(state) / "install.json").read_text()).get("tag")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def detached(args):
-    """The --detach child: hold dispatch (wake/upgrade.hold), wait for a quiet point, apply, and queue `upgrade-done`;
-    a failure or wait timeout retries once at the next quiet point, then queues `upgrade-failed` with the log. The hold
-    goes on every exit path."""
+    """The --detach child: hold dispatch (wake/upgrade.hold), wait for a quiet point, apply to this crew only (no
+    install.follow: another project or releases/current is never touched), and queue `upgrade-done`. A failure or wait
+    timeout retries once at the next quiet point; an attempt that wrote the install but failed its reload makes the
+    retry reload again rather than report `no changes`. After the second failure an install left changed is rolled
+    back to `from` the same way, then `upgrade-failed` names the install it left and the log. The hold goes on every
+    exit path."""
     values, session, state = profile(args, runtimes=("tmux",))
     source, target = commands()["poll"].running_version(), args.version
     hold = Path(state) / "wake" / "upgrade.hold"
     hold.parent.mkdir(parents=True, exist_ok=True)
     hold.write_text(json.dumps({"pid": os.getpid(), "from": source, "to": target}) + "\n")
+    before = installed_tag(state)
+    apply = lambda version: run(Namespace(**{**vars(args), "detached": False, "follow": False, "version": version}))
     try:
         for attempt in (1, 2):
             problem = settle(values, state, session, args.wait_timeout)
             if problem is None:
-                code = run(Namespace(**{**vars(args), "detached": False}))
+                if installed_tag(state) != before:
+                    os.environ[RELOAD_ENV] = "1"  # inherited by fetch's re-exec of the installed bundle
+                code = apply(target)
                 if code == 0:
                     notify(values, state, args.project, "upgrade-done", source, target)
                     return 0
                 problem = "upgrade exited %d" % code
             print("crew upgrade: attempt %d: %s" % (attempt, problem), flush=True)
+        if installed_tag(state) != before and commands()["poll"].release_version(source):
+            os.environ[RELOAD_ENV] = "1"
+            print("crew upgrade: rolling back to %s" % source, flush=True)
+            apply(source)
+        left = installed_tag(state)
         notify(values, state, args.project, "upgrade-failed", source, target, problem=problem,
-               log=str(Path(state) / "upgrade.log"))
+               install="unchanged" if left == before else "left at %s" % left, log=str(Path(state) / "upgrade.log"))
         return 1
     finally:
+        os.environ.pop(RELOAD_ENV, None)
         hold.unlink(missing_ok=True)
 
 
@@ -332,6 +356,7 @@ def run(args):
             raise ValueError("install source changed to %s; this bundle was not fetched from it: run mdstack upgrade "
                              "--version <tag> to fetch and verify it" % " ".join(
                                  filter(None, (install.get("source", "github"), install.get("location")))))
+        installed = False
         with tempfile.TemporaryDirectory(prefix="crew-upgrade-") as tmp:
             argv = ["--project", args.project, "--out", tmp] + (["--org-profile", args.org_profile] if args.org_profile else [])
             if crew_render.main(argv):
@@ -347,9 +372,12 @@ def run(args):
                     and previous.get("pack") == bootstrap.pack_record(args.org_profile, args.project)
                     and (Path(state) / "config.toml").read_bytes() == bootstrap.profile_file(args.project).read_bytes()
                     and not launchers):
-                print("crew upgrade: no changes")
-                return 0
-            if bootstrap.run(Namespace(**{**vars(args), "dry_run": True})):
+                if not (session and os.environ.get(RELOAD_ENV)):
+                    print("crew upgrade: no changes")
+                    return 0
+                installed = True  # a detached retry after a failed reload: the install is current, reload again
+                print("crew upgrade: no changes; reloading after a failed reload", flush=True)
+            elif bootstrap.run(Namespace(**{**vars(args), "dry_run": True})):
                 return 1
             if args.dry_run:
                 for launcher, _ in launchers:
@@ -375,7 +403,7 @@ def run(args):
             if pid := commands()["down"].stop_watcher(state):  # it would re-exec on half-written code (#1346)
                 raise ValueError("the watcher (pid %s) is still armed; no install written" % (pid if pid > 0 else "unknown"))
             try:
-                if not require_ownership(values) or bootstrap.run(args):
+                if not require_ownership(values) or (not installed and bootstrap.run(args)):
                     return 1
                 reload(values, session, state, args, windows)
             finally:
