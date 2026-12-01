@@ -1023,7 +1023,8 @@ class PackOverlay(unittest.TestCase):
     def test_body_file_briefs_carry_the_simple_command_rule(self):  # #2166
         """Every tmux and session brief that names a body file location carries the body-file rule, leads and coordinator
         included, and no brief chains a heredoc with `rm`."""
-        rule = "never chain a heredoc, the post and `rm` in one command"
+        rule = ("write with the file-write tool, not a heredoc; post and `rm` its "
+                "literal path as separate simple commands")
         fence = re.compile(r"```[a-z]*\n(.*?)```", re.S)
         roles = {"runtime/builder.md", "runtime/reviewer.md", "runtime/synthesizer.md", "runtime/researcher.md"}
         must = {"tmux": roles | {"runtime/coordinator.md", "runtime/synthesizer-lead.md"}, "session": roles}
@@ -1039,7 +1040,7 @@ class PackOverlay(unittest.TestCase):
             for rel, text in briefs.items():
                 with self.subTest(runtime=runtime, brief=rel):
                     if rel in named:
-                        self.assertIn(rule, text)
+                        self.assertIn(rule, " ".join(text.split()))
                     for block in fence.findall(text) + text.split("\n\n"):
                         self.assertFalse("<<" in block and re.search(r"(?:^|[;&|]\s*)rm\s", block, re.M), block)
 

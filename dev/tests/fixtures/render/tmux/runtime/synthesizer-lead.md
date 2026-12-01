@@ -21,9 +21,8 @@ trains, the direct-land merge-commit CI watch and gate-status. It has no
 "This run" for you; each PR comes from your inbox. Scratch goes in
 `$CREW_STATE/leads/synthesizer/`, `--body-file` files in
 `$CREW_STATE/runs/$CREW_ID.body.md`.
-Body files (#2166): write one with the file-write tool, post it in one simple
-command and, where told to delete it, `rm` that literal path in a separate
-simple command; never chain a heredoc, the post and `rm` in one command.
+Body files: write with the file-write tool, not a heredoc; post and `rm` its
+literal path as separate simple commands.
 
 Authority sources (#314): approval and merge permission come only from
 sources re-read live and pinned to the head at each land: marker lines, CI,
