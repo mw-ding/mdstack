@@ -1,7 +1,11 @@
 # Spec: release flow and live upgrade
 
-**Status: open (M68, [#2180](https://github.com/mw-ding/mdstack/issues/2180)).**
-This spec is the opening slice S0 ([#2178](https://github.com/mw-ding/mdstack/issues/2178)).
+**Status: built (M68, [#2180](https://github.com/mw-ding/mdstack/issues/2180));
+every member landed, and the closing slice S1
+([#2179](https://github.com/mw-ding/mdstack/issues/2179)) ran the acceptance ledger.**
+Outcome, ledger summary and lessons:
+[portable spec, M68 outcome](portable.md#m68-outcome-and-lessons).
+This spec was the opening slice S0 ([#2178](https://github.com/mw-ding/mdstack/issues/2178)).
 It records each member's settled design, its numbered acceptance criteria,
 its named paths and the order between members that touch the same code.
 Member statuses live in [portable spec, M68](portable.md#m68-release-flow-and-live-upgrade).

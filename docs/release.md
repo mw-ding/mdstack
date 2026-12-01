@@ -3,9 +3,9 @@
 > - **Status:** partly built
 > - **Applies to:** `release.yml`, `scripts/changelog-cut.py`, `scripts/release-*.py`
 > - **Current rules:** release gate in the [gate registry](protocol.md#gate-registry)
-> - **Built:** [Steps](#steps), [Release gate](#release-gate), release on cut merge (#387) and R1.2–R1.4 (#217–#219); M54 [session-tooling helpers](#upstreaming-the-session-tooling) (PRs #1834, #1838, #1837)
+> - **Built:** [Steps](#steps), [Release gate](#release-gate), release on cut merge (#387) and R1.2–R1.4 (#217–#219); M54 [session-tooling helpers](#upstreaming-the-session-tooling) (PRs #1834, #1838, #1837); M68 cut publisher preflight (PR #2189) and the tmux Learn and Decide rows of the [Update path](#update-path) (PR #2185)
 > - **Design only:** The bootstrap-driven rows of the [Update path](#update-path) were not re-checked; treat them as unverified
-> - **Last checked:** M54 helper status 2026-11-13 at `73a23b5`; other release/update claims retain their prior scope
+> - **Last checked:** M68 preflight and live-upgrade rows 2026-12-01 at `87de073`; M54 helper status 2026-11-13 at `73a23b5`; other release/update claims retain their prior scope
 
 How a version of the [deliverables](deliverables.md) is cut, approved and
 published, how installed environments take it, and how to roll back
