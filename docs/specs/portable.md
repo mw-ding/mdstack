@@ -3955,6 +3955,29 @@ size was found only at fix time (M1). From the milestone itself:
 - A retry after a partial apply must not take a no-change fast path: U1
   round 1 reported success after a failed reload.
 
+### M69: multi-device crew fixes
+
+Opening #2206 (S0) and closing #2207 (S1) bookend
+[#2208](https://github.com/mw-ding/mdstack/issues/2208), under the
+[owner plan-ok](https://github.com/mw-ding/mdstack/issues/985#issuecomment-7465740448).
+Settled designs and numbered ACs with named tests live in
+[v8-multi-device-crew-fixes.md](v8-multi-device-crew-fixes.md).
+The #2206 scope amendments add R1, D1, A1 and W1. S0 is done effective on
+merge; all implementation members remain open until their own PRs land.
+S1 records the final acceptance ledger and lessons before closing M69.
+
+| ID | Issue | Scope | Depends on | Tier | Status |
+|---|---|---|---|---|---|
+| S0 | #2206 | Settled designs, member ACs and this status table | Owner plan-ok | default | done |
+| L1 | #2204 | Runner-session host-check login probes | #2206 | default | open |
+| P1 | #2205 | Ordered placement mode with least-loaded default | #2206 | default | open |
+| G1 | #2200 | Paused project permits coordinator turn end | #2206 | default | open |
+| R1 | #2209 | Remote ownership profile and heartbeat instructions | #2206 | default | open |
+| D1 | #2211 | Team docs opt-in and docs-log label | #2206 | default | open |
+| A1 | #2212 | Persistent-watcher-safe A26 baseline and real fixture test | #2206 | default | open |
+| W1 | #2213 | Guarded walkthrough cleanup, trust step and handoff field | #2206 | default | open |
+| S1 | #2207 | Status sync, acceptance ledger, lessons and tracker close | Every admitted member landed | default | open |
+
 ## 6. Decisions
 
 | Date | Decision | Source |
