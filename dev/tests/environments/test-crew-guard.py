@@ -39,6 +39,24 @@ class Guard(Base):
         os.remove(os.path.join(self.state, "asks", "42.json"))  # the coordinator closed the ask
         self.assertIsNone(self.guard())
 
+    def test_guard_allows_paused_project_without_watcher(self):
+        for record in ("runs/ben-7.json", "asks/42.json", "leads/ben.json"):
+            self.put(record, "{}")
+        self.put("wake/queue.jsonl", '{"reason": "status:"}\n')
+        self.put("pause.json", '{"since": "2026-12-12T00:00:00Z"}')
+        self.assertIsNone(self.guard())
+        os.remove(os.path.join(self.state, "pause.json"))
+        self.assertEqual(self.guard()["decision"], "block")
+
+    def test_guard_unreadable_pause_preserves_block(self):
+        self.put("runs/ben-7.json", "{}")
+        for pause in ("not json", "[]"):
+            self.put("pause.json", pause)
+            self.assertEqual(self.guard()["decision"], "block", pause)
+        os.remove(os.path.join(self.state, "pause.json"))
+        os.mkdir(os.path.join(self.state, "pause.json"))
+        self.assertEqual(self.guard()["decision"], "block")
+
     def test_guard_noop_outside_coordinator_window(self):
         self.put("runs/ben-7.json", "{}")
         for role in ["builder", "reviewer", "synthesizer", ""]:
