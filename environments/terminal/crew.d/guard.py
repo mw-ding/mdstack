@@ -1,7 +1,7 @@
 """`mdstack guard` is the coordinator's Claude Code turn-end guard (a no-op unless `CREW_ROLE=coordinator`): it
 blocks a stop while work is in flight (a run record in `runs/`, a non-empty `wake/queue.jsonl` or an open owner
 ask in `asks/<n>.json`) and no watcher is armed. A live watcher holding `wake/watcher.lock` whose PID file is missing gets
-a specific warning instead of a block (#399). Read-only ownership permits ending the turn; draining keeps the block until in-flight runs end.
+a specific warning instead of a block (#399). Read-only ownership or a readable project pause permits ending the turn; draining keeps the block until in-flight runs end.
 
 Usage: mdstack guard --state DIR   (Claude Code Stop hook, or the Codex notify recipe; reads the hook JSON on stdin)
 """
@@ -9,7 +9,7 @@ import fcntl
 import json
 import os
 import sys
-from crew_shared import crew_render, ownership
+from crew_shared import crew_render, ownership, paused
 
 WAKE = "wake: turn-end guard"  # the Codex notify recipe's fixed wake line (tmux.md mdstack guard)
 
@@ -49,6 +49,9 @@ def run(args):
         values, problems = crew_render.resolve(project, None)
         if problems or ownership(values) == "read-only":
             return 0
+    pause = paused(args.state)
+    if pause is not None and "unreadable" not in pause:
+        return 0
     try:
         hook = json.loads(sys.stdin.read())
         active = hook.get("stop_hook_active") is True or hook.get("input-messages", [])[-1:] == [WAKE]
