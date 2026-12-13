@@ -1,7 +1,7 @@
 ---
 type: fixed
 issue: 2209
-pr: TBD
+pr: 2220
 date: 2026-12-12
 box-skill: none
 ---
