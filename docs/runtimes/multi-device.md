@@ -208,7 +208,7 @@ person can take, exit 1 on any `fail`.
 | 3 | Runner | The runner service is up | Install or restart the user-level runner | none |
 | 4 | Host doctor | The host's own `mdstack doctor` checks (tools, Python, tmux, state root) | Its `--fix` | Its human steps |
 | 5 | Capabilities | Declared `os` and `arch` match; each device is present (device adapter TBD: `unverified` until one exists, as in [verification](../verification.md)) | none | Correct the profile |
-| 6 | Logins | `gh` holds each identity of the host's roles; each listed engine is logged in (harness adapter, [#177](https://github.com/mw-ding/mdstack/issues/177)) | none: never changes auth | Log in on the host |
+| 6 | Logins | `gh` holds each identity of the host's roles; the runner probes each listed engine in its account session through its harness adapter. A down runner or absent, stale or unreadable result is `unverified`, blocking readiness | none: never changes auth | Log in on the host only when the runner confirms a missing engine login; otherwise start the runner and retry |
 | 7 | Project mirror | The mirror exists, fetches, and has the default branch; builders' toolchain path exists | `mdstack host prepare` | Give the host's identity repo access |
 | 8 | Capacity | Free disk under `root` above a floor; live runs against `max_runs` | none | Free disk |
 
@@ -430,13 +430,18 @@ adds no verb: it backs `check`, `prepare`, `probe` and the runbook steps.
 | SSH listener (N4) | Read-only, as the runner account, which cannot see root's `sshd` by process: lists the TCP listeners on the SSH port the client resolved with `ssh -G` and sent in the call; `warn` on a wildcard or a non-private address. Never `fail` or `--fix`: N4 stays a human step | `netstat -an -p tcp` | `ss -Hltn` | As `linux`; the run's port publishing is checked by the lab, not the host |
 | Key line | Read-only. The crew key's `authorized_keys` line forces the entrypoint and carries `restrict` (plus `pty` only as [attach](#remote-acceptance-criteria-and-the-local-lab) allows); `warn` otherwise | Same | Same | Same |
 | Prerequisites | `python3` 3.11 or later, `git`, `tmux` and the service tool on the runner account's `PATH`, as check 4 | `launchctl` | `systemctl --user`, `loginctl` | A supervisor, named in the image spec |
-| Engine logins | Presence only, by the read-only status commands in [Login locations](#login-locations); never read, copied or moved ([#1281](https://github.com/mw-ding/mdstack/issues/1281) decision 5) | The runner runs in the account's `gui/<uid>` domain, so a login in the login keychain stays readable to its harness | Files under the home, or the Secret Service keyring when one runs | Synthetic logins in lab runs |
+| Engine logins | Runner-side presence probe, by the read-only status commands in [Login locations](#login-locations); only status returns. Unavailable results are `unverified`, never a human login request. Credentials are never read, copied or moved ([#1281](https://github.com/mw-ding/mdstack/issues/1281) decision 5) | The runner runs in the account's `gui/<uid>` domain, so a login in the login keychain stays readable to its harness | Files under the home, or the Secret Service keyring when one runs | Synthetic logins in lab runs |
 
 #### Login locations
 
-Check 6 runs each harness's own read-only status command as the runner
-account, in the runner's session, and reads only its exit and logged-in
-state. mdstack never opens a credential file or keychain item, never puts a
+Check 6 sends a fresh request naming the declared engines to the runner,
+which runs each harness's own read-only status command in its account
+session (`gui/<uid>` on macOS), rather than the SSH entrypoint's process.
+The result is bound to that request and engine list and contains only
+logged-in booleans. A down runner or absent, stale, unreadable or mismatched
+result reports `unverified`, blocking readiness; only a runner-confirmed
+missing login requests the human login step. mdstack never opens a
+credential file or keychain item, never puts a
 token in argv, a reply or a log, and never moves one between hosts. The
 locations below tell the owner where a host's login lives (the human step)
 and which session can see it.
