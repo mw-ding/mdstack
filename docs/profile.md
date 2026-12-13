@@ -722,6 +722,7 @@ needs = { devices = ["ios-simulator"] }
 | `hosts.<name>.connect.proxy` | string: an SSH `ProxyCommand` | none | Passed to `ssh -o ProxyCommand=` (directly, or through mosh's `--ssh` with `--experimental-remote-ip=remote`); `validate` refuses it with `et`, which reads it from the owner's SSH config |
 | `hosts.<name>.connect.options` | list of strings | `[]` | Fixed transport options, before any passed through on the command line |
 | `placement.hosts` | list of host names (non-empty), preferred first | the primary | Project affinity |
+| `placement.mode` | `least-loaded` or `ordered` | `least-loaded` | Choose the lowest live-runs/`max_runs` ratio, or fill the first eligible host in candidate order. Also accepted in a team file's `[team.placement]` |
 | `placement.rules` | array of tables: `role` and `needs` *required*, `pass` and `paths` optional | `[]` | Capability exceptions; first match wins |
 
 In a rule, `role` is `builder` or `reviewer`, `pass` is one of that role's

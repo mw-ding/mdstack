@@ -64,6 +64,45 @@ class Place(unittest.TestCase):
                     request("builder", "build", ["ios/a.swift"])):
             self.assertEqual(self.place(req)["placement"], "affinity", req)
 
+    def test_ordered_fills_first_host_and_falls_through(self):
+        values = dict(PROFILE, **{"placement.mode": "ordered"})
+        for role, pass_ in (("builder", "build"), ("reviewer", "review")):
+            for load in (0, 1, 3):
+                got = self.place(request(role, pass_), {"host-b": {"load": load}}, values)
+                self.assertEqual((got["host"], got["placement"]), ("host-b", "affinity"))
+            for facts, reason in (({"load": 4}, "at cap 4/4"), ({"reachable": False}, "unreachable"),
+                                  ({"ready": False}, "not ready")):
+                got = self.place(request(role, pass_), {"host-b": facts}, values)
+                self.assertEqual((got["host"], got["rejections"]), ("host-a", ["host-b: " + reason]))
+        engine_values = dict(values, **{"hosts.host-b.capabilities.engines": ["codex"]})
+        got = self.place(request(), values=engine_values)
+        self.assertEqual((got["host"], got["engine"], got["rejections"]),
+                         ("host-a", "claude-code", ["host-b: lists no claude-code"]))
+        role_values = dict(values, **{"hosts.host-b.roles": ["reviewer"]})
+        self.assertEqual(self.place(request(), values=role_values)["host"], "host-a")
+
+    def test_ordered_queue_override_capability_and_primary_roles_unchanged(self):
+        values = dict(PROFILE, **{"placement.mode": "ordered"})
+        got = self.place(request(), {"host-b": {"load": 4}, "host-a": {"reachable": False}}, values)
+        self.assertEqual(got, dict(result="queue", reason="host-b: at cap 4/4; host-a: unreachable"))
+        for facts in ({}, {"host-a": {"load": 2}}, {"host-a": {"ready": False}}):
+            self.assertEqual(self.place(request(host="host-a"), facts, values),
+                             self.place(request(host="host-a"), facts))
+        for role in ("coordinator", "researcher", "synthesizer"):
+            self.assertEqual(self.place(request(role, "land"), values=values), self.place(request(role, "land")))
+        # Capability candidates keep affinity order, then the remaining hosts by name.
+        values = dict(values, **{"placement.rules": [{"role": "reviewer", "needs": {"os": "macos"}}]})
+        got = self.place(request("reviewer", "validate"), {"host-a": {"load": 1}}, values)
+        self.assertEqual((got["host"], got["placement"]), ("host-a", "capability"))
+        got = self.place(request("reviewer", "validate"), {"host-a": {"load": 2}}, values)
+        self.assertEqual((got["host"], got["placement"]), ("host-c", "capability"))
+
+    def test_explicit_least_loaded_matches_default(self):
+        values = dict(PROFILE, **{"placement.mode": "least-loaded"})
+        for load in range(5):
+            facts = {"host-b": {"load": load}}
+            self.assertEqual(self.place(request(), facts, values), self.place(request(), facts))
+
     def test_roles_exclusion_drops_a_host(self):
         values = dict(PROFILE, **{"placement.hosts": ["host-c", "host-a"]})
         self.assertEqual(self.place(request(), values=values)["host"], "host-a")
