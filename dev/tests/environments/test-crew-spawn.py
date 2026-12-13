@@ -28,7 +28,15 @@ import unittest
 from unittest import mock
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # dev/tests/: crew_testlib
-from crew_testlib import CREW, KillLandedBase, LivenessBase, SECRET, SpawnBase
+from crew_testlib import CREW, KillLandedBase, LivenessBase, SECRET, SpawnBase, render_template
+
+
+def real_builder_brief(case):
+    """Exercise the heartbeat policy from the production renderer rather than the minimal spawn fixture."""
+    text, problems = render_template(case.project, "runtime/builder.md")
+    case.assertEqual(problems, [])
+    with open(os.path.join(case.state, "render", "briefs", "builder.md"), "w") as f:
+        f.write(text)
 
 
 class Spawn(SpawnBase):
@@ -209,6 +217,7 @@ class Spawn(SpawnBase):
             self.assertFalse(os.path.exists(os.path.join(self.state, "runs", "ben-7.json")))
 
     def test_no_runtime_notes_leaves_brief_unchanged(self):
+        real_builder_brief(self)
         r = self.spawn("builder", "--issue", "7")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         rec = self.record("ben-7")
@@ -218,6 +227,7 @@ class Spawn(SpawnBase):
                 ("Base", rec["head"]), ("Engine", "codex gpt-6.1-sol medium"), ("Claim", rec["claim"])])
         with open(os.path.join(self.state, "runs", "ben-7.brief.md")) as f:
             self.assertEqual(f.read(), expected)
+        self.assertIn('$CREW_BIN action heartbeat', expected)
 
     def test_profile_sandbox_env_reaches_every_role_and_env_wins(self):
         with open(self.project) as f:
@@ -1155,6 +1165,7 @@ class RemoteRun(KillLandedBase):  # #345: spawn, kill, restart, down and status 
             json.dump(tmux, f)
 
     def test_spawn_on_the_host_with_its_brief(self):
+        real_builder_brief(self)
         r = self.spawn("builder", "--issue", "7")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("started ben-7 (on host-b, claude-code", r.stdout)
@@ -1165,7 +1176,12 @@ class RemoteRun(KillLandedBase):  # #345: spawn, kill, restart, down and status 
         self.assertEqual(self.host_windows(), {"0": "runner", "1": "acme__widgets/ben-7"})
         self.assertTrue(os.path.exists(os.path.join(self.state, "claims", "builder-issue7")))
         with open(os.path.join(self.root, "state", "acme__widgets", "runs", "ben-7.brief.md")) as f:
-            self.assertIn("- Worktree: %s" % self.wt, f.read())
+            brief = f.read()
+        self.assertIn("- Worktree: %s" % self.wt, brief)
+        self.assertNotIn('$CREW_BIN action heartbeat', brief)
+        self.assertIn("claim is primary-owned", brief)
+        self.assertIn("pull and probe", brief)
+        self.assertIn("Never start a background loop", brief)
         self.assertIn("alive", self.crew("status", "--project", self.project).stdout.splitlines()[-1].split())
 
     def test_spawn_boundary_refreshes_a_heartbeat_aged_by_a_slow_setup(self):  # #1659

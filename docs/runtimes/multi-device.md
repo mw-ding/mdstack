@@ -386,9 +386,15 @@ its host's probe in `mdstack status`. Its status lines, wakes and
 `mdstack send` are [below](#remote-wakes-and-messages); the watcher still
 queues no liveness wake for it. Attach and logs are built
 ([observability](#observability), #348), and so is [partition
-handling](#failure-and-partition) (#347). The window gets no `CREW_PROJECT` there, so
-the brief's `mdstack ownership` and `action heartbeat` steps do not run
-there yet (a follow-up). Worktrees
+handling](#failure-and-partition) (#347). Spawn writes a validated project
+profile under the run's host state and sets `CREW_PROJECT` to it. It carries
+the resolved repo/control item, authorized identities and owning runtime name
+and instance, with host-local state paths and no credentials or primary
+filesystem dependencies. `mdstack ownership` re-reads the live control item
+before each push, post, label and land; moved or unreadable ownership refuses.
+Remote builder briefs omit the claim heartbeat command because the claim
+stays on the primary; status and liveness use the existing pull and probe
+path. Local heartbeat instructions stay unchanged. Worktrees
 come from a `--mirror` clone, so they have no `refs/remotes/origin/*`; spawn
 turns `remote.origin.mirror` off so a run can push a refspec.
 

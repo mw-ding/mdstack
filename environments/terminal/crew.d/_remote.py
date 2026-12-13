@@ -58,7 +58,8 @@ def spawn(values, state, name, rec, brief, worktree=None, ref=None):
     review files; with no worktree, relaunch the kept run in its own worktree with this brief."""
     with open(brief, encoding="utf-8") as f:
         fields = dict(window=name, role=rec["role"], engine=rec["engine"], model=rec["model"], effort=rec["effort"],
-                      permission_mode=values["runtime.options.permission_mode"], brief=f.read(),
+                      permission_mode=values["runtime.options.permission_mode"], brief=remote_brief(f.read()),
+                      ownership=ownership_profile(values),
                       identity=values["identities.%s.gh_user" % rec["role"]])
     if worktree is None:
         return call(values, rec["host"], "spawn", relaunch=True, **fields)
@@ -69,6 +70,21 @@ def spawn(values, state, name, rec, brief, worktree=None, ref=None):
                 verdicts[n] = f.read()
     return call(values, rec["host"], "spawn", worktree_path="wt/" + worktree, sha=rec["head"], ref=ref,
                 verdicts=verdicts, **fields)
+
+
+def ownership_profile(values):
+    """Only resolved ownership inputs cross the wire; no primary paths, bindings or credentials."""
+    keys = {"repo.owner", "repo.name", "repo.default_branch", "repo.control_item",
+            "runtime.name", "runtime.instance", "identities.owners"}
+    return {k: v for k, v in values.items() if k in keys or k.startswith("identities.") and k.endswith(".gh_user")}
+
+
+def remote_brief(text):
+    """The claim remains on the primary; remote liveness uses pull/probe, including on relaunch."""
+    return re.sub(r"(?m)^3\. Run `\$CREW_BIN action heartbeat`.*?(?=^   Never start a background loop)",
+                  "3. The claim is primary-owned: do not edit it on this host. Remote status\n"
+                  "   and liveness are collected by the primary's existing pull and probe path;\n"
+                  "   no claim heartbeat command runs here.\n", text, flags=re.S)
 
 
 def probe(values, name, rec):

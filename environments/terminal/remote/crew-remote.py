@@ -738,10 +738,49 @@ def stop(pid, grace=2.0):
     return pgid
 
 
+def ownership_profile(request, root, state):
+    """Write a validated, host-local profile, never an ownership verdict. The CLI reads GitHub live."""
+    inputs = request.get("ownership")
+    required = {"repo.owner", "repo.name", "repo.default_branch", "runtime.name", "identities.owners"}
+    allowed = required | {"repo.control_item", "runtime.instance"}
+    if not isinstance(inputs, dict) or not required <= inputs.keys() or any(
+            k not in allowed and not re.fullmatch(r"identities\.[a-z][a-z-]*\.gh_user", k) for k in inputs):
+        return None, "spawn needs resolved ownership inputs"
+    if not all(isinstance(inputs[k], str) for k in ("repo.owner", "repo.name")) or \
+            inputs["repo.owner"] + "__" + inputs["repo.name"] != request["project"]:
+        return None, "ownership project mismatch"
+    tables = {}
+    for key, value in inputs.items():
+        table, leaf = key.rsplit(".", 1)
+        tables.setdefault(table, {})[leaf] = value
+    tables["paths"] = dict(state_dir=os.path.join(root, "state"), worktree_root=os.path.join(root, "wt"),
+                           mdstack=ROOT)
+    path = os.path.join(state, "runs", request["window"] + ".project.toml")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        with open(path + ".tmp", "w", encoding="utf-8") as f:
+            for table, fields in tables.items():
+                f.write("[" + ".".join(json.dumps(part) for part in table.split(".")) + "]\n")
+                for key, value in fields.items():
+                    f.write(json.dumps(key) + " = " + json.dumps(value) + "\n")
+        spec = importlib.util.spec_from_file_location("remote_profile", os.path.join(ROOT, "core", "crew-render.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _, problems = module.resolve(path + ".tmp", None)
+        if problems:
+            return None, "invalid ownership profile: " + "; ".join(problems)
+        os.replace(path + ".tmp", path)
+    finally:
+        if os.path.exists(path + ".tmp"):
+            os.remove(path + ".tmp")
+    return path, None
+
+
 def spawn_verb(request, root):
     """Start a role run in the runner's tmux session, so it outlives this call: fetch `ref` into the mirror (it must
     be `sha`), add a detached worktree at wt/<name>, write the brief and the PR's review files, launch the engine's
-    harness. `relaunch` restarts a kept run in its own worktree with a fresh brief. Never a second window."""
+    harness. Resolved `ownership` inputs become the host-local CREW_PROJECT profile, not a cached permission.
+    `relaunch` restarts a kept run in its own worktree with a fresh brief/profile. Never a second window."""
     found = run_record(request, root)
     if isinstance(found, str):
         return dict(result="refused", reason="spawn " + found)
@@ -804,11 +843,15 @@ def spawn_verb(request, root):
         for name, text in verdicts.items():
             with open(os.path.join(state, "verdicts", name), "w", encoding="utf-8") as f:
                 f.write(text)
+    project, refusal = ownership_profile(request, root, state)
+    if refusal:
+        return dict(result="refused", reason=refusal)
     rec.update({k: request[k] for k in ("role", "engine", "model", "effort", "permission_mode", "identity")})
     brief = os.path.join(state, "runs", window + ".brief.md")
     with open(brief, "w", encoding="utf-8") as f:
         f.write(request["brief"])
     env = {"CREW_ROLE": rec["role"], "CREW_ID": window, "CREW_STATE": state, "CREW_BRIEF": brief,
+           "CREW_PROJECT": project,
            "CREW_BIN": os.path.join(ROOT, "cli", "mdstack"), "CREW_IDENTITY": rec["identity"],
            "CREW_STATUS": os.path.join(state, "status", window + ".status"),
            "CREW_INBOX": os.path.join(state, "inbox", window + ".jsonl")}
@@ -886,7 +929,8 @@ def kill_verb(request, root):
     window = request["window"]
     if rec.get("copy_claim"):  # the run is gone: its holder releases the working-copy claim (#391)
         copy_claim().release(rec["copy_claim"], state, window)
-    for p in (path, os.path.join(state, "runs", window + ".brief.md"), os.path.join(state, "status", window + ".status"),
+    for p in (path, os.path.join(state, "runs", window + ".brief.md"),
+              os.path.join(state, "runs", window + ".project.toml"), os.path.join(state, "status", window + ".status"),
               os.path.join(state, "inbox", window + ".jsonl")):
         if os.path.exists(p):
             os.remove(p)
