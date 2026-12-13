@@ -827,7 +827,11 @@ Moved to [Team files](configuration/team-files.md):
 [schema and example](configuration/team-files.md#schema-and-example) (the
 team file's location and name, the optional `team.name`, the `[team]` tables with the `pack`,
 `personas` and `accounts` shorthands, the `[repos.<name>]` allowlist and its
-refusals, and an example with two repo sections),
+refusals, and an example with two repo sections). The docs pass opt-in
+goes in `[team.docs]` (team-wide) and/or a per-repo `docs` table in
+`[repos.<name>]`, which overrides it key by key. Both take the same keys and
+defaults as [`[docs]`](#docs) and resolve to `docs.*` for the selected repo;
+a top-level `[docs]` in a team file fails. See also
 [resolution and the team instance](configuration/team-files.md#resolution-and-team-instance)
 (project references, clone location, the shared state root and session, and
 `mdstack up --team`), and the migration below.

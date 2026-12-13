@@ -1382,7 +1382,7 @@ def fold_manifests(merged, prov, files, err, external=None, land=None, strategy=
 # --- team files (#634): <config-home>/teams/<team>.toml, a [team] table plus one small [repos.<name>] per repo. ---
 # Profile tables a team holds; a repo section may set only REPO_KEYS (key -> dotted profile key).
 TEAM_TABLES = ["runtime", "backends", "identities", "engines", "paths", "hosts", "placement", "sensitive", "spec",
-               "tools", "size_budget", "builder", "flavor", "report"]
+               "tools", "size_budget", "builder", "flavor", "report", "docs"]
 REPO_KEYS = dict({"default_branch": "repo.default_branch", "precheck": "builder.precheck", "sensitive": "sensitive.paths",
                   "spec": "spec.paths", "checkout": "paths.checkout",  # checkout: the repo's clone (#1287)
                   # closed project keys (team §9.8); flavor is a table with only name, checked in team_layers
@@ -1475,6 +1475,8 @@ def team_layers(data, file, repo, err):
         elif key == "flavor":
             mine["flavor"] = check_table(lambda k, reason: err("team", "repos.%s.%s" % (repo, k), reason), "flavor",
                                          value, {"name": (str, REQUIRED)})
+        elif key == "docs":  # per-repo docs pass opt-in, merged over [team.docs] and checked as [docs] (#2211)
+            mine["docs"] = copy.deepcopy(value)
         elif key in REPO_KEYS:
             table, _, leaf = REPO_KEYS[key].rpartition(".")
             node = mine
@@ -1482,7 +1484,7 @@ def team_layers(data, file, repo, err):
                 node = node.setdefault(part, {})
             node[leaf] = copy.deepcopy(value)
         else:
-            err("team", "repos.%s.%s" % (repo, key), "not allowed in a repo section (team-only; allowed: repo, %s)"
+            err("team", "repos.%s.%s" % (repo, key), "not allowed in a repo section (team-only; allowed: repo, docs, %s)"
                 % ", ".join(REPO_KEYS))
     if "repo" not in section:
         err("team", "repos.%s.repo" % repo, "missing required key")
