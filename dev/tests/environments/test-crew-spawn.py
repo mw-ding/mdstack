@@ -483,11 +483,13 @@ class Spawn(SpawnBase):
             f.write('[team]\nname = "eng"\n' + team +
                     '\n[team.docs]\nenabled = true\n'
                     '\n[repos.widgets]\nrepo = "acme/widgets"\ncheckout = %s\n' % json.dumps(self.project_dir))
-        self.state = os.path.join(self.state, "eng", "acme__widgets")
+        self.state = os.path.join(self.tmp, "state", "eng", "acme__widgets")
+        self.assertEqual(self.up().returncode, 0)
         r = self.spawn("researcher", "--docs-pass")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(self.windows()[0][self.windows()[0].index("-n") + 1], "riley-docs")
-        self.assertTrue(self.record("riley-docs")["args"]["docs_pass"])
+        name = "riley-docs-acme__widgets"
+        self.assertEqual(self.windows()[0][self.windows()[0].index("-n") + 1], name)
+        self.assertTrue(self.record(name)["args"]["docs_pass"])
 
     def test_researcher_docs_pass_spawns_a_window_naming_the_scans(self):  # #1026
         with open(self.project, "a") as f:
