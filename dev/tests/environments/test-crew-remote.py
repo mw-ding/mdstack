@@ -894,6 +894,9 @@ class RunBase(Mirror):
         request = dict(project="acme__widgets", window="ben-7", primary="host-a", role="builder",
                        engine="claude-code", model="opus", effort="high", permission_mode="bypass",
                        identity="acme-bot", brief="# Brief\n", worktree_path="wt/" + os.path.basename(self.wt),
+                       ownership={"repo.owner": "acme", "repo.name": "widgets", "repo.default_branch": "main",
+                                  "repo.control_item": 99, "runtime.name": "tmux", "runtime.instance": "primary",
+                                  "identities.owners": ["acme-owner"], "identities.coordinator.gh_user": "acme-bot"},
                        sha=self.sha, ref="refs/heads/main", verdicts={"pr9-%s-r1-review.md" % self.sha[:7]: "review\n"})
         return remote.call("host-b", "spawn", request_id=request_id, **dict(request, **fields))
 
@@ -911,6 +914,53 @@ class RunBase(Mirror):
 
 class RunLifecycle(RunBase):
     """#345: spawn, probe and kill a role run in the runner's session; the worktree guards hold on the host."""
+    def test_spawn_ownership_reads_live_control_item(self):
+        self.assertEqual(self.spawn()["result"], "ok")
+        with open(os.environ["FAKE_TMUX_LOG"]) as f:
+            (launch,) = [json.loads(line) for line in f if '"new-window"' in line]
+        env = dict(a.split("=", 1) for a in launch if a.startswith("CREW_"))
+        project = env["CREW_PROJECT"]
+        self.assertTrue(project.startswith(self.state + os.sep))
+        with open(project) as f:
+            profile = f.read()
+        self.assertIn(json.dumps(os.path.join(self.root, "state")), profile)
+        gh = os.path.join(self.bin, "gh")
+        comments = os.path.join(self.tmp, "control.json")
+        with open(gh, "w") as f:
+            f.write("#!/usr/bin/env python3\nimport sys\n"
+                    "assert sys.argv[1:] == ['api', '--paginate', '--slurp', 'repos/acme/widgets/issues/99/comments']\n"
+                    "print(open(%r).read())\n" % comments)
+        os.chmod(gh, 0o755)
+
+        def marker(state, from_, to, handoff="20261212-abcdef"):
+            return dict(user=dict(login="acme-bot"), body=(
+                "<!-- crew:v1 role=coordinator pass=handoff handoff=%s state=%s from=%s to=%s "
+                "cmd-id=fixture sha=%s round=n/a verdict=n/a -->" % (handoff, state, from_, to, "1" * 40)))
+
+        claimed = marker("claimed", "none", "tmux@primary")
+        moved = [claimed, marker("draining", "tmux@primary", "session@other"),
+                 marker("offered", "tmux@primary", "session@other"),
+                 marker("acked", "tmux@primary", "session@other")]
+        for label, posts, code in (("handoff refuses", moved, 1), ("owner permits", [claimed], 0),
+                                   ("unreadable refuses", None, 1)):
+            with open(comments, "w") as f:
+                f.write(json.dumps([posts]) if posts is not None else "unreadable")
+            result = subprocess.run([os.path.join(remote.ROOT, "cli", "mdstack"), "ownership", "--project", project,
+                                     "--action", "write"], capture_output=True, text=True,
+                                    env=dict(os.environ, **env))
+            self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+            self.assertEqual(result.stderr, "")
+            self.assertEqual(result.stdout, "crew: ownership: read-only; refusing write\n" if code else "")
+            print("remote ownership %s: exit %d; stdout=%r; stderr=%r" % (
+                label, result.returncode, result.stdout, result.stderr))
+
+    def test_spawn_requires_valid_ownership_profile(self):
+        for inputs in (None, {}, {"repo.owner": "other"}):
+            self.assertEqual(self.spawn(ownership=inputs)["result"], "refused")
+            self.assertEqual(self.kill(discard=True)["result"], "ok")
+        self.assertEqual(self.windows(), {"0": "runner"})
+        self.assertEqual(self.spawn()["result"], "ok")
+
     def test_spawn_starts_in_the_runner_session_once(self):
         reply = self.spawn("spawn-1")
         self.assertEqual((reply["result"], reply["worktree"], reply["pane_pid"]), ("ok", self.wt, str(self.pid)))
@@ -952,6 +1002,8 @@ class RunLifecycle(RunBase):
         """#738: the execution host's euid decides, never the primary's; nothing starts on refusal."""
         request = dict(project="acme__widgets", window="ben-7", primary="host-a", role="builder", engine="claude-code",
                        model="opus", effort="high", permission_mode="bypass", identity="acme-bot", brief="# Brief\n",
+                       ownership={"repo.owner": "acme", "repo.name": "widgets", "repo.default_branch": "main",
+                                  "runtime.name": "tmux", "identities.owners": ["acme-owner"]},
                        worktree_path="wt/" + os.path.basename(self.wt), sha=self.sha, ref="refs/heads/main", verdicts={})
         with mock.patch.object(remote.os, "geteuid", return_value=0):
             reply = remote.spawn_verb(request, self.root)
