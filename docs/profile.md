@@ -826,7 +826,9 @@ Moved to [Team files](configuration/team-files.md):
 [schema and example](configuration/team-files.md#schema-and-example) (the
 team file's location and name, the optional `team.name`, the `[team]` tables with the `pack`,
 `personas` and `accounts` shorthands, the `[repos.<name>]` allowlist and its
-refusals, and an example with two repo sections),
+refusals, and an example with two repo sections). `[team.docs]` accepts the
+same keys and defaults as [`[docs]`](#docs), resolving to `docs.*` for each
+selected repo. See also
 [resolution and the team instance](configuration/team-files.md#resolution-and-team-instance)
 (project references, clone location, the shared state root and session, and
 `mdstack up --team`), and the migration below.

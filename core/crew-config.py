@@ -1380,7 +1380,7 @@ def fold_manifests(merged, prov, files, err, external=None, land=None, strategy=
 # --- team files (#634): <config-home>/teams/<team>.toml, a [team] table plus one small [repos.<name>] per repo. ---
 # Profile tables a team holds; a repo section may set only REPO_KEYS (key -> dotted profile key).
 TEAM_TABLES = ["runtime", "backends", "identities", "engines", "paths", "hosts", "placement", "sensitive", "spec",
-               "tools", "size_budget", "builder", "flavor", "report"]
+               "tools", "size_budget", "builder", "flavor", "report", "docs"]
 REPO_KEYS = dict({"default_branch": "repo.default_branch", "precheck": "builder.precheck", "sensitive": "sensitive.paths",
                   "spec": "spec.paths", "checkout": "paths.checkout",  # checkout: the repo's clone (#1287)
                   # closed project keys (team §9.8); flavor is a table with only name, checked in team_layers

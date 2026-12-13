@@ -29,8 +29,12 @@ first.
 
 - `[team]` holds the optional `name` and every team-only table, in the shape described above:
   `runtime`, `backends`, `identities`, `engines`, `paths`, `flavor`,
-  `hosts`, `placement`, `tools`, `size_budget`, `builder`, `sensitive` and
-  `spec`.
+  `hosts`, `placement`, `tools`, `size_budget`, `builder`, `sensitive`,
+  `spec` and `docs`. `[team.docs]` uses the same closed schema and defaults
+  as a project profile's [`[docs]`](../profile.md#docs) table and resolves
+  to `docs.*` for each selected repo. Set `enabled = true` there to opt in
+  to docs passes team-wide; when `repos` is omitted it defaults to the
+  selected repo. Top-level `[docs]` and per-repo `docs` keys are not accepted.
   Three shorthands fill those tables, and explicit keys win over them:
   `pack = "<backend>"` names the backend for every concern the team leaves
   unset; `personas = { <role> = "<Name>" }` sets `identities.<role>.name`;

@@ -1374,6 +1374,32 @@ precheck = { enabled = true, lint = "make lint" }
 
 
 class TeamFileTest(unittest.TestCase):
+    def test_team_docs_matches_project_profile(self):
+        docs = 'enabled = true\ninterval_days = 3\nhomes = { specs = "design" }\n'
+        for repo in ("widgets", "gadgets"):
+            merged, prov, problems, _ = self.resolve(TEAM + '\n[team.docs]\n' + docs, "#" + repo)
+            self.assertEqual(problems, [])
+            with tempfile.TemporaryDirectory() as d:
+                project = os.path.join(d, "project.toml")
+                with open(project, "w") as f:
+                    f.write(VALID.replace('name = "widgets"', 'name = "%s"' % repo) + '\n[docs]\n' + docs)
+                solo, _, errors, _ = cc.resolve_profile(project)
+            self.assertEqual(errors, [])
+            self.assertEqual(merged["docs"], solo["docs"])
+            self.assertEqual(prov["docs.enabled"], "team")
+            self.assertEqual(merged["docs"]["repos"], ["acme/" + repo])
+        explicit = TEAM + '\n[team.docs]\nenabled = true\nrepos = ["acme/widgets", "acme/gadgets"]\n'
+        self.assertEqual(self.resolve(explicit, "#widgets")[0]["docs"]["repos"], ["acme/widgets", "acme/gadgets"])
+
+    def test_team_docs_rejects_unknown_keys_and_wrong_locations(self):
+        for extra, want in (
+                ('\n[team.docs]\nenabeld = true\n', 'docs.enabeld: unknown key'),
+                ('\n[team.docs.homes]\nunknown = "docs"\n', 'docs.homes.unknown: unknown key'),
+                ('\n[docs]\nenabled = true\n', 'docs: unknown key in a team file'),
+                ('\n[repos.widgets.docs]\nenabled = true\n', 'repos.widgets.docs: not allowed in a repo section')):
+            problems = self.resolve(TEAM + extra, "#widgets")[2]
+            self.assertTrue(any(want in p for p in problems), problems)
+
     def resolve(self, text, ref=""):
         """Resolve teams/ext.toml (plus #ref) with no default layer; return (merged, provenance, problems)."""
         with tempfile.TemporaryDirectory() as d:
