@@ -3979,7 +3979,7 @@ shown; none was dropped. The acceptance ledger and lessons are in
 | A1 | #2212 | Persistent-watcher-safe A26 baseline and real fixture test (PR #2219) | #2206 | default | done |
 | W1 | #2213 | Guarded walkthrough cleanup, trust step and handoff field (PR #2216) | #2206 | default | done |
 | K1 | #2210 | Claude Code run copy skips its added-folder prompt (PR #2225) | #2206 | default | done |
-| S1 | #2207 | Status sync, acceptance ledger, lessons and tracker close (PR TBD) | Every admitted member landed | default | done |
+| S1 | #2207 | Status sync, acceptance ledger, lessons and tracker close (PR #2227) | Every admitted member landed | default | done |
 
 #### M69 outcome and lessons
 
