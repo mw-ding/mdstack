@@ -115,6 +115,7 @@ needs = { devices = ["ios-simulator"] }
 | `hosts.<name>.toolchain_bin` | string: path on that host | none | `<toolchain-bin>` for builders there |
 | `hosts.<name>.connect` | `{ alias?, transport?, proxy?, options? }` | `ssh`, no alias | The owner's [`mdstack connect`](#connect-to-a-host) login; not crew traffic ([profile](../profile.md#hostsname-and-placement)) |
 | `placement.hosts` | non-empty list of host names, preferred first | the primary | Project affinity |
+| `placement.mode` | `least-loaded` or `ordered` | `least-loaded` | Lowest live-runs/`max_runs` ratio, or first eligible host in candidate order |
 | `placement.rules` | array of `{ role, pass?, paths?, needs }` | `[]` | Capability exceptions; first match wins; `needs` takes `os`, `arch`, `devices` |
 | `runtime.options.host_scan_interval` | integer ≥ 1 (seconds) | `15` | How often the watcher pulls each role host |
 
@@ -165,8 +166,10 @@ Steps:
    such engine, or no candidate: refuse with a `blocked:` line, which the
    coordinator escalates.
 6. Host: among candidates listing that engine that are ready, reachable and
-   below `max_runs`, the lowest ratio of live runs to `max_runs`; ties go by
-   candidate order.
+   below `max_runs`, `placement.mode = "least-loaded"` (the default) picks the
+   lowest ratio of live runs to `max_runs`; ties go by candidate order.
+   With `placement.mode = "ordered"`, pick the first eligible host in candidate
+   order, filling it to its cap before falling through to the next host.
 7. None: queue in `spawn-queue.jsonl` with one reason per host
    (`host-b: at cap 4/4; host-c: unreachable`). `mdstack dequeue` retries when
    a run closes and when a host turns ready or reachable.
