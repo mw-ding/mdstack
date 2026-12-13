@@ -6,6 +6,7 @@ No network or real host: a fake `ssh` on PATH either replies from the environmen
 locally (a simulated host), and a fake `tmux` holds the runner's session.
 """
 import base64
+import glob
 import hashlib
 import importlib.util
 import io
@@ -319,7 +320,7 @@ class Check(Mirror):
         rows = self.rows(reply)
         self.assertEqual(rows["tools"], ("ok", "git, tmux, gh, codex"))
         self.assertEqual(rows["project mirror"], ("fail", "acme__widgets has no main"))
-        self.assertEqual(rows["logins"], ("human", "not logged in: codex"))
+        self.assertEqual(rows["logins"], ("unverified", "engine logins unverified: codex"))
         self.assertEqual(rows["runner"], ("fail", "down"))
         self.assertEqual(rows["capacity"][0], "ok")
         self.assertEqual(remote.call("host-b", "prepare", project="acme__widgets", root=self.root)["result"], "ok")
@@ -327,7 +328,63 @@ class Check(Mirror):
         rows = self.rows(self.check(capabilities={}))
         self.assertEqual({k: v[0] for k, v in rows.items()},
                          dict.fromkeys(("tools", "project mirror", "logins", "runner", "capacity"), "ok"))
-        self.assertEqual(self.check()["projects"], ["acme__widgets"])
+        self.assertEqual(self.check(capabilities={})["projects"], ["acme__widgets"])
+
+    def test_runner_session_logins(self):
+        """The shipped runner and entrypoint see different fake macOS keychain sessions."""
+        for name, script in (("claude", '#!/bin/sh\necho secret-must-not-leak\n'
+                             '[ "$RUNNER_LOGIN" = yes ]\n'),
+                             ("gh", '#!/bin/sh\necho "Logged in to github.com account acme-b"\n')):
+            with open(os.path.join(self.bin, name), "w") as f:
+                f.write(script)
+            os.chmod(os.path.join(self.bin, name), 0o755)
+        self.assertNotEqual(remote.probe("claude", "auth", "status")[0], 0)
+        for logged_in, expected in (("yes", "ok"), ("no", "human")):
+            with self.subTest(logged_in=logged_in):
+                proc = subprocess.Popen([sys.executable, SCRIPT, "--root", self.root, "runner", "--interval", "1"],
+                                        env=dict(os.environ, RUNNER_LOGIN=logged_in),
+                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                try:
+                    deadline = time.monotonic() + 5
+                    while remote.runner_state(self.root) != "up" and time.monotonic() < deadline:
+                        time.sleep(0.05)
+                    # Real forced-command entrypoint: the runner-only environment is absent here.
+                    reply = self.check(capabilities={"engines": ["claude-code"]})
+                    self.assertEqual(self.rows(reply)["logins"][0], expected, reply)
+                    self.assertNotIn("secret-must-not-leak", json.dumps(reply))
+                    self.assertEqual(os.listdir(os.path.join(self.root, "login-probes")), [])
+                finally:
+                    proc.terminate()
+                    out, err = proc.communicate(timeout=5)
+                    self.assertEqual((out, err), ("", ""))
+                    os.unlink(os.path.join(self.root, "runner.json"))
+
+    def test_unavailable_and_invalid_login_results(self):
+        with mock.patch.object(remote, "runner_state", return_value="up"), \
+                mock.patch.object(remote, "LOGIN_TIMEOUT", 0.01):
+            self.assertIsNone(remote.runner_logins(self.root, ["claude-code"]))
+        for invalid in ("stale", "wrong-id", "wrong-engines", "unreadable", "missing-engine"):
+            def result(_):
+                directory = glob.glob(os.path.join(self.root, "login-probes", "*"))[0]
+                payload = dict(id=os.path.basename(directory), engines=["claude-code"], time=time.time(),
+                               statuses={"claude-code": True})
+                if invalid == "stale":
+                    payload["time"] = time.time() - 100
+                elif invalid == "wrong-id":
+                    payload["id"] = "other"
+                elif invalid == "wrong-engines":
+                    payload["engines"] = ["codex"]
+                elif invalid == "missing-engine":
+                    payload["statuses"] = {}
+                with open(os.path.join(directory, "result.json"), "w") as f:
+                    f.write("{" if invalid == "unreadable" else json.dumps(payload))
+            with self.subTest(invalid=invalid), mock.patch.object(remote, "runner_state", return_value="up"), \
+                    mock.patch.object(remote.time, "sleep", side_effect=result):
+                self.assertIsNone(remote.runner_logins(self.root, ["claude-code"]))
+        with mock.patch.object(remote, "runner_logins", return_value=None):
+            reply = remote.check_verb(dict(project="acme__widgets", default_branch="main",
+                                          capabilities={"engines": ["claude-code"]}), self.root)
+            self.assertEqual(self.rows(reply)["logins"][0], "unverified")
 
     def test_forge_less_login_toolchain_and_disk_fail(self):
         with open(os.path.join(self.bin, "gh"), "w") as f:

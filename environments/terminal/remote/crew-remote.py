@@ -48,6 +48,9 @@ prefix digest does not match, with the run's probe) and `send` (append a refs-on
 type the nudge `inbox: <id>` once, Enter retried only, no key into a dialog), #346.
 Run verbs on a run from another primary are refused. A retried request id returns its first reply. The runner keeps the host's crew tmux session
 alive, so runs outlive the SSH session, and writes runner.json under root as its heartbeat.
+Engine login checks use a per-check login-probes request/result exchange with that runner, which executes the
+harness status commands in its account session (gui/<uid> on macOS). Only booleans return; unavailable, stale
+or mismatched results report unverified, and a down runner never requests a human login on that evidence.
 """
 import argparse
 import base64
@@ -85,6 +88,7 @@ PREPARE_TIMEOUT = 600
 DISK_FLOOR = 1 << 30  # free bytes under root below which the capacity row fails
 LOGGED_IN = r"Logged in to \S+ (account|as) %s(\s|$)"  # a `gh auth status` line, as mdstack doctor reads it
 SESSION, INTERVAL = "crew-host", 30
+LOGIN_TIMEOUT = 40  # below the client's 45s call timeout; results belong to one check only
 UNAMES = {"Darwin": "macos", "Linux": "linux"}
 ADAPTERS = {"macos", "linux"}  # hostos/<os>.py
 SSH = ["ssh", "-F", "none", "-T", "-a", "-x", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
@@ -557,6 +561,75 @@ def row(status, check, detail, hint=None):
     return dict(status=status, check=check, detail=detail, **({"hint": hint} if hint else {}))
 
 
+def runner_logins(root, engines):
+    """Request engine status from the account session, never from the SSH process. None means unverified."""
+    if not engines:
+        return {}
+    if runner_state(root) != "up":
+        return None
+    queue = os.path.join(root, "login-probes")
+    ident = uuid.uuid4().hex
+    directory = os.path.join(queue, ident)
+    try:
+        os.makedirs(queue, exist_ok=True)
+        os.mkdir(directory)
+    except OSError:
+        return None
+    started = time.time()
+    try:
+        with open(os.path.join(directory, "request.tmp"), "w") as f:
+            json.dump(dict(id=ident, engines=engines, time=started), f)
+        os.replace(os.path.join(directory, "request.tmp"), os.path.join(directory, "request.json"))
+        deadline = time.monotonic() + LOGIN_TIMEOUT
+        while time.monotonic() < deadline:
+            try:
+                with open(os.path.join(directory, "result.json")) as f:
+                    result = json.load(f)
+                statuses = result["statuses"]
+                if result["id"] == ident and result["engines"] == engines and \
+                        started <= result["time"] <= time.time() and \
+                        time.time() - result["time"] <= LOGIN_TIMEOUT and \
+                        isinstance(statuses, dict) and set(statuses) == set(engines) and \
+                        all(type(value) is bool for value in statuses.values()):
+                    return statuses
+                return None
+            except FileNotFoundError:
+                time.sleep(0.1)
+            except (OSError, ValueError, KeyError, TypeError):
+                return None
+        return None
+    except OSError:
+        return None
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+def login_probes(root):
+    """Runner-only queue consumer: allow adapter engine ids, store booleans, discard command output."""
+    paths = glob.glob(os.path.join(root, "login-probes", "*", "request.json"))
+    if not paths:
+        return
+    harnesses = load_harnesses()
+    for path in paths:
+        directory = os.path.dirname(path)
+        if os.path.exists(os.path.join(directory, "result.json")):
+            continue
+        try:
+            with open(path) as f:
+                request = json.load(f)
+            engines = request["engines"]
+            if request["id"] != os.path.basename(directory) or not isinstance(engines, list) or \
+                    not all(isinstance(e, str) and e in harnesses.ENGINES for e in engines) or \
+                    not 0 <= time.time() - request["time"] <= LOGIN_TIMEOUT:
+                continue
+            statuses = {e: probe(*harnesses.login_status(e))[0] == 0 for e in engines}
+            with open(os.path.join(directory, "result.tmp"), "w") as f:
+                json.dump(dict(id=request["id"], engines=engines, time=time.time(), statuses=statuses), f)
+            os.replace(os.path.join(directory, "result.tmp"), os.path.join(directory, "result.json"))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # the caller may have timed out and removed its request
+
+
 def check_verb(request, root):
     """Host readiness for one project, read-only: rows tools, project mirror, logins, runner and capacity, the
     prepared projects (mirrors/) and the load (jobs still running). `fix` repairs nothing yet; hints name the step."""
@@ -589,8 +662,11 @@ def check_verb(request, root):
     else:
         users = sorted(set((request.get("identities") or {}).values()))
         absent = [u for u in users if not re.search(LOGGED_IN % re.escape(str(u)), out)]
-        absent += [e for e in engines if probe(*harnesses.login_status(e))[0]]
-        checks.append(row("human", "logins", "not logged in: " + ", ".join(absent), "log in on the host") if absent
+        statuses = runner_logins(root, engines)
+        absent += [e for e in engines if statuses is not None and not statuses[e]]
+        checks.append(row("unverified", "logins", "engine logins unverified: " + ", ".join(engines),
+                          "start the runner in the account session and retry") if statuses is None else
+                      row("human", "logins", "not logged in: " + ", ".join(absent), "log in on the host") if absent
                       else row("ok", "logins", "logged in: " + ", ".join(users + list(engines))))
     service = "; %s %s" % (adapter.NAME, adapter.status(run_probe, os.getuid())) if adapter else ""
     checks.append(row("ok", "runner", "up" + service) if runner_state(root) == "up" else
@@ -1017,9 +1093,13 @@ def runner(root, once=False, interval=INTERVAL):
         with open(os.path.join(root, "runner.json.tmp"), "w") as f:
             json.dump(dict(pid=os.getpid(), beat=time.time(), interval=interval, session=SESSION), f)
         os.replace(os.path.join(root, "runner.json.tmp"), os.path.join(root, "runner.json"))
+        login_probes(root)
         if once:
             return 0
-        time.sleep(interval)
+        deadline = time.monotonic() + interval
+        while time.monotonic() < deadline:
+            time.sleep(0.1)
+            login_probes(root)
 
 
 def ssh_argv(host, config=None):
