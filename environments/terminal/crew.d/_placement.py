@@ -84,5 +84,6 @@ def place(request, values, facts):
             eligible.append((f["load"] / cap, len(eligible), h))
     if not eligible:
         return dict(result="refuse" if kind == "override" else "queue", reason="; ".join(rejections))
-    return dict(result="place", host=min(eligible)[2], engine=engine[0], model=engine[1], placement=kind,
+    chosen = eligible[0] if values.get("placement.mode", "least-loaded") == "ordered" else min(eligible)
+    return dict(result="place", host=chosen[2], engine=engine[0], model=engine[1], placement=kind,
                 rejections=rejections)

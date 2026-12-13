@@ -477,8 +477,10 @@ def validate_hosts(profile, top, err):
         err("hosts", "expected exactly one host with primary = true, got %d" % len(primaries))
     if "placement" in top and "hosts" not in top:
         return err("placement", "needs a [hosts] table")
-    pl = check_table(err, "placement", top["placement"], {"hosts": ("list[str]", None), "rules": (list, None)}) \
+    pl = check_table(err, "placement", top["placement"], {"hosts": ("list[str]", None), "rules": (list, None),
+                                                      "mode": (str, "least-loaded")}) \
         if "placement" in top else {}
+    check_choice(err, "placement.mode", pl.get("mode"), ["least-loaded", "ordered"])
     affinity = pl.get("hosts", primaries[:1])
     for i, name in enumerate(pl.get("hosts", [])):
         if name not in hosts:
@@ -1817,6 +1819,9 @@ def resolve_profile(project, org_profile=None, pack_manifest=None, meta=None):
         if isinstance(triage, dict) and "repos" not in triage and isinstance(repo_table, dict) and \
                 {"owner", "name"} <= repo_table.keys():  # triage sweeps the project's own repo unless set (#748)
             triage["repos"], prov["triage.repos"] = ["%s/%s" % (repo_table["owner"], repo_table["name"])], "core"
+        placement = merged.get("placement")
+        if isinstance(placement, dict) and "mode" not in placement:
+            placement["mode"], prov["placement.mode"] = "least-loaded", "core"
         docs = merged.get("docs")
         if isinstance(docs, dict):  # [docs] defaults apply only when the table is present (#1024)
             for key, default in DOCS_DEFAULTS.items():

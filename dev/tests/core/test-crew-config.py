@@ -2395,6 +2395,29 @@ class HostInventoryTest(unittest.TestCase):
         doc = read(os.path.join(ROOT, "docs", "profile.md")).split("### `[hosts.<name>]` and `[placement]`", 1)[1]
         self.assertEqual(validate(VALID + re.search(r"```toml\n(.*?)```", doc, re.S).group(1)), OK)
 
+    def test_placement_mode_cli_project_and_team(self):
+        # Exercise the shipped entry point: both profile forms refuse unsupported modes.
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "crew.toml")
+            for team in (False, True):
+                for mode in (None, '"least-loaded"', '"ordered"', '"random"', '" ordered "',
+                             '"ordered\\n"', '1', '1.0', 'true'):
+                    hosts = HOSTS if mode is None else HOSTS.replace("[placement]", "[placement]\nmode = " + mode)
+                    text = (TEAM + hosts.replace("[hosts.", "[team.hosts.").replace("[placement", "[team.placement")) \
+                        if team else VALID + hosts
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write(text)
+                    ref = path + ("#widgets" if team else "")
+                    got = subprocess.run([sys.executable, cc.__file__, "resolve", "--project", ref],
+                                         text=True, capture_output=True)
+                    accepted = mode in (None, '"least-loaded"', '"ordered"')
+                    self.assertEqual(got.returncode, 0 if accepted else 1, (team, mode, got.stdout, got.stderr))
+                    if accepted:
+                        self.assertRegex(got.stderr, r"^crew-config: OK \(layers: [^\n]+\)\n$")
+                        self.assertIn("placement.mode = " + (mode or '"least-loaded"'), got.stdout)
+                    else:
+                        self.assertIn("placement.mode:", got.stdout + got.stderr)
+
     def test_secret_pattern_rejected(self):
         token = "ghp_" + "B" * 36  # built at runtime so the repo never holds a token
         code, lines = validate(VALID + HOSTS.replace('root = "/srv/crew"', 'root = "/srv/%s"' % token))
