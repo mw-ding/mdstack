@@ -3962,7 +3962,7 @@ Opening #2206 (S0) and closing #2207 (S1) bookend
 [owner plan-ok](https://github.com/mw-ding/mdstack/issues/985#issuecomment-7465740448).
 Settled designs and numbered ACs with named tests live in
 [v8-multi-device-crew-fixes.md](v8-multi-device-crew-fixes.md).
-The #2206 scope amendments add R1, D1, A1 and W1. S0 is done effective on
+The #2206 scope amendments add R1, D1, A1 and W1; #2210 adds K1. S0 is done effective on
 merge; all implementation members remain open until their own PRs land.
 S1 records the final acceptance ledger and lessons before closing M69.
 
@@ -3976,6 +3976,7 @@ S1 records the final acceptance ledger and lessons before closing M69.
 | D1 | #2211 | Team docs opt-in and docs-log label | #2206 | default | open |
 | A1 | #2212 | Persistent-watcher-safe A26 baseline and real fixture test | #2206 | default | open |
 | W1 | #2213 | Guarded walkthrough cleanup, trust step and handoff field | #2206 | default | open |
+| K1 | #2210 | Claude Code run copy skips its added-folder prompt | #2206 | default | open |
 | S1 | #2207 | Status sync, acceptance ledger, lessons and tracker close | Every admitted member landed | default | open |
 
 ## 6. Decisions
