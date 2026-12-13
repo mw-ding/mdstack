@@ -35,6 +35,38 @@ the config. The rest of this guide uses one account.
 
 ## 1. Install
 
+### Optional clean-profile run
+
+To rehearse with a throwaway profile, use a dedicated terminal outside tmux.
+Save the temporary root separately from `HOME` before following the steps
+below with a new private target repo:
+
+```sh
+unset TMUX TMUX_PANE CREW_ROLE CREW_PROJECT MDSTACK_CONFIG MDSTACK_INTERNAL
+DRY="$(mktemp -d /tmp/mdstack-dryrun.XXXXXX)" || exit 1
+export DRY HOME="$DRY" TMUX_TMPDIR="$DRY/tmux"
+mkdir -p "$TMUX_TMPDIR" "$HOME/.local/bin"
+export PATH="$HOME/.local/bin:$PATH"
+cd "$DRY"
+```
+
+Log in to `gh` and both harnesses in this temporary profile. After the run,
+stop its crew with `mdstack down`, then clean up only the saved root:
+
+```sh
+cd /
+case "${DRY:-}" in
+  /tmp/mdstack-dryrun.??????) rm -rf -- "$DRY" ;;
+  *) echo "Cleanup refused: DRY is not a generated dry-run root" >&2 ;;
+esac
+```
+
+An unset variable or a normal home path fails the guard, including in a new
+terminal. Close the dedicated terminal afterward; its `HOME` points to the
+deleted profile. Delete the throwaway GitHub repo separately if desired.
+
+### Install the release
+
 Download, verify and extract a release, then put `mdstack` on your `PATH`
 ([README: Install](../../README.md#install) steps 1 to 4):
 
@@ -110,6 +142,13 @@ warning clears at bootstrap. Then trust each harness
 once: run `claude` in `~/<repo>`, pick `Yes, I trust this folder` and `/exit`;
 trust every hook in your host Codex config in plain `codex`
 ([tmux prerequisites](../runbooks/tmux-onboarding.md#tmux-prerequisites)).
+
+For a Claude Code builder, also run
+`mkdir -p <worktree-root> && cd <worktree-root> && claude`, pick
+`Yes, I trust this folder`, then `/exit`, once per host before dispatch.
+Here `<worktree-root>` is `paths.worktree_root` (the sample uses
+`~/.mdstack/runs/<repo>`). This covers the independent builder copies;
+see the [tmux confinement rule](../runtimes/tmux.md#confinement).
 
 ## 4. Bootstrap
 
