@@ -3962,22 +3962,69 @@ Opening #2206 (S0) and closing #2207 (S1) bookend
 [owner plan-ok](https://github.com/mw-ding/mdstack/issues/985#issuecomment-7465740448).
 Settled designs and numbered ACs with named tests live in
 [v8-multi-device-crew-fixes.md](v8-multi-device-crew-fixes.md).
-The #2206 scope amendments add R1, D1, A1 and W1; #2210 adds K1. S0 is done effective on
-merge; all implementation members remain open until their own PRs land.
-S1 records the final acceptance ledger and lessons before closing M69.
+The #2206 scope amendments add R1, D1, A1 and W1; #2210 adds K1.
+
+Statuses below are synced by #2207: every admitted member landed with the PR
+shown; none was dropped. The acceptance ledger and lessons are in
+[M69 outcome and lessons](#m69-outcome-and-lessons).
 
 | ID | Issue | Scope | Depends on | Tier | Status |
 |---|---|---|---|---|---|
-| S0 | #2206 | Settled designs, member ACs and this status table | Owner plan-ok | default | done |
-| L1 | #2204 | Runner-session host-check login probes | #2206 | default | open |
-| P1 | #2205 | Ordered placement mode with least-loaded default | #2206 | default | open |
-| G1 | #2200 | Paused project permits coordinator turn end | #2206 | default | open |
-| R1 | #2209 | Remote ownership profile and heartbeat instructions | #2206 | default | open |
-| D1 | #2211 | Team docs opt-in and docs-log label | #2206 | default | open |
-| A1 | #2212 | Persistent-watcher-safe A26 baseline and real fixture test | #2206 | default | open |
-| W1 | #2213 | Guarded walkthrough cleanup, trust step and handoff field | #2206 | default | open |
-| K1 | #2210 | Claude Code run copy skips its added-folder prompt | #2206 | default | open |
-| S1 | #2207 | Status sync, acceptance ledger, lessons and tracker close | Every admitted member landed | default | open |
+| S0 | #2206 | Settled designs, member ACs and this status table (PR #2215) | Owner plan-ok | default | done |
+| L1 | #2204 | Runner-session host-check login probes (PR #2218) | #2206 | default | done |
+| P1 | #2205 | Ordered placement mode with least-loaded default (PR #2221) | #2206 | default | done |
+| G1 | #2200 | Paused project permits coordinator turn end (PR #2217) | #2206 | default | done |
+| R1 | #2209 | Remote ownership profile and heartbeat instructions (PR #2220) | #2206 | default | done |
+| D1 | #2211 | Team docs opt-in and docs-log label (PR #2224) | #2206 | default | done |
+| A1 | #2212 | Persistent-watcher-safe A26 baseline and real fixture test (PR #2219) | #2206 | default | done |
+| W1 | #2213 | Guarded walkthrough cleanup, trust step and handoff field (PR #2216) | #2206 | default | done |
+| K1 | #2210 | Claude Code run copy skips its added-folder prompt (PR #2225) | #2206 | default | done |
+| S1 | #2207 | Status sync, acceptance ledger, lessons and tracker close (PR TBD) | Every admitted member landed | default | done |
+
+#### M69 outcome and lessons
+
+**Tracker.** S0 (#2206, PR #2215) and every admitted member landed:
+L1 #2204 (PR #2218), P1 #2205 (PR #2221), G1 #2200 (PR #2217), R1 #2209
+(PR #2220), D1 #2211 (PR #2224), A1 #2212 (PR #2219), W1 #2213 (PR #2216)
+and K1 #2210 (PR #2225). Each issue is closed. K1 was added to M69 after S0
+by owner decision ([#985](https://github.com/mw-ding/mdstack/issues/985#issuecomment-7669078204));
+its design and ACs were folded into the spec as a #2206 scope amendment.
+None was dropped. #2207 closes on this change's merge, then the tracker
+[#2208](https://github.com/mw-ding/mdstack/issues/2208) and the M69 milestone close. Rounds: every member passed in round 1.
+Merge train 1 landed W1, G1, L1 and R1; train 3, which superseded train 2,
+landed A1, P1 and D1; K1 landed alone.
+
+**Acceptance ledger.** S1 ran the tests each member AC names at `main`
+`509237c`, with every member landed, and records the commands, results and
+SHA on #2207. The 15 test files named by L1, P1, G1, R1, D1, A1 and K1
+(crew-remote, crew-config, crew-team, crew-placement, crew-guard,
+crew-spawn, campaign-attended, harness-adapters, crew-restart, crew-status,
+crew-watch, crew-render, render-parity, tmux-briefs and crew-bootstrap)
+pass under `scripts/run-tests.py`: 15 files, 0 failed. A1's two
+consecutive crew-only rehearsals are on #2212 at its fix head. W1's ACs
+are reviewer readings, passed in its round-1 verdict, and `check-repo.py`
+passes at this change. No check was left unrun.
+
+**Settled at S1.** No S0 text needed correcting, and S0 left no value
+open to a member.
+
+**Source delivery and release.** Every M69 unit is on `main`. None is in a
+release: their fragments wait in `changes/unreleased/` for the next minor
+release, cut after S1. Completing M69 is not a release cut.
+
+**Lessons.** Each card closed one gap: host check asked for logins the
+runner already had (L1); placement could not fill a role host before the
+primary (P1); a paused project's coordinator could not end its turn (G1);
+remote role runs had no `CREW_PROJECT` and stayed read-only (R1); team
+files could not hold the docs opt-in (D1); A26 failed under the persistent
+watcher (A1); the walkthrough's cleanup was unguarded (W1); and Claude Code
+stopped run copies at an added-folder prompt (K1). From the milestone
+itself:
+
+- A fix to the crew's own launch path helps only after a release: K1
+  merged mid-milestone, yet the later merge-train 3 worker and the S1
+  builder, both on Claude Code, still parked on the prompt it fixes
+  ([launch fix release lesson](../lessons/2026-12-13-launch-fix-needs-release.md)).
 
 ## 6. Decisions
 

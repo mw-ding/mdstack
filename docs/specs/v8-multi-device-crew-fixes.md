@@ -1,6 +1,10 @@
 # Spec: multi-device crew fixes
 
-Status: design (M69, [#2208](https://github.com/mw-ding/mdstack/issues/2208)).
+Status: built (M69, [#2208](https://github.com/mw-ding/mdstack/issues/2208));
+every member landed, and the closing slice S1
+([#2207](https://github.com/mw-ding/mdstack/issues/2207)) ran the acceptance ledger.
+Outcome, ledger summary and lessons:
+[portable spec, M69 outcome](portable.md#m69-outcome-and-lessons).
 Opening slice S0: #2206; closing status-sync slice S1: #2207.
 Plan-ok: [#985 c7465740448](https://github.com/mw-ding/mdstack/issues/985#issuecomment-7465740448).
 Sources: the live member issues below, including the #2206 scope amendments,

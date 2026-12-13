@@ -161,5 +161,6 @@ closing bookend PRs (or an on-demand sync) run `python3 scripts/check-repo.py
 | [2026-11-22-bundle-link-unshipped-path.md](2026-11-22-bundle-link-unshipped-path.md) | 2026-11-22 | #2000 linked the README to the unshipped `changes/unreleased/` directory and only the release-bundle test caught it; `check-repo.py`'s `links` check now fails such a link in any deliverable (#2017) |
 | [2026-11-22-diagram-edge-sources.md](2026-11-22-diagram-edge-sources.md) | 2026-11-22 | The #2001 deployment diagram drew a nonexistent spawn edge and routed merge-ok to Issues; canonical diagrams now keep a per-edge source table that review compares edge by edge (#2018) |
 | [2026-12-01-brief-budget-merge-up.md](2026-12-01-brief-budget-merge-up.md) | 2026-12-01 | A merge-up put the tmux coordinator brief 23 bytes over its bootstrap guard; procedures now move to on-demand companion files instead of trimming wording (#2185, #2187) |
+| [2026-12-13-launch-fix-needs-release.md](2026-12-13-launch-fix-needs-release.md) | 2026-12-13 | The K1 fix for Claude Code's added-folder prompt merged mid-M69, yet later Claude Code launches still parked on it until a release (#2210, #2225) |
 
 <!-- lessons:end -->
