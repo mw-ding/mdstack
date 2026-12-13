@@ -567,6 +567,23 @@ class RepoTags(TeamBase):
             self.assertRegex(t, r"^[a-z0-9_-]+$")
 
 
+class TeamDocs(TeamBase):
+    def test_team_docs_defaults_and_a_repo_override_resolve_per_repo(self):  # #2211
+        self.write_team(extra_a='docs = { interval_days = 2, homes = { specs = "design" } }\n',
+                        paths='[team.docs]\nenabled = true\ninterval_days = 5\n')
+        got = {}
+        with mock.patch.dict(os.environ, self.env):
+            for repo, ref in self.refs.items():
+                got[repo] = self.mod.profile(argparse.Namespace(project=ref, org_profile=None))[0]
+        docs = {r: {k: v for k, v in values.items() if k.startswith("docs.")} for r, values in got.items()}
+        self.assertEqual((docs["alpha"]["docs.enabled"], docs["alpha"]["docs.interval_days"],
+                          docs["alpha"]["docs.homes.specs"], docs["alpha"]["docs.repos"]),
+                         (True, 2, "design", ["example/alpha"]))
+        self.assertEqual((docs["beta"]["docs.enabled"], docs["beta"]["docs.interval_days"], docs["beta"]["docs.repos"]),
+                         (True, 5, ["example/beta"]))
+        self.assertNotIn("docs.homes.specs", docs["beta"])
+
+
 class OneRepo(Base):
     def test_a_one_repo_profile_keeps_its_names_and_lead_home(self):
         with mock.patch.dict(os.environ, self.env):

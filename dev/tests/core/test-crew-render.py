@@ -333,6 +333,7 @@ class TmuxBriefs(unittest.TestCase):
             self.assertIn("gh pr review <n> --comment --body-file <file>", got["builder-fix.md"])
             self.assertIn("Instead of Scope and Output".lower(), got["researcher.md"].lower())
             self.assertNotIn("pass=triage-log", got["researcher.md"])
+            self.assertIn("--milestone <M> --label docs:log`", got["researcher.md"])
             self.assertIn("pass=triage-log", got["researcher-triage.md"])
             synth = " ".join(got["synthesizer.md"].split())
             self.assertIn("Before step 3, or any train or land action, read "

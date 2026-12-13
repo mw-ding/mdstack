@@ -29,8 +29,15 @@ first.
 
 - `[team]` holds the optional `name` and every team-only table, in the shape described above:
   `runtime`, `backends`, `identities`, `engines`, `paths`, `flavor`,
-  `hosts`, `placement`, `tools`, `size_budget`, `builder`, `sensitive` and
-  `spec`.
+  `hosts`, `placement`, `tools`, `size_budget`, `builder`, `sensitive`,
+  `spec` and `docs`. `[team.docs]` uses the same closed schema and defaults
+  as a project profile's [`[docs]`](../profile.md#docs) table and resolves
+  to `docs.*` for each selected repo. Set `enabled = true` there to opt in
+  to docs passes team-wide; when `repos` is omitted it defaults to the
+  selected repo. A `docs` table in `[repos.<name>]` sets that repo's
+  `docs.*` keys over `[team.docs]`, key by key; it can also opt in one repo
+  alone. Both forms are checked as one `[docs]` table, so an unknown `docs`
+  sub-key fails. Top-level `[docs]` in a team file fails.
   Three shorthands fill those tables, and explicit keys win over them:
   `pack = "<backend>"` names the backend for every concern the team leaves
   unset; `personas = { <role> = "<Name>" }` sets `identities.<role>.name`;
@@ -43,7 +50,8 @@ first.
   [`spec.paths`](../profile.md#spec)), the closed project keys below, and the
   landing overrides `merge_grant`, `merge_grant_scope`, `mirror_deferral`,
   `lone_pr_land`, `train_min`, `train_window` and `train_local_checks` (as
-  `runtime.options.*`). Any other key fails as team-only, and a per-repo key in
+  `runtime.options.*`), and `docs` (the [`[docs]`](../profile.md#docs) table,
+  over `[team.docs]`). Any other key fails as team-only, and a per-repo key in
   `[team]` fails too, including `merge_grant` or `merge_grant_scope` under
   `[team.runtime.options]`: a landing grant never spans the team.
 - An optional top-level [`[status]`](../profile.md#status) table sits beside
