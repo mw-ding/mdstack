@@ -115,8 +115,18 @@ class ShippedTables(unittest.TestCase):
                 self.assertEqual(h.login_status(engine), [cli] + login)
                 if engine != "claude-code":
                     self.assertFalse(hasattr(h.ADAPTERS[engine], "role_cwd"))
+                    self.assertFalse(hasattr(h.ADAPTERS[engine], "role_env"))
                     self.assertFalse(hasattr(h.ADAPTERS[engine], "builder_checks"))
         claude, codex = h.ADAPTERS["claude-code"], h.ADAPTERS["codex"]
+        with tempfile.TemporaryDirectory() as tmp:  # #2210: only a run copy (own .git dir) added by --add-dir
+            copy, linked = os.path.join(tmp, "r5"), os.path.join(tmp, "wt")
+            os.makedirs(os.path.join(copy, ".git"))
+            os.makedirs(linked)
+            with open(os.path.join(linked, ".git"), "w") as f:
+                f.write("gitdir: /elsewhere\n")
+            self.assertEqual(claude.role_env(copy), {"CLAUDE_CODE_SANDBOXED": "1"})
+            self.assertEqual(claude.role_env(linked), {})
+            self.assertIn(copy, claude.role_argv("m", "medium", copy, "/s", []))
         idle = "❯ \n  ? for shortcuts"
         for frame in "·✢✳✶✻✽*":  # Claude Code's spinner frames (macOS, then Linux's *); none prints esc to interrupt (#2072)
             self.assertTrue(claude.BUSY.search(frame + " recombobulating… (5s · ↓ 159 tokens)"), frame)

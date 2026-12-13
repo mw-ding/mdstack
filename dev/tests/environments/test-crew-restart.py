@@ -170,6 +170,7 @@ class Restart(LivenessBase):
         env = dict(call[i + 1].split("=", 1) for i, a in enumerate(call) if a == "-e")
         self.assertEqual(env["CREW_BRIEF"], os.path.join(self.state, "runs", "ben-7.brief.md"))
         self.assertNotIn("GH_TOKEN", env)
+        self.assertNotIn("CLAUDE_CODE_SANDBOXED", env)  # Codex declares no role_env (#2210)
         after = self.record("ben-7")
         self.assertEqual((after["worktree"], after["claim"], after["restarts"]), (wt, before["claim"], 1))
         self.assertTrue(os.path.exists(os.path.join(wt, "notes.txt")))
@@ -325,6 +326,7 @@ class Restart(LivenessBase):
         call = self.windows()[-1]
         self.assertEqual(call[call.index("-c") + 1], os.path.dirname(wt))
         self.assertIn("explicit cd", call[-1])
+        self.assertIn("-e CLAUDE_CODE_SANDBOXED=1", " ".join(call))  # the added copy's folder prompt (#2210)
         self.assertIn("warning before restart: claude copy trust", r.stdout)
         self.assertIn("exec claude --model sonnet --effort medium", self.windows()[-1][-1])
         after = self.record("ben-7")

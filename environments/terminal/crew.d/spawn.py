@@ -490,6 +490,7 @@ def run(args):
             if confined:
                 env["TMPDIR"] = confine.tmpdir(wt)
             cwd = getattr(adapter, "role_cwd", lambda wt: wt)(wt)
+            env.update(getattr(adapter, "role_env", lambda wt: {})(wt))  # a run copy's added-folder trust (#2210)
             private = engine_env(values, engine)
             tmux.new_window(session, free[0], name, cwd, env, LAUNCH % (shlex.join(argv), prompt),
                             **({"private_env": private} if private else {}))

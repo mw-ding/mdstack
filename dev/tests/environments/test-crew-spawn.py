@@ -60,6 +60,9 @@ class Spawn(SpawnBase):
         self.assertIn("--append-system-prompt", call[-1])
         self.assertIn("explicit cd", call[-1])
         self.assertIn("--add-dir %s %s " % (self.state, rec["worktree"]), call[-1])
+        # the added run copy skips Claude Code's untrusted-folder prompt for this window only (#2210)
+        self.assertEqual(dict(call[i + 1].split("=", 1) for i, a in enumerate(call) if a == "-e")[
+            "CLAUDE_CODE_SANDBOXED"], "1")
         with open(path) as f:
             self.assertEqual(json.load(f), data)
         data["projects"][os.path.realpath(root)] = {"hasTrustDialogAccepted": True}
@@ -75,6 +78,7 @@ class Spawn(SpawnBase):
         review = self.record("vera-9-r1-review")["worktree"]
         self.assertTrue(os.path.isfile(os.path.join(review, ".git")))
         self.assertEqual(self.windows()[-1][self.windows()[-1].index("-c") + 1], review)
+        self.assertNotIn("-e CLAUDE_CODE_SANDBOXED=1", " ".join(self.windows()[-1]))  # codex, linked worktree
 
     def test_solo_refused_before_claim_queue_or_window(self):
         self.env["FAKE_SOLO_ISSUE"] = "7"

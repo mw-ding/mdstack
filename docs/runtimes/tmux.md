@@ -1512,8 +1512,15 @@ step 1, the band cap queue, is under [mdstack dequeue](#mdstack-dequeue) (#136):
   Before dispatch, run `mkdir -p <worktree-root> && cd <worktree-root> && claude`,
   pick `Yes, I trust this folder`, then `/exit`. `mdstack doctor` reports
   missing trust as `claude copy trust`; `up`, spawn and restart warn before
-  creating a window (spawn before its claim). mdstack never writes user-level
-  harness config. Linked reviewer and researcher launches retain their
+  creating a window (spawn before its claim). The copy is its own repository,
+  so that trust never covers it, and Claude Code 2.1.332 stops at
+  `Adding a new directory: <copy>` (default `No, exit`) for an added folder
+  with no trust record. Local spawn and restart therefore set
+  `CLAUDE_CODE_SANDBOXED=1` in that window's environment only (the adapter's
+  `role_env`), the one per-process setting it honours to skip that prompt;
+  as a side effect, that process treats every folder as trusted. `--settings` and
+  `permissions.additionalDirectories` do not skip it (#2210). mdstack never
+  writes user-level harness config. Linked reviewer and researcher launches retain their
   checkout trust boundary. A builder launch is **confined** when its harness
   applies an OS write sandbox whose writable roots mdstack sets: today Codex
   with `permission_mode` `safe` or `auto`. Its roots are then the worktree,
@@ -2988,6 +2995,8 @@ liveness and the last status line. Liveness is the C5 probe
     create) over `Esc to cancel`. Older Claude Code folder trust uses
     `Do you trust the files in this folder?`, newer versions use
     `Accessing workspace:`, both over `Enter to confirm · Esc to cancel`.
+    Claude Code's untrusted `--add-dir` folder prompt,
+    `Adding a new directory:`, uses the same footer (#2210).
     Codex's `Hooks need review` uses `enter confirm · esc skip` as the final
     line. A prompt echo, diff or file quoting the
     same text has the harness's composer below it, so it never counts;

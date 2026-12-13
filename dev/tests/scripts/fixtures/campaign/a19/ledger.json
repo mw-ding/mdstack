@@ -45,6 +45,14 @@
       "environments/test-crew-restart.py:test_quota_run_with_unlanded_work_relaunches_in_its_worktree_on_the_next_engine"
      ]
     },
+    "role_env": {
+     "oracle": true,
+     "tests": [
+      "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter",
+      "environments/test-crew-spawn.py:test_claude_run_copy_uses_stable_trust_root",
+      "environments/test-crew-restart.py:test_quota_run_with_unlanded_work_relaunches_in_its_worktree_on_the_next_engine"
+     ]
+    },
     "builder_checks": {
      "oracle": true,
      "tests": [
@@ -181,6 +189,12 @@
      ]
     },
     "role_cwd": {
+     "default": true,
+     "tests": [
+      "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter"
+     ]
+    },
+    "role_env": {
      "default": true,
      "tests": [
       "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter"
@@ -328,6 +342,12 @@
       "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter"
      ]
     },
+    "role_env": {
+     "default": true,
+     "tests": [
+      "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter"
+     ]
+    },
     "builder_checks": {
      "default": true,
      "tests": [
@@ -438,6 +458,12 @@
      ]
     },
     "role_cwd": {
+     "default": true,
+     "tests": [
+      "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter"
+     ]
+    },
+    "role_env": {
      "default": true,
      "tests": [
       "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter"
@@ -562,6 +588,12 @@
       "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter"
      ]
     },
+    "role_env": {
+     "default": true,
+     "tests": [
+      "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter"
+     ]
+    },
     "builder_checks": {
      "default": true,
      "tests": [
@@ -672,6 +704,12 @@
       "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter"
      ]
     },
+    "role_env": {
+     "default": true,
+     "tests": [
+      "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter"
+     ]
+    },
     "builder_checks": {
      "default": true,
      "tests": [
@@ -764,6 +802,12 @@
      ]
     },
     "role_cwd": {
+     "default": true,
+     "tests": [
+      "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter"
+     ]
+    },
+    "role_env": {
      "default": true,
      "tests": [
       "harnesses/test-harness-adapters.py:test_declared_rows_per_shipped_adapter"

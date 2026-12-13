@@ -34,9 +34,10 @@ owner login, real-channel send or live handoff is required by these fixes.
 | D1 | #2211 | Team docs opt-in and docs-log label; `core/crew-config.py`, researcher template, `docs/profile.md` | #2206 |
 | A1 | #2212 | A26 baseline compatible with persistent watcher; `dev/tests/scripts/fixtures/campaign/A26.json`, attended-driver tests | #2206 |
 | W1 | #2213 | Safe walkthrough cleanup and trust step; `docs/guides/getting-started.md`, `docs/handoff.md` | #2206 |
+| K1 | #2210 | Claude Code run copy skips its added-folder prompt; `harnesses/claude-code/adapter.py`, `environments/terminal/crew.d/spawn.py`, `restart.py`, `docs/runtimes/tmux.md`, `docs/runtimes/harness-adapters.md` | #2206 |
 | S1 | #2207 | Final acceptance ledger, statuses, headers, settled questions, lessons and tracker sync | Every admitted member landed |
 
-There is no semantic dependency between the seven fixes. P1 and D1 both
+There is no semantic dependency between the eight fixes. P1 and D1 both
 touch config; L1 and R1 both touch remote spawn infrastructure. Coordinate
 overlap, but do not hold dispatch solely for it. The later published branch
 merges the default branch and resolves conflicts; never rebase or force-push
@@ -160,3 +161,30 @@ with the manifest's actual `eng_crew_version` field.
    its link to the tmux rule are present.
 3. `check-repo.py` passes; reviewer reading confirms the handoff field name
    matches the manifest example. No runtime behaviour is changed by W1.
+
+### K1: Claude Code added-folder prompt (#2210)
+
+Claude Code 2.1.332 stops a builder launch at `Adding a new directory:
+<copy>` (default `No, exit`) when the `--add-dir` run copy has no trust
+record. The copy is its own repository, so trust on the stable
+`paths.worktree_root` never covers it. In the 2.1.332 binary, the only
+per-process setting that skips the prompt is `CLAUDE_CODE_SANDBOXED=1`;
+`--settings` and `permissions.additionalDirectories` do not. The adapter
+declares `role_env(wt)`, which returns that variable only when `role_argv`
+adds a run copy by `--add-dir`. Local spawn and restart merge it into that
+window's environment, never argv and never user-level config. Its side
+effect, that the process treats every folder as trusted, is documented in
+the tmux binding. The adapter's `PROMPTS` also gains `Adding a new
+directory:` over `Enter to confirm · Esc to cancel`, so a window still
+parked on it probes `ambiguous` and the watcher raises a `dialog` wake.
+Remote launches start in the copy itself and are unchanged.
+
+1. `test-harness-adapters.py`: `role_env` returns the variable for a run copy
+   and nothing for a linked worktree; other adapters declare none.
+2. `test-crew-spawn.py` and `test-crew-restart.py`: a Claude Code builder
+   window carries `CLAUDE_CODE_SANDBOXED=1`, while Codex windows and linked
+   reviewer worktrees do not.
+3. `test-crew-status.py` and `test-crew-watch.py`: the captured
+   `claude-add-dir` screen probes `ambiguous` and wakes as `dialog`.
+4. The tmux binding's Confinement and dialog list, and the Claude Code
+   adapter rows, name the setting and its side effect; `check-repo.py` passes.

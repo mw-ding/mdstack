@@ -24,7 +24,9 @@ RESUME = ["--resume"]
 PERMISSION_PROMPTS = [(r"Do you want to .+\?", r"Esc to cancel")]
 PROMPTS = PERMISSION_PROMPTS + [
            (r"Do you trust the files in this folder\?$", r"Enter to confirm · Esc to cancel"),
-           (r"Accessing workspace:$", r"Enter to confirm · Esc to cancel")]
+           (r"Accessing workspace:$", r"Enter to confirm · Esc to cancel"),
+           # An --add-dir folder with no trust record (2.1.332): its default answer is No, exit (#2210).
+           (r"Adding a new directory:$", r"Enter to confirm · Esc to cancel")]
 FATAL = r'⎿\s+API Error: [45]\d\d\b.*"type": ?"error"'  # ⎿  API Error: 400 {"type":"error",...}
 # Its own error line only, at the result gutter's indent: never tool output, file names or quoted text (#1366).
 # ⎿  API Error (529 …) · Retrying, ⎿  API Error: Connection lost mid-response, and the gateway's capacity line (#1633).
@@ -55,6 +57,14 @@ def role_argv(model, effort, wt, state, flags):
 def role_cwd(wt):
     """Run copies launch from their stable parent; linked worktrees still launch in the worktree (#1792)."""
     return os.path.dirname(wt) if os.path.isdir(os.path.join(wt, ".git")) else wt
+
+
+def role_env(wt):
+    """Window environment for a run copy that role_argv adds by --add-dir: CLAUDE_CODE_SANDBOXED=1 for this process
+    only, the one per-process setting Claude Code 2.1.332 honours to skip its "Adding a new directory" prompt for an
+    added folder with no trust record. A run copy is its own repository, so the trusted stable root never covers it;
+    settings and permissions.additionalDirectories do not skip it, and user-level config is never written (#2210)."""
+    return {"CLAUDE_CODE_SANDBOXED": "1"} if role_cwd(wt) != wt else {}
 
 
 def builder_checks(values):
