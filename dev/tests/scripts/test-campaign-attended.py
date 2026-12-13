@@ -268,7 +268,7 @@ class RealA26Test(unittest.TestCase):
                 print(rehearsal.stdout, end="", flush=True)
                 with open(result) as fh:
                     doc = json.load(fh)
-                self.assertEqual(rehearsal.returncode, 0, rehearsal.stdout + rehearsal.stderr + json.dumps(doc))
+                self.assertEqual(rehearsal.returncode, 0, rehearsal.stdout + rehearsal.stderr)
                 with open(os.path.join(scenarios, "A26.json")) as fh:
                     steps = json.load(fh)["steps"]
                 self.assertEqual([s["name"] for s in doc["steps"]], [s["name"] for s in steps])
