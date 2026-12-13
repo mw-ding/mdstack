@@ -1473,6 +1473,8 @@ def team_layers(data, file, repo, err):
         elif key == "flavor":
             mine["flavor"] = check_table(lambda k, reason: err("team", "repos.%s.%s" % (repo, k), reason), "flavor",
                                          value, {"name": (str, REQUIRED)})
+        elif key == "docs":  # per-repo docs pass opt-in, merged over [team.docs] and checked as [docs] (#2211)
+            mine["docs"] = copy.deepcopy(value)
         elif key in REPO_KEYS:
             table, _, leaf = REPO_KEYS[key].rpartition(".")
             node = mine
@@ -1480,7 +1482,7 @@ def team_layers(data, file, repo, err):
                 node = node.setdefault(part, {})
             node[leaf] = copy.deepcopy(value)
         else:
-            err("team", "repos.%s.%s" % (repo, key), "not allowed in a repo section (team-only; allowed: repo, %s)"
+            err("team", "repos.%s.%s" % (repo, key), "not allowed in a repo section (team-only; allowed: repo, docs, %s)"
                 % ", ".join(REPO_KEYS))
     if "repo" not in section:
         err("team", "repos.%s.repo" % repo, "missing required key")

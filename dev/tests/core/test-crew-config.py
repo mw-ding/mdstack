@@ -1396,9 +1396,28 @@ class TeamFileTest(unittest.TestCase):
                 ('\n[team.docs]\nenabeld = true\n', 'docs.enabeld: unknown key'),
                 ('\n[team.docs.homes]\nunknown = "docs"\n', 'docs.homes.unknown: unknown key'),
                 ('\n[docs]\nenabled = true\n', 'docs: unknown key in a team file'),
-                ('\n[repos.widgets.docs]\nenabled = true\n', 'repos.widgets.docs: not allowed in a repo section')):
+                ('\n[repos.widgets.docs]\nenabeld = true\n', 'docs.enabeld: unknown key'),
+                ('\n[repos.widgets.docs.homes]\nunknown = "docs"\n', 'docs.homes.unknown: unknown key'),
+                ('\n[team.docs]\nenabled = true\n[repos.widgets.docs]\ninterval_days = "x"\n',
+                 'docs.interval_days: expected integer')):
             problems = self.resolve(TEAM + extra, "#widgets")[2]
             self.assertTrue(any(want in p for p in problems), problems)
+
+    def test_repo_docs_overrides_team_docs(self):  # #2211: per-repo docs over [team.docs], normal precedence
+        text = TEAM + '\n[team.docs]\nenabled = true\ninterval_days = 5\n[repos.widgets.docs]\ninterval_days = 2\n' \
+            'homes = { specs = "design" }\n'
+        merged, prov, problems, _ = self.resolve(text, "#widgets")
+        self.assertEqual(problems, [])
+        self.assertEqual((merged["docs"]["enabled"], merged["docs"]["interval_days"], merged["docs"]["homes"]),
+                         (True, 2, {"specs": "design"}))
+        self.assertEqual((prov["docs.enabled"], prov["docs.interval_days"]), ("team", "repo"))
+        merged, prov, problems, _ = self.resolve(text, "#gadgets")  # the other repo keeps the team defaults
+        self.assertEqual((problems, merged["docs"]["interval_days"], "homes" in merged["docs"]), ([], 5, False))
+        only = TEAM.replace('repo = "acme/gadgets"', 'repo = "acme/gadgets"\ndocs = { enabled = true }')
+        merged, prov, problems, _ = self.resolve(only, "#gadgets")  # a repo opts in alone, with the [docs] defaults
+        self.assertEqual((problems, merged["docs"]["enabled"], prov["docs.enabled"], merged["docs"]["repos"]),
+                         ([], True, "repo", ["acme/gadgets"]))
+        self.assertNotIn("docs", self.resolve(only, "#widgets")[0])
 
     def resolve(self, text, ref=""):
         """Resolve teams/ext.toml (plus #ref) with no default layer; return (merged, provenance, problems)."""
@@ -1438,7 +1457,7 @@ class TeamFileTest(unittest.TestCase):
     def test_repo_sections_take_only_allowlisted_keys(self):
         bad = TEAM.replace('repo = "acme/widgets"', 'repo = "acme/widgets"\nbuilders = 9\nidentities = {}')
         problems = self.resolve(bad, "#widgets")[2]
-        allowed = "repo, default_branch, precheck, sensitive, spec, checkout, control_item, labels, milestones, doc_home, " \
+        allowed = "repo, docs, default_branch, precheck, sensitive, spec, checkout, control_item, labels, milestones, doc_home, " \
             "flavor, merge_grant, merge_grant_scope, mirror_deferral, mirror, lone_pr_land, train_min, train_window, " \
             "train_local_checks"
         self.assertEqual(problems, ["ext.toml:repos.widgets.builders: not allowed in a repo section (team-only; allowed: %s)" % allowed,
