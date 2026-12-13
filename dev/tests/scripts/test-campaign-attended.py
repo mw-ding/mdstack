@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Fixture test for scripts/campaign-attended.py (#1463; offline, temp dirs only, fake mdstack and tmux).
+"""Tests for scripts/campaign-attended.py (#1463; offline, temp dirs only).
 
 Covers the refusals (A26 outside the manifest, a non-https webhook, the live crew's webhook) writing nothing, the
 dry-run rehearsal passing end to end without sleep and labelled not evidence, the attended run passing only after a
 wall-clock jump and a matching receipt code, and failing on no sleep, a wrong code, an undelivered message, an
-unreadable snapshot or a changed tmux window across the sleep. Run in CI.
+unreadable snapshot or a changed tmux window across the sleep. Also runs the real A26 fixture with the real CLI,
+isolated tmux and sandbox engine/forge stubs (#2212). Run in CI.
 """
 import contextlib
 import importlib.util
@@ -12,7 +13,9 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import types
@@ -233,6 +236,51 @@ class CampaignAttendedTest(unittest.TestCase):
             code, out = self.run_cmd()
         self.assertEqual(code, 1, out)
         self.assertIn("preserved: claims, worktrees or tmux windows changed", self.doc()["reason"])
+
+
+@unittest.skipUnless(shutil.which("tmux"), "tmux is required for the real A26 sandbox")
+class RealA26Test(unittest.TestCase):
+    def test_real_a26_dry_run(self):
+        """Exercise the shipped A26 steps, real crew CLI and sandbox engine/forge stubs (#2212)."""
+        source = os.path.dirname(SCRIPTS)
+        scenarios = os.path.join(TESTS, "scripts", "fixtures", "campaign")
+        with tempfile.TemporaryDirectory(dir="/tmp") as tmp:
+            prod, sentinel = os.path.join(tmp, "prod.toml"), os.path.join(tmp, "outside.txt")
+            with open(prod, "w") as fh:
+                fh.write(PROFILE % (("production", "crew") + (tmp + "/prod",) * 3))
+            with open(sentinel, "w") as fh:
+                fh.write("untouched\n")
+            root = os.path.join(tmp, "sandbox")
+            manifest, result = root + "/state/manifest.json", root + "/state/attended.json"
+            env = {k: v for k, v in os.environ.items() if k not in ("TMUX", "TMUX_PANE", "CREW_WATCHER")}
+
+            def run(script, *args):
+                return subprocess.run([sys.executable, os.path.join(SCRIPTS, script), *args],
+                                      capture_output=True, text=True, env=env, timeout=600)
+
+            setup = run("campaign-sandbox.py", "setup", "--root", root, "--run-id", "a26test",
+                        "--production", prod, "--source", source, "--release", "test",
+                        "--sentinel", sentinel, "--scenario", "A26")
+            self.assertEqual(setup.returncode, 0, setup.stdout + setup.stderr)
+            try:
+                rehearsal = run("campaign-attended.py", manifest, "--scenarios", scenarios,
+                                "--out", result, "--dry-run")
+                print(rehearsal.stdout, end="", flush=True)
+                with open(result) as fh:
+                    doc = json.load(fh)
+                self.assertEqual(rehearsal.returncode, 0, rehearsal.stdout + rehearsal.stderr)
+                with open(os.path.join(scenarios, "A26.json")) as fh:
+                    steps = json.load(fh)["steps"]
+                self.assertEqual([s["name"] for s in doc["steps"]], [s["name"] for s in steps])
+                self.assertTrue(all(s["exit"] == 0 for s in doc["steps"]))
+                self.assertEqual((doc["status"], doc["mode"], doc["evidence"]), ("PASS", "rehearsal", False))
+                self.assertTrue(doc["preserved"])
+                self.assertTrue(doc["channel"]["receipt"]["match"])
+            finally:
+                teardown = run("campaign-sandbox.py", "teardown", manifest)
+                self.assertEqual(teardown.returncode, 0, teardown.stdout + teardown.stderr)
+            with open(sentinel) as fh:
+                self.assertEqual(fh.read(), "untouched\n")
 
 
 if __name__ == "__main__":
