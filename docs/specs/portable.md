@@ -4000,7 +4000,11 @@ SHA on #2207. The 15 test files named by L1, P1, G1, R1, D1, A1 and K1
 (crew-remote, crew-config, crew-team, crew-placement, crew-guard,
 crew-spawn, campaign-attended, harness-adapters, crew-restart, crew-status,
 crew-watch, crew-render, render-parity, tmux-briefs and crew-bootstrap)
-pass under `scripts/run-tests.py`: 15 files, 0 failed. A1's two
+ran under `scripts/run-tests.py` on the builder host: 14 passed. One
+crew-bootstrap case errored there only because the host's `/usr/bin/git`
+is a launcher shim that fails once the test renames it; it is not a
+member AC case, and the whole file passed in `main` CI at the same SHA
+(131 files, 0 failed). A1's two
 consecutive crew-only rehearsals are on #2212 at its fix head. W1's ACs
 are reviewer readings, passed in its round-1 verdict, and `check-repo.py`
 passes at this change. No check was left unrun.
