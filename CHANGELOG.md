@@ -7,6 +7,31 @@ All notable changes to this repo are recorded here, in the style of
 
 ## [Unreleased]
 
+## [8.7.0] - 2026-12-13
+
+### Added
+
+- Optional `placement.mode = "ordered"` fills the first eligible host to its cap
+  before using the next host. The default `least-loaded` policy is unchanged. (issue #2205, PR #2221, 2026-12-12) Box skill copy: none.
+- Specify M69 multi-device crew fixes, including runner-session login checks, ordered placement, paused turn-end guards, remote ownership, team docs opt-in, A26 rehearsal and walkthrough corrections, with named acceptance checks and milestone bookends. (issue #2206, PR #2215, 2026-12-06) Box skill copy: none.
+
+### Changed
+
+- Portable spec, multi-device crew fixes spec, multi-device binding header, docs index and lessons: M69 (multi-device crew fixes) is recorded as built in source. Every member row is `done` with its PR, K1 (#2210, added after S0) included, and a new M69 outcome section covers rounds, the S1 acceptance ledger, settled values, source delivery and release separately, and lessons. The multi-device header's Built line names the runner-session login probes, `ordered` placement and the remote ownership profile. A new lesson records that a crew launch fix merged mid-milestone still left later launches parked on its prompt until a release. (issue #2207, PR #2227, 2026-12-13) Box skill copy: none.
+
+### Fixed
+
+- A Claude Code builder no longer parks at launch on Claude Code 2.1.332's "Adding a new directory" prompt for its `--add-dir` run copy. Local spawn and restart set `CLAUDE_CODE_SANDBOXED=1` in that window's environment only, through the adapter's new `role_env`; no user-level config is written. As a side effect, that process treats every folder as trusted, which the tmux binding documents. The prompt now also probes `ambiguous`, so a window still parked on it raises a `dialog` wake. (issue #2210, PR #2225, 2026-12-13) Box skill copy: none.
+- Team files accept the docs-pass opt-in under `[team.docs]` and as a per-repo `docs` table in `[repos.<name>]`, which overrides the team defaults key by key, with the same validation and defaults as a project profile's `[docs]`. Researcher briefs include `--label docs:log` when creating the docs log issue. (issue #2211, PR #2224, 2026-12-12) Box skill copy: none.
+- Remote role runs receive a validated host-local project profile so their
+  ownership guard reads the live control item and refuses after a handoff or
+  failed read. Remote builder briefs omit the unsupported primary claim
+  heartbeat command; status and liveness use the existing pull and probe path. (issue #2209, PR #2220, 2026-12-12) Box skill copy: none.
+- A26 disables automatic watcher startup so its explicit scans retain control of the baseline poll. An integration test now runs the real A26 fixture through the attended driver's sandbox-only dry run. (issue #2212, PR #2219, 2026-12-12) Box skill copy: none.
+- Host readiness probes engine logins through the runner's account session so macOS keychain logins remain visible. A down runner or unavailable current result reports unverified rather than asking the owner to log in again. (issue #2204, PR #2218, 2026-12-12) Box skill copy: none.
+- The coordinator turn-end guard now allows a readable project pause even with in-flight records and no watcher. Unpaused projects and unreadable pause state retain the existing busy/watcher checks. (issue #2200, PR #2217, 2026-12-12) Box skill copy: none.
+- Document a saved temporary root and guarded cleanup for clean-profile walkthroughs, add the Claude Code builder worktree-root trust step, and align the handoff version field with the manifest's `eng_crew_version`. (issue #2213, PR #2216, 2026-12-12) Box skill copy: none.
+
 ## [8.6.0] - 2026-12-01
 
 ### Added
