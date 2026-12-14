@@ -4030,6 +4030,31 @@ itself:
   builder, both on Claude Code, still parked on the prompt it fixes
   ([launch fix release lesson](../lessons/2026-12-13-launch-fix-needs-release.md)).
 
+### M71: front desk / dispatcher split
+
+Opening #2238 (S0) and closing #2243 (S1) bookend
+[tracking #2245](https://github.com/mw-ding/mdstack/issues/2245), under the
+[owner plan-ok](https://github.com/mw-ding/mdstack/issues/985#issuecomment-7690101701).
+Settled authority, durable ask/answer channel, ownership, restarts and
+numbered member ACs live in
+[v8-front-desk-dispatcher.md](v8-front-desk-dispatcher.md).
+
+| ID | Issue | Scope | Depends on | Tier | Status |
+|---|---|---|---|---|---|
+| S0 | #2238 | Opening spec, member ACs and this status table | Owner plan-ok | default | open |
+| W1 | #2239 | Configurable watcher wake target | #2238; M70 #2234, #2235 | default | open |
+| D1 | #2240 | Dispatcher lead and wake-duty brief | #2238 | default | open |
+| F1 | #2241 | Owner-facing front-desk brief and decision recording | #2238 | default | open |
+| I1 | #2242 | Render, bootstrap, runtime docs and channel tests | #2238; W1, D1, F1 integrated before acceptance | default | open |
+| S1 | #2243 | Acceptance ledger, statuses, lessons and tracker sync | Every admitted member landed | default | open |
+
+S0 and brief work proceed beside M70; W1 builds on its owner-quiet and
+batching items. The four implementation members may build in parallel after
+S0, subject to those dependencies. M70's v8.8.0 release does not wait for M71;
+M71 ships in the following release. This spec adds no merge permission or
+gate waiver; each PR needs the owner's merge-ok. The recorded fragment cut
+freeze remains while #2231 is open.
+
 ## 6. Decisions
 
 | Date | Decision | Source |
