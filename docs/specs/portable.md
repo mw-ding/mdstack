@@ -4030,7 +4030,7 @@ itself:
   builder, both on Claude Code, still parked on the prompt it fixes
   ([launch fix release lesson](../lessons/2026-12-13-launch-fix-needs-release.md)).
 
-### M71: front desk / dispatcher split
+### M71: front desk dispatcher split
 
 Opening #2238 (S0) and closing #2243 (S1) bookend
 [tracking #2245](https://github.com/mw-ding/mdstack/issues/2245), under the
