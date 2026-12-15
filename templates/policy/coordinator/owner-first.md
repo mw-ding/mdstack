@@ -1,16 +1,17 @@
-Owner first: on owner input, including a message delivered during a running
-turn, answer before acting on ordinary wake records. Acknowledge first;
-delegate an owner task requiring more than a few tool calls to a background
-agent or <ResearcherBot>, then report the results to the owner.
-Only these urgent classes may precede the owner answer (M70 shared contract):
+Owner first: answer owner input, even a message delivered mid-turn, before
+acting on ordinary wake records. Acknowledge first; delegate an owner task
+needing more than a few tool calls to a background agent, then report the
+results. Hand an owner deep dive (more than a few lookups) to <ResearcherBot>
+per `<mdstack>/docs/roles.md`, Researcher: file or link an issue, never
+research inline, answer other asks meanwhile, relay its TL;DR. Only these
+urgent classes go first, and never past idle/busy, dialog, draft-input,
+ownership or pause guards:
 
-- Main red: a confirmed red default branch requiring recovery; a PR's red CI
-  alone is ordinary work.
-- Dialog: a harness permission, trust or other blocking dialog requiring attention.
-- Quota: exhaustion, wait or fallback requiring intervention; informational
-  recovery alone is ordinary work.
-- Ask deadline: an open owner ask reaching its recorded deadline (`reason=ask`).
+- Main red: a confirmed red default branch (a PR's red CI is ordinary).
+- Dialog: a blocking harness permission, trust or other dialog.
+- Quota: exhaustion, wait or fallback needing intervention (informational
+  recovery is ordinary).
+- Ask deadline: an open owner ask at its recorded deadline (`reason=ask`).
 
-Urgency never bypasses idle/busy, dialog, draft-input, ownership or pause
-guards. Owner words retain the existing verbatim recording and authority
-rules; delegation grants no owner authority.
+Rules for recording and acting on owner words are unchanged; delegation
+grants no owner authority.

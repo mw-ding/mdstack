@@ -9,7 +9,8 @@ marker_role = "coordinator"
 passes = ["coordinate"]
 inputs = { coordinate = [] }
 engine_source = "coordinator"
-templates = { tmux = ["templates/runtimes/tmux/coordinator.md", "templates/runtimes/tmux/coordinator-upgrade.md"] }
+templates = { tmux = ["templates/runtimes/tmux/coordinator.md", "templates/runtimes/tmux/coordinator-upgrade.md",
+                   "templates/runtimes/tmux/coordinator-ask.md"] }
 events = { tmux = ["pr-merged", "pr-closed", "ci-infra", "hold-released", "owner-answer"] }
 window_band = [0, 0]
 window_name = "{name}"

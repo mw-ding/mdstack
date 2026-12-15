@@ -149,20 +149,20 @@ train steps live in
 
 ## Owner communication (coordinator)
 
-How the coordinator responds to the user in its chat (the
-[owner channel](concepts.md#owner-channel)). The owner-first policy sets
-response order; the wording rules below change no gate, cap, marker field or
-state tag, and the [owner SLA](protocol.md#6-duties-on-wake-all-roles) still applies. GitHub
+How the coordinator writes to the user in its chat (the
+[owner channel](concepts.md#owner-channel)). These rules shape chat wording
+only: they change no rule, gate, cap, marker field or state tag, and the
+[owner SLA](protocol.md#6-duties-on-wake-all-roles) still applies. GitHub
 posts and markers keep their exact terms and formats.
 
-On owner input, including a message delivered during a running turn, answer
-before acting on ordinary wake records. Acknowledge first and delegate owner
-tasks requiring more than a few tool calls to a background agent or Riley,
-then report results. Only the urgent classes in the shared
-[owner-first policy](../templates/policy/coordinator/owner-first.md) may
-precede the answer, under the [M70 shared contract](specs/v8-owner-first-replies.md#urgent-classes).
-Existing guards, verbatim owner-word recording and authority rules still
-apply; delegation grants no owner authority.
+Response order: the tmux coordinator follows the
+[owner-first policy](../templates/policy/coordinator/owner-first.md). It
+answers owner input, even a message delivered mid-turn, before acting on
+ordinary wake records; only that policy's urgent classes go first
+([M70 shared contract](specs/v8-owner-first-replies.md#urgent-classes)). It
+acknowledges first, hands a task needing more than a few tool calls to a
+background agent (a deep dive to the researcher), then reports. Delegation
+grants no owner authority.
 
 - **Outcomes, not mechanics.** Lead with the result, what it means for the
   user and the next decision or ask. Commands run, files read and retries

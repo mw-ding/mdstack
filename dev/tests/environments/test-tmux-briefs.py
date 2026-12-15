@@ -217,26 +217,29 @@ class CurrentBriefs(unittest.TestCase):
         text = briefs["coordinator.md"]
         self.assertLess(text.index("Owner first:"), text.index("On every wake (watcher, owner, start)"))
         self.assertLess(text.index("Acknowledge first;"), text.index("delegate an owner task"))
+        coordinator = text + briefs["coordinator-ask.md"] + briefs["coordinator-upgrade.md"]
         for urgent in ("Main red:", "Dialog:", "Quota:", "Ask deadline:"):
-            self.assertEqual(text.count("- " + urgent), 1, urgent)
+            self.assertEqual(coordinator.count("- " + urgent), 1, urgent)
+        self.assertEqual(coordinator.count("urgent classes"), 1)
         normalized = " ".join(text.split())
-        for rule in ("Only these urgent classes may precede the owner answer",
-                     "a PR's red CI alone is ordinary work",
-                     "informational recovery alone is ordinary work",
-                     "Urgency never bypasses idle/busy, dialog, draft-input, ownership or pause guards"):
+        for rule in ("Only these urgent classes go first, and never past idle/busy, dialog, draft-input, "
+                     "ownership or pause guards",
+                     "a PR's red CI is ordinary", "informational recovery is ordinary",
+                     "at its recorded deadline (`reason=ask`)"):
             self.assertIn(rule, normalized)
 
     def test_rendered_briefs_pass(self):
         briefs, grant = render()
-        self.assertEqual(sorted(briefs), ["builder-fix.md", "builder-lead.md", "builder.md", "coordinator-upgrade.md",
-                                         "coordinator.md",
+        self.assertEqual(sorted(briefs), ["builder-fix.md", "builder-lead.md", "builder.md", "coordinator-ask.md",
+                                         "coordinator-upgrade.md", "coordinator.md",
                                          "researcher-triage.md", "researcher.md",
                                          "reviewer-lead.md", "reviewer.md", "solo.md", "synthesizer-land.md",
                                          "synthesizer-lead.md", "synthesizer.md"])
         companions = {"builder.md": "builder-fix.md", "researcher.md": "researcher-triage.md",
-                      "synthesizer.md": "synthesizer-land.md", "coordinator.md": "coordinator-upgrade.md"}
-        problems = [p for n, t in briefs.items() if n not in companions.values()
-                    for p in lint(n, t + briefs.get(companions.get(n), ""), grant)]
+                      "synthesizer.md": "synthesizer-land.md", "coordinator.md": "coordinator-upgrade.md coordinator-ask.md"}
+        procedures = {c for v in companions.values() for c in v.split()}
+        problems = [p for n, t in briefs.items() if n not in procedures
+                    for p in lint(n, t + "".join(briefs[c] for c in companions.get(n, "").split()), grant)]
         self.assertEqual(problems, [])
 
     def test_reviewer_markers_rereview_and_retained_review(self):
