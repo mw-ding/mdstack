@@ -137,30 +137,6 @@ R = "Add `-R <owner>/<repo>` to every `gh` command except `gh api`.\n"
 class Patterns(unittest.TestCase):
     """Each rule: the bad wording fails, the forbidding wording passes."""
 
-    def test_front_desk_authority_and_reference_channel(self):
-        briefs, grant = render()
-        brief = " ".join(briefs["coordinator-front-desk.md"].split())
-        for rule in (
-                "owner-facing front desk in window 0",
-                "never `wake: watcher`",
-                "Never run drain or route, dispatch workers, command pool leads, build, review or land",
-                "sole verbatim owner-word recorder",
-                "fresh, relevant GitHub state",
-                "record the decision/request on GitHub first",
-                "signed ask/escalation",
-                "answer-record URL and context to the dispatcher",
-                "An `ack:` proves receipt only, never work completion",
-                "replay with the same id",
-                "wrong-project or unreadable context stops that action",
-                "Restart without relying on either session's transcript",
-                "recovery never clears holds or resets rounds",
-                "never asks the owner directly or records owner words"):
-            with self.subTest(rule=rule):
-                self.assertIn(rule, brief)
-        self.assertEqual(lint("coordinator-front-desk.md", brief, grant), [])
-        for command in ("$CREW_BIN drain", "$CREW_BIN route", "$CREW_BIN lead handoff"):
-            self.assertNotIn(command, brief)
-
     def check(self, bad, good, rule):
         got = lint("b.md", R + bad, "none")
         self.assertTrue(got and all(rule in p for p in got), got)
@@ -248,6 +224,38 @@ class CurrentBriefs(unittest.TestCase):
         problems = [p for n, t in briefs.items() if n not in companions.values()
                     for p in lint(n, t + briefs.get(companions.get(n), ""), grant)]
         self.assertEqual(problems, [])
+
+    def test_front_desk_authority_and_durable_dispatcher_channel(self):  # #2241
+        text = " ".join(render()[0]["coordinator-front-desk.md"].split())
+        for rule in (
+                "in window 0: owner chat only", "Never accept `wake: watcher`",
+                "Never drain, route, dispatch workers or command pool leads",
+                "sole verbatim owner-word recorder", "Re-read the relevant live GitHub",
+                "before every post, label or other write", "read/report only",
+                "first record the request or decision on GitHub",
+                "full head SHA and round", "configured dispatcher through its durable inbox",
+                "$CREW_BIN send DISPATCHER decision", "resolve DISPATCHER from the live",
+                "Append `ack: <id>`", "An `ack:` proves receipt only",
+                "Dispatcher → front desk asks must link a signed GitHub record",
+                "evidence, consequence, recommended choice", "deadline/default",
+                "Record the owner's answer verbatim on the control item",
+                "hand that answer reference back to the dispatcher",
+                "dispatcher never asks the owner directly",
+                "An unanswered ask stays pending", "Never default or auto-apply merge-ok",
+                "Wrong-project or unreadable context stops", "A moved head, hold or completed request",
+                "Retain unacknowledged references for replay with the same id",
+                "matching GitHub output exists or a live read proves the request obsolete",
+                "After restart rebuild pending asks, decisions and results from GitHub",
+                "neither session needs the other's transcript",
+                "Chat, inbox payloads and receipts are not authorization",
+                "Recovery never clears holds or resets rounds",
+                "avoid duplicate worker dispatch"):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, text)
+        for command in ("$CREW_BIN drain", "$CREW_BIN route", "$CREW_BIN spawn",
+                        "$CREW_BIN review", "$CREW_BIN lead handoff builder",
+                        "$CREW_BIN lead handoff reviewer", "$CREW_BIN lead handoff synthesizer"):
+            self.assertNotIn(command, text)
 
     def test_reviewer_markers_rereview_and_retained_review(self):
         text = " ".join(render()[0]["reviewer.md"].split())

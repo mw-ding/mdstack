@@ -564,27 +564,32 @@ class TmuxBriefs(unittest.TestCase):
         got = tree(os.path.join(tmp, "out"))
         self.assertEqual(sorted(got), sorted(["runtime/%s.md" % r for r in cr.ROLES] +
                                             ["runtime/builder-fix.md", "runtime/researcher-triage.md",
-                                             "runtime/coordinator-upgrade.md", "runtime/synthesizer-land.md", "runtime/builder-lead.md", "runtime/reviewer-lead.md", "runtime/solo.md",
-                                             "runtime/synthesizer-lead.md", "runtime/coordinator-front-desk.md"]))
+                                             "runtime/coordinator-front-desk.md", "runtime/coordinator-upgrade.md", "runtime/synthesizer-land.md", "runtime/builder-lead.md", "runtime/reviewer-lead.md", "runtime/solo.md",
+                                             "runtime/synthesizer-lead.md"]))
         self.assertEqual(sorted(got), sorted(expected))
         for rel, text in expected.items():
             with self.subTest(brief=rel):
                 self.assertEqual(got[rel], text)
 
-    def test_front_desk_renders_identity_and_channel_without_replacing_default(self):
+    def test_front_desk_renders_owner_identity_and_dispatcher_boundary(self):  # #2241
         with tempfile.TemporaryDirectory() as tmp:
-            project = example_profile(tmp)
-            text, problems = render_template(project, "runtime/coordinator-front-desk.md")
-            self.assertEqual(problems, [])
-            self.assertIn("You are Ash, the owner-facing front desk in window 0", text)
-            self.assertIn("— 🔥 Ash (CTO)", text)
-            self.assertIn("signed ask/escalation", text)
-            self.assertIn("answer-record URL and context to the dispatcher", text)
-            self.assertNotIn("<CoordinatorBot>", text)
-            default, problems = render_template(project, "runtime/coordinator.md")
-            self.assertEqual(problems, [])
-            with open(os.path.join(FIX, "tmux", "runtime", "coordinator.md")) as f:
-                self.assertEqual(default, f.read())
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(cr.main(["--project", example_profile(tmp), "--out", tmp]), 0)
+            got = tree(os.path.join(tmp, "runtime"))
+        text = " ".join(got["coordinator-front-desk.md"].split())
+        for rule in ("You are Ash, in window 0: owner chat only",
+                     "— 🔥 Ash (CTO)", "Never accept `wake: watcher`",
+                     "Never drain, route, dispatch workers or command pool leads",
+                     "configured dispatcher through its durable inbox",
+                     "$CREW_BIN send DISPATCHER decision",
+                     "hand that answer reference back to the dispatcher",
+                     "dispatcher never asks the owner directly"):
+            self.assertIn(rule, text)
+        self.assertNotRegex(text, r"<(?:op:|include:|Coordinator|control-item|merge-grant)")
+        # I1 selects the front desk in split mode; the unsplit entry remains available.
+        self.assertIn("$CREW_BIN drain", got["coordinator.md"])
+        with open(os.path.join(FIX, "tmux", "runtime", "coordinator.md")) as f:
+            self.assertEqual(got["coordinator.md"], f.read())
 
     def test_precheck_runtime_briefs_and_org_override(self):
         root = os.path.dirname(SCRIPTS)
@@ -1495,8 +1500,8 @@ class PackOverlay(unittest.TestCase):
         self.assertEqual(got["runtime/reviewer.md"], before["runtime/reviewer.md"] + section("reviewer"))
         self.assertEqual({rel for rel in got if got[rel] != before[rel]},
                          set(got) - {"runtime/solo.md", "runtime/builder-fix.md", "runtime/researcher-triage.md",
-                                     "runtime/synthesizer-land.md", "runtime/coordinator-upgrade.md",
-                                     "runtime/coordinator-front-desk.md"})  # companion; I1 selects it as coordinator
+                                 "runtime/synthesizer-land.md", "runtime/coordinator-upgrade.md",
+                                 "runtime/coordinator-front-desk.md"})
         budget = os.path.join(self.tmp, "budget")
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(cr.main(["--project", tmux, "--out", budget], normalize_paths=True), 0)
