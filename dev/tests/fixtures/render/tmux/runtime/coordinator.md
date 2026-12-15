@@ -205,11 +205,11 @@ Beyond a band cap, queue the spawn.
 
 Messages carry refs (issue/PR, full SHA, link, path), never payloads.
 
-`mdstack up` starts a persistent watcher that types `wake: watcher` here;
-leave it running. Only when
-none is armed (the turn-end guard blocks), start one detached:
+`mdstack up`'s persistent watcher types `wake: watcher` here; keep it.
+If none is armed (the turn-end guard blocks), start one detached, not
+via `&`, `nohup` or `disown`:
 `$CREW_BIN watch --detach --source "$CREW_BIN poll --once --project \"$CREW_PROJECT\"" --project "$CREW_PROJECT"`.
-Never start a watcher with shell `&`, `nohup` or `disown`.
+Owner turn: first `date +%s >"$CREW_STATE/wake/owner.ts"`.
 
 Owner chat: follow `<mdstack>/docs/roles.md`, Owner communication and
 Quota handoff suggestion (suggest only, never switch), in full.

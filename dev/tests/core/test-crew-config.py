@@ -96,6 +96,23 @@ class WakeHoldProfile(unittest.TestCase):  # #2235 W1 AC1
         for hold in ("-1", '"60"', "true", "1.5"):
             self.assertEqual(validate(VALID.replace("builders = 3", "wake_hold = " + hold))[0], 1, hold)
 
+
+class OwnerQuietProfile(unittest.TestCase):
+    def test_owner_quiet_is_a_nonnegative_integer_defaulting_to_300(self):  # #2234 Q1 AC1: owner-quiet option scenario
+        code, lines = resolve(VALID)
+        self.assertEqual(code, 0, lines)
+        self.assertIn("runtime.options.owner_quiet = 300  # core", lines)
+        for seconds in (0, 1, 300, 3600):  # 0 disables the delay, through validate and the resolved profile
+            self.assertEqual(validate(VALID.replace("builders = 3", "owner_quiet = %d" % seconds))[0], 0)
+            code, lines = resolve(VALID.replace("builders = 3", "owner_quiet = %d" % seconds))
+            self.assertEqual(code, 0, lines)
+            self.assertIn("runtime.options.owner_quiet = %d  # project" % seconds, lines)
+        for bad, why in (("-1", "must be >= 0, got -1"), ('"30"', "expected integer, got string"),
+                         ("true", "expected integer, got boolean"), ("1.5", "expected integer, got float")):
+            self.assertEqual(validate(VALID.replace("builders = 3", "owner_quiet = " + bad)),
+                             (1, ["crew.toml:runtime.options.owner_quiet: " + why]))
+
+
 class SlackProfile(unittest.TestCase):
     def test_notify_binding_env_and_closed_scope(self):
         text = VALID.replace('[backends.owner-channel]\nname = "github"',

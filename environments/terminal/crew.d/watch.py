@@ -25,6 +25,12 @@ engine; escalate after its one restart); a `dialog` wake over an adapter's fatal
 block) carries it as `class: fatal-error`, never a restart (#2089). Finishing work deferred by the scheduler past `stuck_after` is one
 `schedule-stuck` wake per (pool, ref, first deferral), and the exit line is followed by `mdstack schedule summary`'s line
 (docs/scheduling.md#observability).
+Owner-quiet window (#2234, docs/specs/v8-owner-first-replies.md §2): the coordinator stamps `wake/owner.ts` (UTC epoch
+seconds) at each owner turn; for `--owner-quiet` seconds after it (default `runtime.options.owner_quiet`, 300; 0 off)
+retained wakes are held, durable in the queue, and delivered (typed, or a one-shot watcher's exit) once the window ends,
+unless the batch holds an urgent class (main red, dialog, quota, ask deadline), which bypasses only this delay. A
+missing, unreadable, malformed or future stamp holds nothing. The input line is probed just before every typed nudge:
+an owner draft or an unreadable probe types nothing, and the batch is retried each scan until it clears or is drained.
 While the project is paused (`pause.json`, mdstack pause, #1714) the watcher only observes: each scan runs the sources
 and queues their events, but runs no status or liveness scan, role-host pull, timer, routine, scale-down, route,
 backstop or nudge, and a one-shot watcher does not exit; status lines wait at their offsets until mdstack resume.
@@ -67,7 +73,9 @@ poll wakes are unchanged, and `mdstack poll`'s `hold-released` wakes the coordin
 Retained records wait as one batch for `--wake-hold` seconds (default `runtime.options.wake_hold`, 60; 0 delivers at
 once) from the batch's first record, kept in watch-state.json across a restart; later records join without moving its
 start, a drained queue consumes it, and an urgent record (a `main red` status line, `dialog`, `quota`, `ask`) delivers
-it at once, bypassing only the hold. The backstop and renudge wait while a batch is held (#2235).
+it at once, bypassing only the hold. The backstop and renudge wait while a batch is held (#2235). The hold releases a
+batch into the owner-quiet window above: both deadlines are absolute, so the two delays overlap rather than add, and
+records joining a batch already held for the owner or a draft wait no second hold.
 A `--persistent` watcher whose scan fails to spawn a process (BlockingIOError, or EAGAIN or ENOMEM) prints one line,
 sleeps 2, 4, ... up to 60 s and scans again with its PID file kept, re-running that scan's sources; any other error
 still ends it (#2050).
@@ -89,7 +97,7 @@ import signal
 import subprocess
 import sys
 import time
-from crew_shared import BUSY, checkout, commands, CREW_BIN, dialog, ownership_module, ENGINE_CMD, foreground_matches, finished, GLYPHS, PROMPTS, gateway_error, harnesses, HERE, heartbeat, idle_builder, lead_state, load, paused, probe, proc, profile, queue_lock, quota_line, receipts, remember_pr, remote_run, ROOT, runs, team_module, TRANSIENT, tmux, transient_lines, transport_line, FATAL
+from crew_shared import BUSY, checkout, commands, COMPOSER, CREW_BIN, dialog, ownership_module, ENGINE_CMD, foreground_matches, finished, GLYPHS, PROMPTS, gateway_error, harnesses, HERE, heartbeat, idle_builder, lead_state, load, paused, probe, proc, profile, queue_lock, quota_line, receipts, remember_pr, remote_run, ROOT, runs, team_module, TRANSIENT, tmux, transient_lines, transport_line, FATAL
 
 quota = load("crew_quota", "environments/terminal/crew.d/_quota.py")  # usage-limit records (#2143)
 
@@ -102,8 +110,33 @@ LOCK_ENV = "MDSTACK_WATCH_LOCK"  # "<pid>:<fd>" of the held wake/watcher.lock, k
 RATE_HOLD_MAX = 3600  # seconds; GitHub's primary quota window, so a bad reset time never parks the sources for longer
 CLAIM_STALE = 900  # seconds; a builder refreshes its claim heartbeat at least every 5 min (#1633)
 RESUME_GRACE = 60  # seconds a relaunched lead must stay clear of its quota line before it counts as resumed (#2143)
-URGENT = ("dialog", "quota", "ask")  # wake reasons that bypass the wake hold (docs/specs/v8-owner-first-replies.md §2)
-MAIN_RED = re.compile(r"^blocked:.*\bmain red\b")  # the synthesizer's red-default-branch status line (protocol §7)
+OWNER_STAMP = "owner.ts"  # wake/owner.ts: the coordinator's UTC epoch-seconds stamp at each owner turn (#2234)
+MAIN_RED = re.compile(r"blocked: main red\b")  # a synthesizer's red default branch after a land (protocol §7)
+
+
+def urgent(w):
+    """Whether a wake is one of spec v8-owner-first-replies §2's urgent classes, which bypass the owner-quiet window
+    only: main red, a dialog, a quota stop (never its informational `quota-resumed`) or an ask deadline (#2234)."""
+    return w.get("reason") in ("dialog", "quota", "ask") or \
+        w.get("reason") == "status" and bool(MAIN_RED.match(str(w.get("line", ""))))
+
+
+def quiet_until(wake, now, window):
+    """When the owner-quiet window ends: wake/owner.ts plus window seconds, while that is still ahead; else None. A
+    missing, unreadable, malformed or future stamp, or window 0, imposes no delay (#2234)."""
+    try:
+        with open(os.path.join(wake, OWNER_STAMP)) as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not window or not re.fullmatch(r"\d+(?:\.\d+)?\n?", text) or float(text) > now:
+        return None
+    return float(text) + window if now < float(text) + window else None
+
+
+def owner_hold(wake, wakes, now, window):
+    """The end of the owner-quiet window holding an ordinary batch, else None: one urgent wake releases it."""
+    return None if any(urgent(w) for w in wakes) else quiet_until(wake, now, window)
 
 def asks(state):
     """Open owner asks, asks/<n>.json {"deadline": ISO 8601 with UTC offset}: (n, deadline, epoch); an unreadable
@@ -765,6 +798,28 @@ def fatal_line(session, index):
     return next((line for line in lines if any(f.match(line) for f in FATAL)), None)
 
 
+def input_line(session, index):
+    """The pane's input line just before a typed nudge (#2234): "empty", "draft" when it holds the owner's text, or
+    "unknown" when the probe cannot tell (no composer at the cursor, a failed read); only "empty" is typed into. Text
+    after a cursor resting at the start of a one-row composer is the harness's placeholder (Codex), not a draft. A
+    backend without cursor coordinates reads its last composer row, as its doorbell does."""
+    try:
+        screen, at = tmux.capture(session, index), tmux.cursor(session, index)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        return "unknown"
+    rows = screen.split("\n")
+    if at is None and "doorbell" in tmux.CAPABILITIES:
+        composers = [r for r in rows if COMPOSER.match(r)]
+        return "unknown" if not composers else "draft" if COMPOSER.sub("", composers[-1], 1).strip() else "empty"
+    lines = commands()["send"].composer_draft(screen, at)
+    if lines is None:
+        return "unknown"
+    top, below = at[1] - len(lines) + 1, rows[at[1] + 1] if at[1] + 1 < len(rows) else ""
+    typed = rows[top:at[1]] + [rows[at[1]][:at[0]]]
+    typed[0] = COMPOSER.sub("", typed[0], 1)
+    return "draft" if any(t.strip() for t in typed) or below.startswith("  ") and below.strip() else "empty"
+
+
 def reason(w):
     if "class" in w:
         return "%s: %s %s, silent %ds, %s, %s: %s" % (w["reason"], w["window"], w["liveness"], w["silent"], w["action"],
@@ -850,12 +905,6 @@ def source_failure(wake, seen, cmd, error, limit):
     return [{"reason": "source-failing", "event": "%s: %d failures in a row, last: %s" % (cmd, n, error)}]
 
 
-def urgent(w):
-    """An urgent wake (main red, dialog, quota, ask deadline): it bypasses the wake hold, never any other guard. A quota
-    recovery (`quota-resumed`) and every other or unknown reason are ordinary."""
-    return w.get("reason") in URGENT or w.get("reason") == "status" and bool(MAIN_RED.match(str(w.get("line", ""))))
-
-
 def batch(seen, wakes, hold, now, wake):
     """The wakes to deliver now (#2235). Ordinary wakes wait in seen["batch"] (kept in watch-state.json, so a restart
     keeps its age) until `hold` seconds after the batch's first record; later ones join without moving that start. An
@@ -877,10 +926,12 @@ def batch(seen, wakes, hold, now, wake):
 
 def nudge(args, session, state, wake, seen):
     """Type `wake: watcher` into an idle window-0 coordinator; one showing a dialog gets a queued `dialog` wake
-    instead, which is returned (#315); an API error over an idle composer gets the wake (#1346)."""
+    instead, which is returned (#315); an API error over an idle composer gets the wake (#1346). An owner draft or an
+    unreadable input line gets nothing typed and returns "draft", however long the pane was idle (#2234); a harness
+    whose adapter declares no composer cannot be probed and is typed into as before."""
     p = None if args.no_nudge else tmux.pane(session, 0)
-    if not (p and foreground_matches(ENGINE_CMD.values(), {p["command"], *tmux.foreground(p["tty"])}) and
-            time.time() - float(p["activity"]) > args.idle):
+    names = {p["command"], *tmux.foreground(p["tty"])} if p else set()
+    if not (p and foreground_matches(ENGINE_CMD.values(), names) and time.time() - float(p["activity"]) > args.idle):
         return None
     if prompt_open(session, 0):  # never type into a prompt: its Enter could approve a command (#315)
         w = {"reason": "dialog", "window": dict(tmux.list_windows(session)).get(0, "0"),
@@ -890,6 +941,9 @@ def nudge(args, session, state, wake, seen):
             f.flush()
             seen["queue"] = queue_sig(wake)
         return w
+    adapter = next((harnesses.BY_EXECUTABLE.get(e) for e in ENGINE_CMD.values() if foreground_matches([e], names)), None)
+    if getattr(adapter, "COMPOSER", None) and input_line(session, 0) != "empty":  # just before typing (#2234)
+        return "draft"
     if "doorbell" in tmux.CAPABILITIES:
         if error := commands()["send"].nudge(session, 0, "wake: watcher"):
             print("crew: coordinator nudge not submitted: " + error)
@@ -900,12 +954,14 @@ def nudge(args, session, state, wake, seen):
 
 def announce(args, session, state, wake, seen, wakes, schedule_home=None):
     """Wake the coordinator for retained wakes: the nudge, then one reason line and the schedule summary (a team's
-    from its team root, schedule_home)."""
-    wakes = wakes + [w for w in [nudge(args, session, state, wake, seen)] if w]
+    from its team root, schedule_home). Returns "draft" when the input line kept the nudge from being typed."""
+    typed = nudge(args, session, state, wake, seen)
+    wakes = wakes + [typed] if isinstance(typed, dict) else wakes
     print(reason(wakes[0]) + (" (+%d more in wake/queue.jsonl)" % (len(wakes) - 1) if len(wakes) > 1 else ""))
     if (line := commands()["schedule"].read(commands()["schedule"].summary, schedule_home or state)) not in (None, "unknown"):
         print(line)
     sys.stdout.flush()
+    return typed if typed == "draft" else None
 
 
 def start_persistent(state, argv):
@@ -935,8 +991,8 @@ def backstop_deadline(state, seen, backstop, backoff):
     return flight, now, now + backstop_wait(flight, seen["idle"], backstop, backoff)
 
 
-def hold_seconds(text):
-    """A nonnegative integer number of seconds (--wake-hold); anything else is refused."""
+def delay_seconds(text):
+    """A nonnegative integer number of seconds (--owner-quiet #2234, --wake-hold #2235); anything else is refused."""
     if not re.fullmatch(r"\d+", text):
         raise argparse.ArgumentTypeError("expected a nonnegative integer number of seconds, got %r" % text)
     return int(text)
@@ -959,9 +1015,11 @@ def register(sub):
                    help="one-shot event command (mdstack poll --once); each stdout line is a poll wake")
     p.add_argument("--no-nudge", action="store_true", help="do not type the wake line into an idle coordinator")
     p.add_argument("--idle", type=float, default=30, help="seconds with no coordinator output that count as idle")
+    p.add_argument("--owner-quiet", type=delay_seconds, help="seconds after wake/owner.ts that ordinary wakes wait "
+                   "(default: runtime.options.owner_quiet, 300; 0: off)")
     p.add_argument("--persistent", action="store_true",
                    help="nudge the coordinator and keep scanning instead of exiting on a coordinator wake (#1346)")
-    p.add_argument("--wake-hold", type=hold_seconds,
+    p.add_argument("--wake-hold", type=delay_seconds,
                    help="seconds the first pending ordinary wake waits so a burst is delivered as one, 0: off "
                    "(default: runtime.options.wake_hold, 60)")
     p.add_argument("--renudge", type=float, default=300,
@@ -1029,6 +1087,7 @@ def run(args):
     code = code_sig()
     source_interval = values["runtime.options.poll_interval"] if args.source_interval is None else args.source_interval
     wake_hold = values.get("runtime.options.wake_hold", 60) if args.wake_hold is None else args.wake_hold
+    owner_quiet = values.get("runtime.options.owner_quiet", 300) if args.owner_quiet is None else args.owner_quiet
     spawn_fails = 0
     try:
         while True:
@@ -1141,21 +1200,45 @@ def run(args):
                             candidates.remove(key)
                     others = []
                 if wakes or seen.get("batch"):  # ordinary wakes wait out the hold, as one batch (#2235)
-                    wakes = batch(seen, wakes, wake_hold, time.time(), wake)
+                    # records joining wakes already held past their hold (owner quiet, a draft) skip a second hold
+                    wakes = batch(seen, wakes, 0 if seen.get("deferred") else wake_hold, time.time(), wake)
+                    save(seen)
+                if wakes:  # joins a held batch; the owner-quiet window holds it unless one wake is urgent (#2234)
+                    # both deadlines are absolute, so the wake hold and the quiet window overlap, never add (#2235 W1 AC3)
+                    wakes = seen.pop("deferred", {}).get("wakes", []) + wakes
+                    if until := owner_hold(wake, wakes, time.time(), owner_quiet):
+                        seen["deferred"] = {"wakes": wakes, "why": "quiet"}
+                        print("crew: watch: %d wake(s) held for the owner until %s" % (len(wakes), utc(until)),
+                              flush=True)
+                        wakes = []
+                    save(seen)
+                queue = os.path.join(wake, "queue.jsonl")
+                if not wakes and (pending := seen.get("deferred")):
+                    if not (os.path.exists(queue) and os.path.getsize(queue)):
+                        seen.pop("deferred")  # drained meanwhile: the coordinator already has them
+                    elif pending["why"] == "quiet" and not owner_hold(wake, pending["wakes"], time.time(), owner_quiet):
+                        wakes = seen.pop("deferred")["wakes"]  # the window ended: delivered below
+                    elif pending["why"] == "draft" and nudge(args, session, state, wake, seen) != "draft":
+                        seen.pop("deferred")  # the draft cleared: typed now (a dialog is queued as its own wake)
+                        print(reason(pending["wakes"][0]), flush=True)
+                        seen["nudged"] = time.time()
                     save(seen)
                 if wakes and not args.persistent:
                     break
                 if wakes:  # persistent: wake the coordinator by its nudge and keep scanning (#1346)
-                    announce(args, session, state, wake, seen, wakes, home)
+                    if announce(args, session, state, wake, seen, wakes, home) == "draft":
+                        seen["deferred"] = {"wakes": wakes, "why": "draft"}  # retried each scan until it clears
                     seen["nudged"] = time.time()
                     flight, armed_at, deadline = backstop_deadline(state, seen, backstop, backoff)
                     save(seen)
                 if args.persistent and not wakes and not seen.get("batch") and \
                         time.time() - seen.get("nudged", 0) >= args.renudge and \
-                        os.path.exists(queue := os.path.join(wake, "queue.jsonl")) and os.path.getsize(queue):
+                        not seen.get("deferred") and not quiet_until(wake, time.time(), owner_quiet) and \
+                        os.path.exists(queue) and os.path.getsize(queue):
                     # a coordinator turn that ended without draining (a gateway error, #1346) is nudged again
-                    announce(args, session, state, wake, seen, [{"reason": "renudge", "event": "wake/queue.jsonl not drained"}],
-                             home)
+                    renudge = [{"reason": "renudge", "event": "wake/queue.jsonl not drained"}]
+                    if announce(args, session, state, wake, seen, renudge, home) == "draft":
+                        seen["deferred"] = {"wakes": renudge, "why": "draft"}
                     seen["nudged"] = time.time()
                     save(seen)
                 sleeping = True

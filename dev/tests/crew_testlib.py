@@ -535,6 +535,10 @@ FAKE_TMUX_PANES = textwrap.dedent("""\
     if args[0] == "capture-pane":
         print(load("FAKE_PANES").get(args[args.index("-t") + 1].lstrip("="), {}).get("screen", ""))
         sys.exit(0)
+    if args[0] == "display-message" and "#{cursor_x}" in args[-1] and \
+            "cursor" in load("FAKE_PANES").get(args[args.index("-t") + 1].lstrip("="), {}):  # a pane's set cursor (#2234)
+        print(*load("FAKE_PANES")[args[args.index("-t") + 1].lstrip("=")]["cursor"])
+        sys.exit(0)
     if args[0] == "display-message" and "#{pane_id}" in args[-1]:
         target = args[args.index("-t") + 1].lstrip("=")
         session, _, index = target.partition(":")
