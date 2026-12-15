@@ -599,7 +599,7 @@ class TmuxBriefs(unittest.TestCase):
         self.assertEqual(sorted(got), sorted(["runtime/%s.md" % r for r in cr.ROLES] +
                                             ["runtime/builder-fix.md", "runtime/researcher-triage.md",
                                              "runtime/coordinator-front-desk.md", "runtime/coordinator-upgrade.md", "runtime/coordinator-ask.md", "runtime/synthesizer-land.md", "runtime/builder-lead.md", "runtime/reviewer-lead.md", "runtime/solo.md",
-                                             "runtime/synthesizer-lead.md"]))
+                                             "runtime/synthesizer-lead.md", "runtime/dispatcher-lead.md"]))
         self.assertEqual(sorted(got), sorted(expected))
         for rel, text in expected.items():
             with self.subTest(brief=rel):
@@ -1535,7 +1535,8 @@ class PackOverlay(unittest.TestCase):
         self.assertEqual({rel for rel in got if got[rel] != before[rel]},
                          set(got) - {"runtime/solo.md", "runtime/builder-fix.md", "runtime/researcher-triage.md",
                                      "runtime/synthesizer-land.md", "runtime/coordinator-upgrade.md",
-                                     "runtime/coordinator-ask.md", "runtime/coordinator-front-desk.md"})
+                                     "runtime/coordinator-ask.md", "runtime/coordinator-front-desk.md",
+                                     "runtime/dispatcher-lead.md"})
         budget = os.path.join(self.tmp, "budget")
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(cr.main(["--project", tmux, "--out", budget], normalize_paths=True), 0)
