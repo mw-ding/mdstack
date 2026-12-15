@@ -565,11 +565,26 @@ class TmuxBriefs(unittest.TestCase):
         self.assertEqual(sorted(got), sorted(["runtime/%s.md" % r for r in cr.ROLES] +
                                             ["runtime/builder-fix.md", "runtime/researcher-triage.md",
                                              "runtime/coordinator-upgrade.md", "runtime/synthesizer-land.md", "runtime/builder-lead.md", "runtime/reviewer-lead.md", "runtime/solo.md",
-                                             "runtime/synthesizer-lead.md"]))
+                                             "runtime/synthesizer-lead.md", "runtime/coordinator-front-desk.md"]))
         self.assertEqual(sorted(got), sorted(expected))
         for rel, text in expected.items():
             with self.subTest(brief=rel):
                 self.assertEqual(got[rel], text)
+
+    def test_front_desk_renders_identity_and_channel_without_replacing_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = example_profile(tmp)
+            text, problems = render_template(project, "runtime/coordinator-front-desk.md")
+            self.assertEqual(problems, [])
+            self.assertIn("You are Ash, the owner-facing front desk in window 0", text)
+            self.assertIn("— 🔥 Ash (CTO)", text)
+            self.assertIn("signed ask/escalation", text)
+            self.assertIn("answer-record URL and context to the dispatcher", text)
+            self.assertNotIn("<CoordinatorBot>", text)
+            default, problems = render_template(project, "runtime/coordinator.md")
+            self.assertEqual(problems, [])
+            with open(os.path.join(FIX, "tmux", "runtime", "coordinator.md")) as f:
+                self.assertEqual(default, f.read())
 
     def test_precheck_runtime_briefs_and_org_override(self):
         root = os.path.dirname(SCRIPTS)
@@ -1480,7 +1495,8 @@ class PackOverlay(unittest.TestCase):
         self.assertEqual(got["runtime/reviewer.md"], before["runtime/reviewer.md"] + section("reviewer"))
         self.assertEqual({rel for rel in got if got[rel] != before[rel]},
                          set(got) - {"runtime/solo.md", "runtime/builder-fix.md", "runtime/researcher-triage.md",
-                                     "runtime/synthesizer-land.md", "runtime/coordinator-upgrade.md"})
+                                     "runtime/synthesizer-land.md", "runtime/coordinator-upgrade.md",
+                                     "runtime/coordinator-front-desk.md"})  # companion; I1 selects it as coordinator
         budget = os.path.join(self.tmp, "budget")
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(cr.main(["--project", tmux, "--out", budget], normalize_paths=True), 0)

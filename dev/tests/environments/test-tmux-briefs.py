@@ -137,6 +137,30 @@ R = "Add `-R <owner>/<repo>` to every `gh` command except `gh api`.\n"
 class Patterns(unittest.TestCase):
     """Each rule: the bad wording fails, the forbidding wording passes."""
 
+    def test_front_desk_authority_and_reference_channel(self):
+        briefs, grant = render()
+        brief = " ".join(briefs["coordinator-front-desk.md"].split())
+        for rule in (
+                "owner-facing front desk in window 0",
+                "never `wake: watcher`",
+                "Never run drain or route, dispatch workers, command pool leads, build, review or land",
+                "sole verbatim owner-word recorder",
+                "fresh, relevant GitHub state",
+                "record the decision/request on GitHub first",
+                "signed ask/escalation",
+                "answer-record URL and context to the dispatcher",
+                "An `ack:` proves receipt only, never work completion",
+                "replay with the same id",
+                "wrong-project or unreadable context stops that action",
+                "Restart without relying on either session's transcript",
+                "recovery never clears holds or resets rounds",
+                "never asks the owner directly or records owner words"):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, brief)
+        self.assertEqual(lint("coordinator-front-desk.md", brief, grant), [])
+        for command in ("$CREW_BIN drain", "$CREW_BIN route", "$CREW_BIN lead handoff"):
+            self.assertNotIn(command, brief)
+
     def check(self, bad, good, rule):
         got = lint("b.md", R + bad, "none")
         self.assertTrue(got and all(rule in p for p in got), got)
@@ -214,7 +238,7 @@ class CurrentBriefs(unittest.TestCase):
 
     def test_rendered_briefs_pass(self):
         briefs, grant = render()
-        self.assertEqual(sorted(briefs), ["builder-fix.md", "builder-lead.md", "builder.md", "coordinator-upgrade.md",
+        self.assertEqual(sorted(briefs), ["builder-fix.md", "builder-lead.md", "builder.md", "coordinator-front-desk.md", "coordinator-upgrade.md",
                                          "coordinator.md",
                                          "researcher-triage.md", "researcher.md",
                                          "reviewer-lead.md", "reviewer.md", "solo.md", "synthesizer-land.md",
