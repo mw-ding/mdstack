@@ -1,0 +1,9 @@
+---
+type: added
+issue: 2242
+pr: TBD
+date: 2026-12-15
+box-skill: none
+---
+
+Wire M71's front desk / dispatcher split into the tmux runtime behind `runtime.options.wake_target`. The default, `"coordinator"`, leaves today's single coordinator unchanged. With `"dispatcher"`, `mdstack up` and `mdstack restart ash` run window 0 from the front-desk brief with its own durable inbox and receipts, and `mdstack up` ensures the dispatcher lead in window 4. Bootstrap points the coordinator skill and launch line at the front-desk brief and self-tests both split briefs. Both split briefs carry the coordinator's core memory. A dispatcher ask resent to window 0 before the front desk marks it `done:` keeps its id, so a lost receipt or a restart never creates a second owner ask. The tmux runtime and multi-device docs cover authority, primary-host placement, the channel, ownership and recovery.

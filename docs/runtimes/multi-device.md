@@ -494,6 +494,29 @@ unchanged. Gaps use the [gap format](README.md#gap-declaration).
 | C8 Owner channel and SLA | Unchanged: the coordinator's terminal on the primary plus the GitHub post. Remote asks arrive as mirrored `blocked:` lines | As [tmux](tmux.md#runtime-contract) (unchanged); asks from an unreachable host fall under C1's residual risk |
 | C9 Ownership handoff | The ownership record is on GitHub, so the guard is unchanged: `mdstack poll` on the primary reads it each tick, and a run on a role host runs `mdstack ownership` itself before each push and post (it never lands). Moving the primary is a handoff between two tmux instances ([handoff](../handoff.md#terms)); the runner's one-primary-per-run rule keeps the incoming primary off the outgoing runs. Prompt stop: `mdstack handoff stopped` on the outgoing primary runs `mdstack down`, which stops remote runs through `kill` and keeps their worktrees on their hosts; `stopped` names each kept worktree with its host, and the manifest's runs carry the host | C9 ownership handoff: partial, compensated by each run's own guard (read-only once the record moves) and the owner's abandon on the item ([Failure](#failure-and-partition)); residual risk: a run on an unreachable host cannot be stopped, so `mdstack down` exits 1 naming it and `stopped` is not posted until the host returns or the owner abandons the run; kept worktrees stay on their role hosts |
 
+### Front desk and dispatcher split
+
+With `runtime.options.wake_target = "dispatcher"`
+([tmux split](tmux.md#front-desk-and-dispatcher-split), M71, #2242), both
+sessions run on the primary: the front desk in window 0 and `dispatcher-lead`
+in window 4 of the crew session. Placement never puts either one on a role
+host.
+
+- **Channel.** Both inboxes and receipt files stay on the primary. The
+  front desk's are `inbox/<window 0>.jsonl` and `status/<window 0>.status`;
+  the dispatcher's are under the lead state. Asks and answers never cross a
+  host link. Mirrored `blocked:` lines from role hosts reach the dispatcher
+  as wakes; the front desk relays any resulting ask by reference.
+- **Authority and ownership.** Only the front desk records owner words. Both
+  sessions read the one GitHub ownership record before each write. Moving
+  the primary is still a [handoff](../handoff.md#terms), which moves both
+  sessions together. An inbox message never grants either session
+  permission.
+- **Recovery.** If the primary goes down, both sessions go with it. On
+  `mdstack up`, each one rebuilds its pending work from GitHub and its own
+  inbox minus `done:` ids. Role-host runs reconcile from their offsets as
+  usual. A role host's outage never redirects wakes to window 0.
+
 ## Failure and partition
 
 | Case | Detection | Action | Never |
