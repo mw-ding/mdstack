@@ -212,6 +212,20 @@ class Patterns(unittest.TestCase):
 class CurrentBriefs(unittest.TestCase):
     """The real tmux briefs rendered from profiles/tmux.toml pass every rule."""
 
+    def test_owner_first_ordering_and_single_urgent_list(self):
+        briefs, _ = render()
+        text = briefs["coordinator.md"]
+        self.assertLess(text.index("Owner first:"), text.index("On every wake (watcher, owner, start)"))
+        self.assertLess(text.index("Acknowledge first;"), text.index("delegate an owner task"))
+        for urgent in ("Main red:", "Dialog:", "Quota:", "Ask deadline:"):
+            self.assertEqual(text.count("- " + urgent), 1, urgent)
+        normalized = " ".join(text.split())
+        for rule in ("Only these urgent classes may precede the owner answer",
+                     "a PR's red CI alone is ordinary work",
+                     "informational recovery alone is ordinary work",
+                     "Urgency never bypasses idle/busy, dialog, draft-input, ownership or pause guards"):
+            self.assertIn(rule, normalized)
+
     def test_rendered_briefs_pass(self):
         briefs, grant = render()
         self.assertEqual(sorted(briefs), ["builder-fix.md", "builder-lead.md", "builder.md", "coordinator-upgrade.md",

@@ -28,6 +28,8 @@ profile path). Add `<op:change.cli-repo-flag>` to every
 never `/tmp` or elsewhere.
 <include:policy/shared/body-files.md>
 
+<include:policy/coordinator/owner-first.md>
+
 <include:policy/coordinator/milestone-admission.md>
 
 <include:policy/coordinator/plan-gate.md>

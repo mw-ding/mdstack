@@ -299,7 +299,12 @@ class Parity(unittest.TestCase):
         fragments = {os.path.relpath(os.path.join(d, n), INPUTS) for d, _, names in os.walk(os.path.join(INPUTS, "policy"))
                      for n in names if n != "SKILL.md" and (n != "README.md" or d != os.path.join(INPUTS, "policy"))}
         self.assertEqual(sorted(fragments), sorted(users))
+        # M70 O1 introduces the shared urgent-class policy in the tmux brief;
+        # watcher and coordinator docs reference it without another runtime include.
+        owner_first = users.pop("policy/coordinator/owner-first.md")
+        self.assertEqual(owner_first, {("tmux", "coordinator.md")})
         self.assertTrue(all(len(u) > 1 for u in users.values()), users)
+        users["policy/coordinator/owner-first.md"] = owner_first
         with tempfile.TemporaryDirectory() as tmp:
             inputs = os.path.join(tmp, "templates")
             shutil.copytree(INPUTS, inputs)

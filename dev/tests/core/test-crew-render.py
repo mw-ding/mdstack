@@ -311,6 +311,20 @@ class Render(unittest.TestCase):
 class TmuxBriefs(unittest.TestCase):
     """The real tmux briefs (templates/runtimes/tmux/) render from profiles/tmux.toml to the golden files (#137)."""
 
+    def test_owner_first_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(cr.main(["--project", example_profile(tmp), "--out", tmp]), 0)
+            with open(os.path.join(tmp, "runtime", "coordinator.md"), encoding="utf-8") as f:
+                text = " ".join(f.read().split())
+            for rule in ("including a message delivered during a running turn",
+                         "answer before acting on ordinary wake records",
+                         "Acknowledge first; delegate an owner task requiring more than a few tool calls",
+                         "to a background agent or Riley, then report the results to the owner",
+                         "Owner words retain the existing verbatim recording and authority rules",
+                         "delegation grants no owner authority"):
+                self.assertIn(rule, text)
+
     def test_triggered_procedures_are_rendered_and_reachable(self):
         with tempfile.TemporaryDirectory() as tmp:
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
