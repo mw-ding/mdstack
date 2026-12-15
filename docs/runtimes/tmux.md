@@ -2770,7 +2770,7 @@ batches leave the watcher running without a model turn or coordinator nudge.
 ### mdstack watch
 
 ```sh
-cli/mdstack watch [--project <config.toml>] [--stale <s>] [--idle-stall <s>] [--backstop <s>] [--source <command>]... [--source-timeout <s>] [--source-failures <n>] [--no-nudge] [--persistent [--renudge <s>]] [--detach]
+cli/mdstack watch [--project <config.toml>] [--stale <s>] [--idle-stall <s>] [--backstop <s>] [--source <command>]... [--source-timeout <s>] [--source-failures <n>] [--no-nudge] [--wake-hold <s>] [--persistent [--renudge <s>]] [--detach]
 ```
 
 The zero-token watcher of [Q1](#q1-wake) (#135). `mdstack up` (and
@@ -2917,7 +2917,15 @@ nor the watch state (#591, #399). Under that lock it writes its PID to
 It appends each wake to `wake/queue.jsonl` as one JSON line (under
 `wake/queue.lock`), saves `wake/watch-state.json` after every scan, and runs
 `mdstack route`. If the new records were all mechanical it keeps scanning.
-Otherwise it prints one
+Otherwise it holds the retained records as one batch for `--wake-hold` seconds
+(default `runtime.options.wake_hold`, 60; `0` delivers at once) from the
+batch's first record, so a burst drains in one coordinator turn (#2235). Later
+records join the batch without moving its start, the start is kept in
+`wake/watch-state.json` across a restart, and a queue drained meanwhile
+consumes it. An urgent record ([urgent classes](../specs/v8-owner-first-replies.md#urgent-classes):
+a `main red` status line, `dialog`, `quota`, `ask`) delivers the batch at once;
+it bypasses only the hold, never the idle, dialog or other guards. While a
+batch is held the backstop and `--renudge` wait for it. Then it prints one
 reason line (`stale: ben-7 dead, silent 1200s, restart`) and exits 0, which
 re-invokes the coordinator. A `--persistent` watcher instead nudges and keeps
 scanning, restarting its backstop timer as a re-armed watcher would; while

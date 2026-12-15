@@ -87,7 +87,7 @@ class Pause(KillLandedBase):
         with open(source, "w") as f:
             f.write("#!/bin/sh\necho 'new-head #12'\n")
         os.chmod(source, 0o755)
-        p = subprocess.Popen([sys.executable, CREW, "watch", "--project", self.project, "--interval", "0.2",
+        p = subprocess.Popen([sys.executable, CREW, "watch", "--project", self.project, "--wake-hold", "0", "--interval", "0.2",
                               "--source", source, "--source-interval", "0"],
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
         queue, deadline = os.path.join(self.state, "wake", "queue.jsonl"), time.monotonic() + 30

@@ -70,7 +70,7 @@ class Pipeline(LivenessBase):
     def watch(self):
         for left in ("watch-state.json", "queue.jsonl"):  # each watch wakes afresh
             Path(self.state, "wake", left).unlink(missing_ok=True)
-        r = subprocess.run([sys.executable, CREW, "watch", "--project", self.project, "--interval", "0.05",
+        r = subprocess.run([sys.executable, CREW, "watch", "--project", self.project, "--wake-hold", "0", "--interval", "0.05",
                             "--source-interval", "0"], capture_output=True, text=True, env=self.env, timeout=60)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r.stdout
