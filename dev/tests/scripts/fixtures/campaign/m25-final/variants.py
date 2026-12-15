@@ -51,7 +51,7 @@ d["steps"].append({"name": "dependency-merge-wakes-coordinator-for-dependent-814
 printf '%s' '[{"number":2,"labels":[{"name":"crew:ready"}],"assignees":[{"login":"sandbox-builder"}],"body":""},{"number":7,"labels":[],"assignees":[],"body":"Depends on #2"}]' > $G/issue-list.json
 pr 6 $h "$GREEN" "[]" OPEN; $C poll --once $P >/dev/null; $C route $P >/dev/null; rm -f $S/wake/queue.jsonl
 pr 6 $h "$GREEN" "[]" MERGED
-out=$($C watch --source "$C poll --once $P" --interval 0.5 --backstop 30 --no-nudge $P); echo "watch: $out"
+out=$($C watch --wake-hold 0 --source "$C poll --once $P" --interval 0.5 --backstop 30 --no-nudge $P); echo "watch: $out"
 echo "$out" | head -1 | grep -qx "poll: pr-merged" || exit 1
 python3 -c "import json,sys; q=[json.loads(l) for l in open(sys.argv[1]) if l.strip()]; m=[w for w in q if w.get('event')=='pr-merged']; print('queued:', m); assert len(m)==1 and m[0].get('consumer')=='coordinator' and m[0].get('dependents')==['#7']" $S/wake/queue.jsonl
 """})
