@@ -174,8 +174,9 @@ def qualify(args, values, state, w):
     id the record, its completion line or its run names (named_ids); a missing or differing id refuses. An id nothing
     names may be absent (a new build has no change or head). A record without an envelope is bound to a run or lead
     record in this repo's state, or the profile is a one-repo config, whose selected state is its only project; in a
-    team file every other envelope-less record refuses, and a completion line needs its run or lead even with an
-    envelope. A one-repo replay with neither keeps today's recovery after the repo-checked change read."""
+    team file every other envelope-less record refuses, but for the watcher's own backstop, source-error and a stale
+    wake whose exact run identity is gone from this state (removed_run), and a completion line needs its run or lead
+    even with an envelope. A one-repo replay with neither keeps today's recovery after the repo-checked change read."""
     config = crew_render.crew_config
     rec = dict(runs(state)).get(w.get("window"))
     bound = rec or dict(commands()["lead"].records(state)).get(w.get("window"))
@@ -192,7 +193,8 @@ def qualify(args, values, state, w):
                 return "work envelope lacks the %s %s names" % (key, source[key])
             if str(env[key]) != str(value):
                 return "work envelope %s %s is not %s's %s" % (key, env[key], source[key], value)
-    elif bound is None and "team.name" in values and w.get("reason") not in ("backstop", "source-error"):
+    elif bound is None and "team.name" in values and w.get("reason") not in ("backstop", "source-error") \
+            and not removed_run(state, w):  # a watcher stale wake for a run gone from this state (#2236 round 1)
         return "no work envelope, and no run or lead record in this repo's state (team %s)" % values["team.name"]
     if bound is not None and "context" in bound:
         problem = config.envelope_problem(bound["context"], work_context(args.project, values))

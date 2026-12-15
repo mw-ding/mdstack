@@ -517,6 +517,35 @@ class Route(SpawnBase):
         self.assertEqual(self.actionable(), [dict(wake, run=old)])
         self.assertEqual(len(self.digest()), 1)
 
+    def test_team_file_removed_run_stale_is_digested_without_an_envelope(self):  # #2236 round 1: watch.py stale wake
+        team = os.path.join(self.tmp, "teams", "eng.toml")
+        os.makedirs(os.path.dirname(team))
+        with open(team, "w") as f:
+            f.write('[team]\nname = "eng"\nruntime = { name = "tmux" }\nengines = { coordinator = "claude-code" }\n'
+                    'identities = { owners = ["acme-owner"], coordinator = { gh_user = "acme-bot" }, builder = { gh_user = '
+                    '"acme-bot" }, reviewer = { gh_user = "acme-reviewer" }, synthesizer = { gh_user = "acme-bot" } }\n'
+                    'paths = { state_dir = "%s", worktree_root = "%s" }\n[repos.widgets]\nrepo = "acme/widgets"\n'
+                    'checkout = "%s"\n' % (os.path.join(self.tmp, "team"), os.path.join(self.tmp, "team-wt"), self.project_dir))
+        wake_dir = os.path.join(self.tmp, "team", "eng", "acme__widgets", "wake")
+        os.makedirs(wake_dir)
+        stale = dict(reason="stale", window="ben-9", liveness="dead", silent=1900, action="restart")
+        removed, anonymous = dict(stale, run=[1, "%1", 101, "t1", "/w/ben-9"]), dict(stale)  # the latter has no identity
+        with open(os.path.join(wake_dir, "queue.jsonl"), "w") as f:
+            f.writelines(json.dumps(w) + "\n" for w in (removed, anonymous))
+        r = self.crew("route", "--project", team, "--timeout", "1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(os.path.join(wake_dir, "queue.jsonl")) as f:
+            queued = [json.loads(line) for line in f]
+        kept = [w for w in queued if w.get("reason") != "digest"]
+        summary = [w for w in queued if w.get("reason") == "digest"]
+        self.assertEqual([{k: v for k, v in w.items() if k != "route_error"} for w in kept], [anonymous])
+        self.assertEqual([w["counts"] for w in summary], [{"removed-run-stale": 1}])  # beside the next real wake
+        self.assertEqual(kept[0]["route_error"], "crew: route: refusing stale: no work envelope, and no run or lead "
+                         "record in this repo's state (team eng)")  # unconfirmed identity: still refused, still wakes
+        with open(os.path.join(wake_dir, "digest.jsonl")) as f:
+            self.assertEqual([(e["class"], e["record"]) for e in map(json.loads, f)], [("removed-run-stale", removed)])
+        self.assertFalse(os.path.exists(self.gh_log))
+
     def test_digest_summary_cursor_reports_once_at_the_next_real_wake(self):  # #2236 D1 AC3
         green = [dict(event="main-green", refs=[c * 40]) for c in "ab"]
         self.queue(*green)
