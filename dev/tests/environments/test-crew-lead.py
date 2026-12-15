@@ -796,7 +796,10 @@ class DispatcherLead(LivenessBase):
 
     def status(self):
         path = os.path.join(self.state, "status", "dispatcher-lead.status")
-        return open(path).read() if os.path.exists(path) else ""
+        if not os.path.exists(path):
+            return ""
+        with open(path) as f:
+            return f.read()
 
     def ack(self, msg_id):
         with open(os.path.join(self.state, "status", "dispatcher-lead.status"), "a") as f:
@@ -806,7 +809,10 @@ class DispatcherLead(LivenessBase):
         return self.crew("lead", "reconcile", "dispatcher", msg_id, "--project", self.project)
 
     def gh_calls(self):
-        return [json.loads(line) for line in open(self.gh_log)] if os.path.exists(self.gh_log) else []
+        if not os.path.exists(self.gh_log):
+            return []
+        with open(self.gh_log) as f:
+            return [json.loads(line) for line in f]
 
     def test_ensure_takes_window_4_under_the_coordinator_login_and_up_never_starts_it(self):
         self.assertNotIn("dispatcher", self.lead.POOLS)  # mdstack up's lead loop: the unsplit default is unchanged
