@@ -406,6 +406,13 @@ class CurrentBriefs(unittest.TestCase):
         for other in ("builder", "reviewer", "ben", "vera"):
             self.assertNotIn(other, rule.lower())
 
+    def test_coordinator_stamps_owner_turns(self):
+        """#2234: an owner turn stamps wake/owner.ts first, and only an owner turn; the watcher stays detached."""
+        text = " ".join(render()[0]["coordinator.md"].split())
+        for want in ('Owner turn: first `date +%s >"$CREW_STATE/wake/owner.ts"`.',
+                     "start one detached, not via `&`, `nohup` or `disown`"):
+            self.assertIn(want, text)
+
     def test_coordinator_hands_deep_dives_to_researcher(self):
         """#584: an owner deep dive goes to Riley through an issue; the coordinator never researches inline."""
         text = " ".join(render()[0]["coordinator.md"].split())
