@@ -1680,11 +1680,11 @@ class Watch(LivenessBase):
         self.wait_for(self.batched)
         time.sleep(1.5)
         self.put("status/ben-7.status", "done: PR #12\ndone: PR #13\n")  # a later arrival joins, never extends
+        second = time.monotonic()
         out, err = p.communicate(timeout=10)
-        elapsed = time.monotonic() - first
         self.assertEqual(out, "status: ben-7 done: PR #12 (+1 more in wake/queue.jsonl)\n", err)
-        self.assertGreaterEqual(elapsed, 3)
-        self.assertLess(elapsed, 4.4)  # an extended hold would end 3 s after the second record, past 4.5 s
+        self.assertGreaterEqual(time.monotonic() - first, 3)
+        self.assertLess(time.monotonic() - second, 2.9)  # an extended hold would end 3 s after the second record
         self.assertNotIn("batch", json.loads(self.read(state)))  # consumed: the next batch starts its own clock
 
     def test_watch_restart_keeps_the_batch_age(self):  # #2235 W1 AC2
@@ -1733,6 +1733,34 @@ class Watch(LivenessBase):
         p.send_signal(signal.SIGTERM)
         p.wait(timeout=10)
         self.assertEqual(self.read(log).splitlines()[0], "status: ben-7 done: PR #12 (+1 more in wake/queue.jsonl)")
+
+    def test_watch_quiet_and_hold_overlap_never_add(self):  # #2235 W1 AC3: combined quiet/hold, shipped entry point
+        self.composer()
+        self.stamp("%.3f\n" % time.time())  # the owner-quiet window ends 4 s after this stamp
+        start = time.monotonic()
+        p, log = self.logged("--owner-quiet", "4", "--wake-hold", "2", *self.once())
+        _, err = p.communicate(timeout=20)
+        elapsed = time.monotonic() - start
+        self.assertEqual(p.returncode, 0, err)
+        lines = self.read(log).splitlines()
+        self.assertRegex(lines[0], r"^crew: watch: 1 wake\(s\) held for the owner until \S+Z$")  # the hold released it
+        self.assertEqual(lines[1:], ["poll: pr-merged #9"])
+        self.assertGreaterEqual(elapsed, 3.5)  # the later deadline, the quiet window's, still applies
+        self.assertLess(elapsed, 5.5)  # added serially, the 2 s hold and 4 s window would end past 6 s
+        self.assertIn(self.NUDGE, self.calls())
+
+    def test_watch_urgent_bypasses_both_quiet_and_hold(self):  # #2235 W1 AC3: every delay, one urgent record
+        self.composer()
+        self.stamp("%d\n" % int(time.time()))
+        p, log = self.logged("--owner-quiet", "60", "--wake-hold", "60")
+        self.armed(p)
+        self.put("status/ben-7.status", "done: PR #12\n")
+        self.wait_for(self.batched)
+        self.ask("12", "2020-01-01T09:00:00-08:00")  # past due: an ask deadline
+        _, err = p.communicate(timeout=20)
+        self.assertEqual(p.returncode, 0, err)
+        self.assertEqual(self.read(log), "status: ben-7 done: PR #12 (+1 more in wake/queue.jsonl)\n")
+        self.assertEqual([w["reason"] for w in self.queue_lines()], ["status", "ask"])
 
 class DeliveryProgress(DeliveryBase):  # #1850 D2.4
     def deliveries(self, now, seen):
