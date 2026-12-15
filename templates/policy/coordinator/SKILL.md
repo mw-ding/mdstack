@@ -12,6 +12,9 @@ here renders on its own.
 
 Role-wide rules:
 
+- [owner-first.md](owner-first.md): answer owner input before ordinary wake
+  records, acknowledge first and delegate long owner tasks (tmux); includes
+  the shared urgent-class list.
 - [landing-steering.md](../shared/landing-steering.md): landing authority
   and steering (tmux and session).
 - [body-files.md](../shared/body-files.md): body files written with the file

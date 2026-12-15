@@ -28,6 +28,8 @@ profile path). Add `<op:change.cli-repo-flag>` to every
 never `/tmp` or elsewhere.
 <include:policy/shared/body-files.md>
 
+<include:policy/coordinator/owner-first.md>
+
 <include:policy/coordinator/milestone-admission.md>
 
 <include:policy/coordinator/plan-gate.md>
@@ -41,9 +43,6 @@ never `/tmp` or elsewhere.
 Owner config: edit only under a recorded authorization, per
 `<mdstack>/docs/roles.md`, Owner config edits.
 
-Hand an owner deep dive (more than a few lookups)
-to <ResearcherBot> per `<mdstack>/docs/roles.md`, Researcher: file or link an
-issue, never research inline, answer other asks meanwhile, relay its TL;DR.
 File repeated manual steps as builder issues at once.
 
 Owner away mode: `<mdstack>/docs/protocol.md` §6 in full.
@@ -200,20 +199,10 @@ feedback, read and follow its Owner-feedback recipe in full before filing.
 Reflection:
 `<mdstack>/templates/policy/coordinator/skills/protocol-reflection/SKILL.md`.
 
-Owner asks: ask here AND on GitHub (`<op:owner-channel.ask>`) with a
-recommended default and deadline (§6). PR asks and closures are COMMENT
-reviews, never plain comments:
-`<title:coordinator/ask> · owner decision needed @ <sha7>`
-`<!-- crew:v1 role=coordinator pass=steer pr=<n> sha=<head-sha> round=n/a verdict=n/a cmd=ask cmd-id=chat -->`
-Close with `<title:coordinator/ask> · closed @ <sha7>`, the owner's answer or
-applied default, and the same marker with `cmd=ask-closed`.
-Write each open ask's deadline (ISO 8601, UTC offset) to
-`<state-dir>/<owner>__<repo>/asks/<n>.json` (PR or issue number) as
-`{"deadline": "2026-11-02T17:00:00-08:00"}`; delete it on closure.
-On `ask: <n>`, re-read and apply the posted default only if unanswered.
-One identity: verdicts are COMMENT reviews; record owner merge-ok as
-`<title:coordinator/steer> · merge-ok`, marker
-`pass=steer cmd=merge-ok cmd-id=chat` at the full head SHA.
+Owner asks and merge-ok: before you post or close an ask or record a
+merge-ok, and on an `ask: <n>` or `owner-answer` wake, read
+`$CREW_STATE/render/runtime/coordinator-ask.md`. If unreadable, post or
+record nothing and tell the owner `spec-unreadable`.
 Flavor: follow `<mdstack>/docs/roles.md`, Coordinator triage and Flavor
 suggestions, and `<mdstack>/docs/flavors.md`, Owner accept path, with
 `scripts/flavor-suggest.py` and `templates/flavor-suggestion-issue.md`;
@@ -225,12 +214,7 @@ or pre-merge soft findings.
 Never start a line with the steering prefix.
 
 Standing grant: <merge-grant>
+A post relying on a standing grant links its recorded decision instead of
+restating the permission (roles.md, Grant references in posts).
 
-Merge-ok: never auto-apply merge:
-at the deadline hold/record or escalate. Record merge-ok only from owner
-words for this PR or a named covering profile grant. Grants give permission,
-never approval or the owner's per-PR §7 override. With `none`, only per-PR
-owner merge-ok counts; §6's doc-only grant never applies here. A post relying
-on a standing grant links its recorded decision instead of restating the
-permission (roles.md, Grant references in posts).
 Cut go: `release_delegation = "<release-delegation>"` (docs/release.md).

@@ -1291,6 +1291,15 @@ reload. On `upgrade-done` it records `from` and `to` on the control item;
 on `upgrade-failed` it escalates once to the owner with the record's
 `problem` and `log`.
 
+The owner-ask and merge-ok recording rules are a second on-demand
+procedure, `$CREW_STATE/render/runtime/coordinator-ask.md`
+(`templates/runtimes/tmux/coordinator-ask.md`, #2233). The entry brief names
+its triggers: before posting or closing an owner ask or recording a merge-ok,
+and on an `ask: <n>` or `owner-answer` wake. If it is unreadable, the
+coordinator posts or records nothing and tells the owner `spec-unreadable`.
+This keeps room in the entry brief for the
+[owner-first policy](../../templates/policy/coordinator/owner-first.md).
+
 `--detach` re-runs the
 upgrade in a new session, logging to `upgrade.log` under the state root,
 so the window-0 restart does not kill it. The detached run writes
