@@ -1014,7 +1014,25 @@ class Watch(LivenessBase):
         with open(counter) as f:
             self.assertEqual(len(f.read()), 6)  # no wake at failures 1, 2, 4 or 5
         self.assertEqual([i["consecutive"] for i in self.incidents()], [1, 2, 1, 2, 3])
-        self.assertEqual([q["reason"] for q in self.queue_lines()], ["source-failing"])
+        # below the threshold each failure is digested; the real wake carries their summary once (#2236 D1 AC3)
+        self.assertEqual([q["reason"] for q in self.queue_lines()], ["source-failing", "digest"])
+        self.assertEqual(self.queue_lines()[1]["counts"], {"transient-poll-error": 4})
+        with open(os.path.join(self.state, "wake", "digest.jsonl")) as f:
+            self.assertEqual([(e["class"], e["record"]["consecutive"]) for e in map(json.loads, f)],
+                             [("transient-poll-error", n) for n in (1, 2, 1, 2)])
+        r = self.crew("route", "--project", self.project)  # a restart's route: no second summary of the same entries
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([q["reason"] for q in self.queue_lines()], ["source-failing", "digest"])
+
+    def test_watch_digest_only_input_makes_no_coordinator_wake(self):  # #2236 D1 AC3
+        cmd, count = self.counted("crew: gh pr list failed: HTTP 504: 504 Gateway Timeout", 75)
+        self.set_pane(0, command="claude")  # idle: a wake would be typed at once
+        p = self.watch("--source", cmd, "--source-failures", "1000", "--backstop", "2")
+        out, err = p.communicate(timeout=30)
+        self.assertGreater(count(), 2)  # failures kept arriving, each digested, and none woke the coordinator
+        self.assertRegex(out, r"^backstop: due \(\w+ in flight\)\n", err)  # only the backstop ended the watch
+        self.assertEqual([q["reason"] for q in self.queue_lines()], ["backstop", "digest"])
+        self.assertEqual(self.queue_lines()[1]["counts"], {"transient-poll-error": count()})
 
     def counted(self, line="", code=0):
         """A source command that appends one byte to a counter per run, prints line and exits code; (cmd, count)."""

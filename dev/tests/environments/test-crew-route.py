@@ -411,11 +411,159 @@ class Route(SpawnBase):
         wake = dict(reason="stale", window="ben-7", liveness="missing", silent=1900, action="restart")
         self.queue(dict(wake, run=reclaimed), dict(wake, run=replacement), dict(wake, liveness="idle", run=reclaimed),
                    dict(wake, window="ben-8", run=reclaimed))
+        self.run_record("ben-7", replacement)  # the replacement run, live under the same name
         r = self.route()
         self.assertIn("ben-7 was reclaimed idle; its stale wake is consumed", r.stdout)
-        self.assertEqual([(w["window"], w["liveness"], w["run"]) for w in self.pending()],
-                         [("ben-7", "missing", replacement), ("ben-7", "idle", reclaimed),
-                          ("ben-8", "missing", reclaimed)])
+        self.assertEqual([(w["window"], w["liveness"], w["run"]) for w in self.actionable()],
+                         [("ben-7", "missing", replacement)])
+        # the reclaimed run's idle wake and ben-8's are for runs gone from this state: digested, not woken (#2236)
+        self.assertEqual([(e["class"], e["record"]["window"]) for e in self.digest()],
+                         [("removed-run-stale", "ben-7"), ("removed-run-stale", "ben-8")])
+
+    def run_record(self, name, run, **extra):
+        """A minimal run record under name whose run identity (watch.run_identity) is run."""
+        rec = dict(index=10, role="builder", item=7, repo="acme/widgets", claim="builder-issue7", engine="codex",
+                   model="gpt-6.1-sol", effort="medium", harness="codex", args={"issue": 7, "pr": None},
+                   **dict(zip(("start", "pane_id", "pane_pid", "pane_start", "worktree"), run)), **extra)
+        rec["pass"] = "build"
+        self.put("runs/%s.json" % name, json.dumps(rec))
+
+    def actionable(self):
+        """Queued records but the digest summary route adds beside them (#2236)."""
+        return [w for w in self.pending() if w.get("reason") != "digest"]
+
+    def digest(self):
+        path = os.path.join(self.state, "wake", "digest.jsonl")
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(line) for line in f]
+
+    def test_digest_allowlist_and_negative_control_matrix(self):  # #2236 D1 AC1
+        sha = "a" * 40
+        absorbed = [("main-green", dict(event="main-green", refs=[sha]), sha),
+                    ("release-published", dict(event="release-published", refs=["v8.8.0"]), "v8.8.0"),
+                    ("transient-poll-error", dict(reason="source-error", source="mdstack poll --once", error="HTTP 504",
+                                                  consecutive=2, threshold=3, event="x"), "mdstack poll --once"),
+                    ("removed-run-stale", dict(reason="stale", window="ben-9", liveness="dead", silent=1900,
+                                               action="restart", run=[1, "%1", 101, "t1", "/w/ben-9"]),
+                     'ben-9 [1, "%1", 101, "t1", "/w/ben-9"]')]
+        kept = [dict(event="main-green", refs=["abc1234"]),  # no full SHA: unconfirmed
+                dict(event="main-green", refs=[sha], reason="poll"),  # a narrative source line, not a typed record
+                dict(event="release-published", refs=["v8.8.0-rc.1"]),
+                dict(event="release-failed", refs=["v8.8.0"]),
+                dict(event="upgrade-available", refs=["v8.8.0"], breaking="yes"),
+                dict(reason="source-error", source="mdstack poll --once", error="HTTP 504", consecutive=3, threshold=3,
+                     event="x"),  # at the threshold: never below it
+                dict(reason="source-error", source="mdstack poll --once", consecutive="2", threshold=3, event="x"),
+                dict(reason="source-failing", event="mdstack poll --once: 3 failures in a row, last: HTTP 504"),
+                dict(reason="stale", window="ben-9", liveness="dead", silent=1900, action="restart"),  # no identity
+                dict(reason="main-red", event="main red after #12"),
+                dict(reason="mystery-kind", event="unknown")]
+        self.queue(*[w for _, w, _ in absorbed], *kept)
+        r = self.route()
+        self.assertEqual(self.actionable(), kept)
+        self.assertEqual(self.pending()[-1]["reason"], "digest")
+        self.assertEqual([(e["class"], e["ref"], e["record"]) for e in self.digest()],
+                         [(c, ref, w) for c, w, ref in absorbed])
+        for entry in self.digest():
+            self.assertEqual(sorted(entry), ["at", "class", "record", "ref"])
+            self.assertRegex(entry["at"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertEqual(self.pending()[-1]["counts"], {c: 1 for c, _, _ in absorbed})
+        self.assertNotIn("digest", r.stdout)  # silent: the watcher's output carries no digested record
+
+    def test_sweep_done_is_digested_after_its_reap_and_other_research_relays(self):  # #2236 D1 AC1
+        self.assertEqual(self.spawn("researcher", "--sweep").returncode, 0)
+        name = [n for n in self.names() if n != "ash"][0]
+        with open(os.path.join(self.state, "runs", name + ".json")) as f:
+            rec = json.load(f)
+        run = [rec.get(k) for k in ("start", "pane_id", "pane_pid", "pane_start", "worktree")]
+        done = dict(reason="status", window=name, line="done: triage https://github.com/acme/widgets/issues/40#c1", run=run)
+        self.queue(done)
+        self.route()
+        self.assertNotIn(name, self.names())  # existing bookkeeping: the one-shot sweep run is still reaped
+        self.assertEqual(self.pending(), [])
+        self.assertEqual([(e["class"], e["ref"]) for e in self.digest()],
+                         [("sweep-done", "https://github.com/acme/widgets/issues/40#c1")])
+        self.assertEqual(self.spawn("researcher", "--sweep").returncode, 0)
+        failed = dict(reason="status", window=name, line="failed: triage gh unreadable")
+        self.queue(failed)
+        self.route()
+        self.assertEqual(self.actionable(), [failed])  # a failure keeps its relay
+        self.assertEqual(len(self.digest()), 1)
+
+    def test_digest_write_failure_consumes_nothing(self):  # #2236 D1 AC2
+        os.makedirs(os.path.join(self.state, "wake", "digest.jsonl"))  # unwritable as a file
+        green = dict(event="main-green", refs=["a" * 40])
+        self.queue(green)
+        self.route()
+        [kept] = self.pending()
+        self.assertEqual({k: v for k, v in kept.items() if k != "route_error"}, green)
+        self.assertIn("digest.jsonl", kept["route_error"])
+
+    def test_removed_run_stale_never_touches_a_replacement_run(self):  # #2236 D1 AC2
+        old, new = [1, "%1", 101, "t1", "/w/ben-7"], [2, "%2", 202, "t2", "/w/ben-7"]
+        self.run_record("ben-7", new)
+        wake = dict(reason="stale", window="ben-7", liveness="missing", silent=1900, action="restart")
+        self.queue(dict(wake, run=old), dict(wake, run=new))
+        self.route()
+        self.assertEqual(self.actionable(), [dict(wake, run=new)])  # the replacement's own stale wake still wakes
+        self.assertEqual([e["record"]["run"] for e in self.digest()], [old])
+        self.assertTrue(os.path.exists(os.path.join(self.state, "runs", "ben-7.json")))  # never reaped
+        self.put("runs/ben-7.json", "{partial")  # an unreadable record: identity unconfirmed
+        self.put("wake/queue.jsonl", "")
+        self.queue(dict(wake, run=old))
+        self.route()
+        self.assertEqual(self.actionable(), [dict(wake, run=old)])
+        self.assertEqual(len(self.digest()), 1)
+
+    def test_team_file_removed_run_stale_is_digested_without_an_envelope(self):  # #2236 round 1: watch.py stale wake
+        team = os.path.join(self.tmp, "teams", "eng.toml")
+        os.makedirs(os.path.dirname(team))
+        with open(team, "w") as f:
+            f.write('[team]\nname = "eng"\nruntime = { name = "tmux" }\nengines = { coordinator = "claude-code" }\n'
+                    'identities = { owners = ["acme-owner"], coordinator = { gh_user = "acme-bot" }, builder = { gh_user = '
+                    '"acme-bot" }, reviewer = { gh_user = "acme-reviewer" }, synthesizer = { gh_user = "acme-bot" } }\n'
+                    'paths = { state_dir = "%s", worktree_root = "%s" }\n[repos.widgets]\nrepo = "acme/widgets"\n'
+                    'checkout = "%s"\n' % (os.path.join(self.tmp, "team"), os.path.join(self.tmp, "team-wt"), self.project_dir))
+        wake_dir = os.path.join(self.tmp, "team", "eng", "acme__widgets", "wake")
+        os.makedirs(wake_dir)
+        stale = dict(reason="stale", window="ben-9", liveness="dead", silent=1900, action="restart")
+        removed, anonymous = dict(stale, run=[1, "%1", 101, "t1", "/w/ben-9"]), dict(stale)  # the latter has no identity
+        with open(os.path.join(wake_dir, "queue.jsonl"), "w") as f:
+            f.writelines(json.dumps(w) + "\n" for w in (removed, anonymous))
+        r = self.crew("route", "--project", team, "--timeout", "1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(os.path.join(wake_dir, "queue.jsonl")) as f:
+            queued = [json.loads(line) for line in f]
+        kept = [w for w in queued if w.get("reason") != "digest"]
+        summary = [w for w in queued if w.get("reason") == "digest"]
+        self.assertEqual([{k: v for k, v in w.items() if k != "route_error"} for w in kept], [anonymous])
+        self.assertEqual([w["counts"] for w in summary], [{"removed-run-stale": 1}])  # beside the next real wake
+        self.assertEqual(kept[0]["route_error"], "crew: route: refusing stale: no work envelope, and no run or lead "
+                         "record in this repo's state (team eng)")  # unconfirmed identity: still refused, still wakes
+        with open(os.path.join(wake_dir, "digest.jsonl")) as f:
+            self.assertEqual([(e["class"], e["record"]) for e in map(json.loads, f)], [("removed-run-stale", removed)])
+        self.assertFalse(os.path.exists(self.gh_log))
+
+    def test_digest_summary_cursor_reports_once_at_the_next_real_wake(self):  # #2236 D1 AC3
+        green = [dict(event="main-green", refs=[c * 40]) for c in "ab"]
+        self.queue(*green)
+        self.route()
+        self.assertEqual(self.pending(), [])  # digest-only: nothing for the coordinator
+        actionable = dict(reason="mystery-kind", event="unknown")
+        self.queue(actionable, dict(event="release-published", refs=["v8.8.0"]))
+        self.route()
+        [kept, summary] = self.pending()
+        self.assertEqual(kept, actionable)
+        self.assertEqual(summary["reason"], "digest")
+        self.assertEqual(summary["counts"], {"main-green": 2, "release-published": 1})
+        self.assertEqual(summary["refs"], {"main-green": ["a" * 40, "b" * 40], "release-published": ["v8.8.0"]})
+        self.assertIn("3 informational record(s) since the last wake", summary["event"])
+        self.route()  # a restart re-routes the queue: the cursor keeps the same entries from a second summary
+        self.assertEqual([w.get("reason") for w in self.pending()], ["mystery-kind", "digest"])
+        with open(os.path.join(self.state, "wake", "digest.cursor")) as f:
+            self.assertEqual(json.load(f)["offset"], os.path.getsize(os.path.join(self.state, "wake", "digest.jsonl")))
 
     def test_lifecycle(self):
         self.queue(self.event())
