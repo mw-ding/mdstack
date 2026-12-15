@@ -4030,6 +4030,25 @@ itself:
   builder, both on Claude Code, still parked on the prompt it fixes
   ([launch fix release lesson](../lessons/2026-12-13-launch-fix-needs-release.md)).
 
+### M70: owner-first coordinator replies
+
+Opening #2232 (S0) and closing #2237 (S1) bookend
+[#2244](https://github.com/mw-ding/mdstack/issues/2244), under the
+[owner plan-ok](https://github.com/mw-ding/mdstack/issues/985#issuecomment-7706226355).
+Settled designs, defaults and numbered ACs with named tests live in
+[v8-owner-first-replies.md](v8-owner-first-replies.md).
+Members build in parallel after S0 merges; M71 watcher work builds on Q1/W1.
+M70 ships as v8.8.0 after S1, without waiting for M71.
+
+| ID | Issue | Scope | Depends on | Tier | Status |
+|---|---|---|---|---|---|
+| S0 | #2232 | Settled designs, member ACs, defaults and this status table | Owner plan-ok | default | open |
+| O1 | #2233 | Owner-first brief rule and delegation | #2232 | default | open |
+| Q1 | #2234 | Owner-quiet window and owner-draft guard | #2232 | default | open |
+| W1 | #2235 | Wake batching and shared timing | #2232 | default | open |
+| D1 | #2236 | Informational route digest | #2232 | default | open |
+| S1 | #2237 | Status sync, acceptance ledger, lessons and tracker close | Every admitted member landed | default | open |
+
 ## 6. Decisions
 
 | Date | Decision | Source |
