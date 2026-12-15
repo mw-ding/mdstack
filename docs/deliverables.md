@@ -152,7 +152,7 @@ conflicts on ([#325](https://github.com/mw-ding/mdstack/issues/325)).
 | `docs/runtimes/tmux.md` | Deliverable | tmux | Protocol bundle (runtime binding): tmux binding and `mdstack` usage |
 | `docs/scheduling.md` | Deliverable | tmux | Protocol bundle (runtime binding): crew-wide scheduler design for the tmux binding ([#587](https://github.com/mw-ding/mdstack/issues/587)) |
 | `docs/self-improve.md` | Deliverable | all | Protocol bundle (core): the text roles load and cite |
-| `docs/specs/**` | Internal | n/a | Maintainer docs: specs and planning, including the M71 front desk / dispatcher design (#2238); not loaded by roles |
+| `docs/specs/**` | Internal | n/a | Maintainer docs: specs and planning, including M70 owner-first replies (#2232) and the M71 front desk / dispatcher design (#2238); not loaded by roles |
 | `docs/triage.md` | Deliverable | tmux | Protocol bundle (runtime binding): always-on triage design for the tmux binding ([#659](https://github.com/mw-ding/mdstack/issues/659)) |
 | `docs/verification.md` | Deliverable | all | Protocol bundle (core): the text roles load and cite |
 | `environments/README.md` | Deliverable | all | Module README: purpose, contents and how the module plugs in ([#1237](https://github.com/mw-ding/mdstack/issues/1237)) |
