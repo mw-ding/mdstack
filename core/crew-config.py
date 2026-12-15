@@ -74,6 +74,7 @@ OPTIONAL_IDENTITIES = [r["identity_key"].removeprefix("identities.") for r in RO
 # tmux role caps (runtime.options.<cap>): each capped role's default, and the caps that may be 0 to run no such role.
 ROLE_CAPS = {r["cap_key"].removeprefix("runtime.options."): (int, r["cap_default"]) for r in ROLE_REGISTRY.values() if "cap_default" in r}
 ZERO_CAPS = [r["cap_key"].removeprefix("runtime.options.") for r in ROLE_REGISTRY.values() if r.get("cap_min", 1) == 0]
+ZERO_OPTIONS = ["owner_quiet"]  # tmux options where 0 turns a delay off (#2234)
 SENSITIVE_PATHS = [".github/workflows/**", "**/auth/**", "auth/**", "**/secrets/**", "secrets/**",
                    "**/permissions/**", "permissions/**", "**/access-control/**", "access-control/**",
                    "**/migrations/**", "migrations/**", "**/deletions/**", "deletions/**"]
@@ -129,7 +130,7 @@ BACKENDS = ["github"]
 RUNTIME_OPTIONS = {"grok-bot": {"max_active_milestones": (int, 1)},
                    "tmux": {"max_active_milestones": (int, 1), "session": (str, None), "session_backend": (str, "tmux"), **ROLE_CAPS,
                                         "tmux_server": (str, "default"), "present_builders": (int, None), "present_reviewers": (int, None),
-                                        "idle_builder_ttl": (int, 1800), "max_suites": (int, None), "max_load": ("number", None),
+                                        "idle_builder_ttl": (int, 1800), "owner_quiet": (int, 300), "max_suites": (int, None), "max_load": ("number", None),
                                         "load_high": ("number", 6.0), "load_low": ("number", 4.0), "error_high": (int, 3), "memory_high": (str, None),
                                         "schedule_interval": (int, 120), "schedule_ramp": (int, 2), "stuck_after": (int, 1800), "poll_interval": (int, 60), "host_scan_interval": (int, 15),
                                         "land_poll_interval": (int, 60), "land_timeout": (int, 3600), "train_min": (int, 2), "train_window": (int, 600),
@@ -1078,7 +1079,7 @@ def validate(profile, err, backends=BACKENDS, pack_dir=None, item=None, status_i
                     err("runtime.options.launch.roles", "roles = tmux needs coordinator = tmux (role windows join its session)")
             for key, minimum in (("present_builders", 1), ("present_reviewers", 1), *((k, 0) for k in ZERO_CAPS),
                                  ("max_active_milestones", 1), ("train_min", 2), ("train_window", 1),
-                                 ("max_suites", 1), ("idle_builder_ttl", 0), ("slack_digest_interval", 1),
+                                 ("max_suites", 1), ("idle_builder_ttl", 0), *((k, 0) for k in ZERO_OPTIONS), ("slack_digest_interval", 1),
                                  ("error_high", 1), ("schedule_interval", 1), ("schedule_ramp", 1),
                                  ("stuck_after", 1), ("land_poll_interval", 1), ("land_timeout", 1), ("host_scan_interval", 1)):
                 if key in opts and opts[key] < minimum:
@@ -1307,7 +1308,7 @@ def cross_check(profile, err):
         err("backends.review.capabilities.post-verdict", "reviewer gh_user equals builder gh_user; "
             "a single-identity profile must declare emulated (<how>) (#111)")
     for key, value in profile["runtime"].get("options", {}).items():
-        if type(value) is int and value < (0 if key in ZERO_CAPS else 1):  # researchers = 0: no researcher (#926)
+        if type(value) is int and value < (0 if key in ZERO_CAPS + ZERO_OPTIONS else 1):  # researchers = 0 (#926)
             err("runtime.options." + key, "must be >= 1, got %d" % value)
     if profile["runtime"].get("options", {}).get("researchers") == 0 and profile.get("triage", {}).get("enabled"):
         err("runtime.options.researchers", "0 runs no researcher, but triage.enabled = true needs one for its sweep; "
