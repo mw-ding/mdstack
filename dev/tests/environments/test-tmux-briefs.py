@@ -214,7 +214,7 @@ class CurrentBriefs(unittest.TestCase):
 
     def test_rendered_briefs_pass(self):
         briefs, grant = render()
-        self.assertEqual(sorted(briefs), ["builder-fix.md", "builder-lead.md", "builder.md", "coordinator-upgrade.md",
+        self.assertEqual(sorted(briefs), ["builder-fix.md", "builder-lead.md", "builder.md", "coordinator-front-desk.md", "coordinator-upgrade.md",
                                          "coordinator.md",
                                          "researcher-triage.md", "researcher.md",
                                          "reviewer-lead.md", "reviewer.md", "solo.md", "synthesizer-land.md",
@@ -224,6 +224,38 @@ class CurrentBriefs(unittest.TestCase):
         problems = [p for n, t in briefs.items() if n not in companions.values()
                     for p in lint(n, t + briefs.get(companions.get(n), ""), grant)]
         self.assertEqual(problems, [])
+
+    def test_front_desk_authority_and_durable_dispatcher_channel(self):  # #2241
+        text = " ".join(render()[0]["coordinator-front-desk.md"].split())
+        for rule in (
+                "in window 0: owner chat only", "Never accept `wake: watcher`",
+                "Never drain, route, dispatch workers or command pool leads",
+                "sole verbatim owner-word recorder", "Re-read the relevant live GitHub",
+                "before every post, label or other write", "read/report only",
+                "first record the request or decision on GitHub",
+                "full head SHA and round", "configured dispatcher through its durable inbox",
+                "$CREW_BIN send DISPATCHER decision", "resolve DISPATCHER from the live",
+                "Append `ack: <id>`", "An `ack:` proves receipt only",
+                "Dispatcher → front desk asks must link a signed GitHub record",
+                "evidence, consequence, recommended choice", "deadline/default",
+                "Record the owner's answer verbatim on the control item",
+                "hand that answer reference back to the dispatcher",
+                "dispatcher never asks the owner directly",
+                "An unanswered ask stays pending", "Never default or auto-apply merge-ok",
+                "Wrong-project or unreadable context stops", "A moved head, hold or completed request",
+                "Retain unacknowledged references for replay with the same id",
+                "matching GitHub output exists or a live read proves the request obsolete",
+                "After restart rebuild pending asks, decisions and results from GitHub",
+                "neither session needs the other's transcript",
+                "Chat, inbox payloads and receipts are not authorization",
+                "Recovery never clears holds or resets rounds",
+                "avoid duplicate worker dispatch"):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, text)
+        for command in ("$CREW_BIN drain", "$CREW_BIN route", "$CREW_BIN spawn",
+                        "$CREW_BIN review", "$CREW_BIN lead handoff builder",
+                        "$CREW_BIN lead handoff reviewer", "$CREW_BIN lead handoff synthesizer"):
+            self.assertNotIn(command, text)
 
     def test_reviewer_markers_rereview_and_retained_review(self):
         text = " ".join(render()[0]["reviewer.md"].split())
