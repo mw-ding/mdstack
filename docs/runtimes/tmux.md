@@ -2767,6 +2767,32 @@ batches stay under `wake/queue.jsonl.route-*` for retry. Failed actions and
 records needing judgement remain queued for the coordinator. Mechanical
 batches leave the watcher running without a model turn or coordinator nudge.
 
+Informational digest (#2236, [spec §2](../specs/v8-owner-first-replies.md#informational-digest)):
+route appends these records to `wake/digest.jsonl` and consumes them, so
+they never wake the coordinator. Classification reads typed fields only:
+
+| Class | Record route absorbs |
+|---|---|
+| `sweep-done` | A triage-sweep researcher's `done: triage <url>` from the run it reaps; `ref` is the triage log URL. Other research results and `failed:` keep their relay |
+| `main-green` | A typed `event: main-green` record whose first ref is a full default-branch SHA. `blocked: main red ...` stays actionable |
+| `release-published` | A typed `event: release-published` record whose first ref is a stable `vX.Y.Z`. Upgrade availability, Breaking decisions and publication failures stay actionable |
+| `removed-run-stale` | A `stale` wake carrying a run identity, when the window has no run or lead record, or a readable run record with another identity. The replacement is never reaped and its own wakes still wake. A wake with no identity, or an unreadable record, stays |
+| `transient-poll-error` | The watcher's `source-error` record for a failed source run below `--source-failures`. The threshold's `source-failing` wake stays |
+
+Each line is one JSON object: `at` (UTC), `class`, `ref` and `record`
+(the original wake). The entry is written under the queue lock before the
+record is consumed, and a failed write keeps the record queued with its
+`route_error`. Existing bookkeeping still runs, such as the sweep run's
+reap. No in-tree producer emits `main-green` or `release-published` yet;
+route recognizes these shapes for a source that does. Unknown kinds,
+malformed records and every urgent class follow their existing path.
+While actionable records remain queued, route appends one `digest` record
+beside them, counting the new entries by class with their refs. It stores
+the reported byte offset in `wake/digest.cursor`, so a restart does not
+summarize the same entries again. The coordinator may read
+`wake/digest.jsonl` at any time. It is local observation, never authority
+or an owner decision record.
+
 ### mdstack watch
 
 ```sh
@@ -2833,7 +2859,8 @@ nor the watch state (#591, #399). Under that lock it writes its PID to
   looping source never wedges the watcher. `mdstack poll` retries a transient
   `gh` failure (5xx, timeout, connection reset) with bounded backoff and
   exits 75 (`EX_TEMPFAIL`) if it persists. A cut-off run or an exit 75 is a
-  line in `wake/incidents.jsonl`, not a wake; `--source-failures`
+  line in `wake/incidents.jsonl` and a `source-error` record that
+  [route digests](#mdstack-route), not a wake; `--source-failures`
   (default 3) of them in a row from one source send one `source-failing:`
   wake with the count, and a clean run resets the count (#702). The
   sources run at most once per `--source-interval` seconds (default

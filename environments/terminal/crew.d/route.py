@@ -16,6 +16,11 @@ A lead's `waiting: #<n> owner|hold|ci id=<id>` line is consumed; the watcher kee
 A lead's or gone run's `blocked:` line whose typed items are all closed or merged, or whose pinned head or round is
 superseded, is consumed (#1476); an open issue, a current head or an unreadable item keeps it. A dead or missing stale
 wake whose run identity an idle reclaim recorded is consumed; a replacement under the same name still wakes (#1552).
+Informational records (#2236) are appended to wake/digest.jsonl and consumed with no coordinator wake: a triage
+sweep's `done: triage <url>` (after its reap), a `main-green` event at a full SHA, a `release-published` event for a
+stable vX.Y.Z, a stale wake whose exact run identity is gone from this state, and the watcher's `source-error` below
+its failure threshold. A failed digest write keeps the record. While actionable records remain queued, one `digest`
+record summarizes the entries past wake/digest.cursor beside them, once.
 Routing is serialized; interrupted batches survive in wake/queue.jsonl.route-* and are retried. Reviewer spawns
 are deduplicated by PR/head/pass/round against live and queued runs, section files and pass markers posted by this
 runtime's reviewer (its login and signature; #1290); the head-verdict check that gates a reviewer spawn counts only
@@ -90,6 +95,12 @@ REVIEW_DONE = re.compile(r"done: #(\d+) ([0-9a-f]{40}) (review|validate|recheck)
 FULL_SHA = re.compile(r"[0-9a-f]{40}")
 BUILT = re.compile(r"done: #(\d+) #(\d+) ([0-9a-f]{40})")
 ITEM_EVENTS = ("issue-assigned", "builder-queued")  # records whose first ref is an item, not a change
+# Informational records absorbed into wake/digest.jsonl instead of a coordinator wake (#2236; the allowlist in
+# docs/specs/v8-owner-first-replies.md §2). Anything not positively classified keeps its existing path.
+SWEEP_DONE = re.compile(r"done: triage (https?://\S+)")  # a triage sweep's report (researcher triage-sweep policy)
+STABLE_VERSION = re.compile(r"v\d+\.\d+\.\d+")
+DIGEST = "digest.jsonl"
+DIGEST_CURSOR = "digest.cursor"  # byte offset of wake/digest.jsonl already summarized on a wake
 GC_MAX = 5  # removals per backstop wake: mdstack gc's merged-only sweep stays bounded (#316)
 
 
@@ -181,7 +192,7 @@ def qualify(args, values, state, w):
                 return "work envelope lacks the %s %s names" % (key, source[key])
             if str(env[key]) != str(value):
                 return "work envelope %s %s is not %s's %s" % (key, env[key], source[key], value)
-    elif bound is None and "team.name" in values and w.get("reason") != "backstop":
+    elif bound is None and "team.name" in values and w.get("reason") not in ("backstop", "source-error"):
         return "no work envelope, and no run or lead record in this repo's state (team %s)" % values["team.name"]
     if bound is not None and "context" in bound:
         problem = config.envelope_problem(bound["context"], work_context(args.project, values))
@@ -697,6 +708,104 @@ def reclaimed(state, w):
     return False
 
 
+def removed_run(state, w):
+    """A stale wake whose exact run identity is gone from this state (#2236): no run or lead record under its window
+    name, or a readable run record there with another identity (a replacement, which keeps its own wakes and is never
+    reaped here). A wake without a run identity, or a run record that exists but does not read, is unconfirmed."""
+    name = w.get("window")
+    if w.get("reason") != "stale" or not isinstance(w.get("run"), list) or not w["run"] or not name:
+        return False
+    if name in dict(commands()["lead"].records(state)):
+        return False
+    if not os.path.lexists(os.path.join(state, "runs", name + ".json")):
+        return True
+    rec = dict(runs(state)).get(name)
+    return rec is not None and commands()["watch"].run_identity(rec) != w["run"]
+
+
+def informational(state, w):
+    """(class, ref) of an allowlisted informational record (spec v8-owner-first-replies §2), else None. Typed fields
+    only: a default-branch `main-green` event at a full SHA, a `release-published` event for a stable vX.Y.Z, a
+    removed run's stale wake, and a watcher `source-error` below its consecutive-failure threshold. A triage sweep's
+    `done: triage <url>` is classified where its run is reaped (route_record)."""
+    refs, event = w.get("refs") or [], w.get("event")
+    first = refs[0] if isinstance(refs, list) and refs and isinstance(refs[0], str) else ""
+    if event == "main-green" and "reason" not in w and FULL_SHA.fullmatch(first):
+        return "main-green", first
+    if event == "release-published" and "reason" not in w and STABLE_VERSION.fullmatch(first):
+        return "release-published", first
+    if w.get("reason") == "source-error":
+        n, limit = w.get("consecutive"), w.get("threshold")
+        if type(n) is int and type(limit) is int and 0 < n < limit and isinstance(w.get("source"), str):
+            return "transient-poll-error", w["source"]
+        return None
+    if removed_run(state, w):
+        return "removed-run-stale", "%s %s" % (w["window"], json.dumps(w["run"]))
+    return None
+
+
+def digest(state, w, cls, ref):
+    """Persist one absorbed record in wake/digest.jsonl under the queue lock; only then is it consumed. A failed
+    write raises, so route_queue keeps the record for action. Local observation, never authority."""
+    entry = {"at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "class": cls,
+             "ref": ref, "record": w}
+    with queue_lock(state), open(os.path.join(state, "wake", DIGEST), "a") as f:
+        f.write(json.dumps(entry) + "\n")
+        f.flush()
+        os.fsync(f.fileno())
+    return True  # silent: a digested record is no watcher output either
+
+
+def digest_summary(state):
+    """(`digest` record, end offset) summarizing wake/digest.jsonl entries past wake/digest.cursor (counts and refs by
+    class), or None when there are none. Called under the queue lock, only while actionable records are queued, so
+    digest-only activity never wakes the coordinator."""
+    wake = os.path.join(state, "wake")
+    try:
+        with open(os.path.join(wake, DIGEST), "rb") as f:
+            data = f.read()
+    except FileNotFoundError:
+        return None
+    try:
+        with open(os.path.join(wake, DIGEST_CURSOR)) as f:
+            start = int(json.load(f)["offset"])
+    except (OSError, ValueError, KeyError, TypeError):
+        start = 0
+    start = start if 0 <= start <= len(data) else 0
+    end = data.rfind(b"\n") + 1
+    if end <= start:
+        return None
+    counts, refs = {}, {}
+    for line in data[start:end].splitlines():
+        try:
+            entry = json.loads(line)
+            cls, ref = str(entry["class"]), str(entry["ref"])
+        except (ValueError, KeyError, TypeError):
+            cls, ref = "unreadable", "wake/" + DIGEST
+        counts[cls] = counts.get(cls, 0) + 1
+        if ref not in refs.setdefault(cls, []):
+            refs[cls].append(ref)
+    text = "; ".join("%s %d (%s)" % (c, counts[c], ", ".join(refs[c][:5]) + (", ..." if len(refs[c]) > 5 else ""))
+                     for c in sorted(counts))
+    return {"reason": "digest", "event": "%d informational record(s) since the last wake: %s; wake/%s" % (
+        sum(counts.values()), text, DIGEST), "counts": counts, "refs": refs, "path": "wake/" + DIGEST}, end
+
+
+def summarize(state, queue):
+    """Queue the digest summary beside the actionable records, then advance the cursor: a failed append leaves the
+    entries unreported for the next wake, a failed cursor write at worst repeats one summary."""
+    found = digest_summary(state)
+    if found:
+        summary, end = found
+        with open(queue, "a") as f:
+            f.write(json.dumps(dict(summary, at=datetime.datetime.now(datetime.timezone.utc)
+                                    .strftime("%Y-%m-%dT%H:%M:%SZ"))) + "\n")
+        tmp = os.path.join(state, "wake", DIGEST_CURSOR + ".tmp")
+        with open(tmp, "w") as f:
+            json.dump({"offset": end}, f)
+        os.replace(tmp, os.path.join(state, "wake", DIGEST_CURSOR))
+
+
 def obsolete_block(values, line):
     """A `blocked:` line whose every typed item is terminal or a PR whose pinned head or round is superseded (#1476):
     `blocked: [<handoff-id>|<window>...] #n... [<sha>] [r<k>] ...`. An open issue, an untyped line or an unreadable
@@ -753,6 +862,8 @@ def route_record(args, values, state, w):
     if reclaimed(state, w):
         print("crew: route: %s was reclaimed idle; its stale wake is consumed" % w["window"])
         return True
+    if found := informational(state, w):
+        return digest(state, w, *found)
     if w.get("reason") == "status" and line.startswith(("ack:", "heartbeat:")):
         if line.startswith("ack:"):
             rec = dict(runs(state)).get(w.get("window"))
@@ -795,6 +906,9 @@ def route_record(args, values, state, w):
             w["report"] = report.group(2)  # the coordinator relays the posted report
         if w.get("run", run) == run and not (mode and report and report.group(1) != mode["window"]):
             reap(args, w["window"])  # one fresh session per request; the result is on the item (#584)
+            sweep = SWEEP_DONE.fullmatch(line)
+            if sweep and rec.get("args", {}).get("sweep") and rec["role"] == "researcher":
+                return digest(state, w, "sweep-done", sweep.group(1))  # its report is the triage log (#2236)
         # else a queued wake of an earlier run: a respawn under the same name stays alive (#1092)
         return False  # the coordinator relays the result
     if rec and line.startswith("done:") and not getattr(args, "reviewer_lead", False):
@@ -1015,6 +1129,10 @@ def route_queue(args):
             with open(path) as f:
                 records = [json.loads(line) for line in f if line.strip()]
             for w in records:
+                if w.get("reason") == "digest":  # a summary already queued for the coordinator's next wake (#2236)
+                    with queue_lock(state), open(queue, "a") as f:
+                        f.write(json.dumps(w) + "\n")
+                    continue
                 try:
                     consumed = route_record(args, values, state, w)
                 except (RuntimeError, OSError) as e:
@@ -1028,7 +1146,18 @@ def route_queue(args):
         if os.path.exists(spawn_queue) and os.path.getsize(spawn_queue):
             invoke(args, "dequeue", role="builder")
         with queue_lock(state):
-            return int(os.path.exists(queue) and os.path.getsize(queue) > 0)
+            kept = []
+            if os.path.exists(queue):
+                with open(queue) as f:
+                    for line in filter(str.strip, f):
+                        try:
+                            kept.append(json.loads(line))
+                        except ValueError:
+                            kept.append({})  # unreadable: still actionable
+            if any(w.get("reason") != "digest" for w in kept):  # a real wake: summarize new digest entries once
+                with contextlib.suppress(OSError):
+                    summarize(state, queue)
+            return int(bool(kept))
 
 
 def register(sub):
