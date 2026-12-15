@@ -1058,7 +1058,7 @@ class Watch(LivenessBase):
                         ignore=shutil.ignore_patterns(".git", ".crew", "test-*", "fixtures"))
         scripts = os.path.join(root, "scripts")
         p = subprocess.Popen([sys.executable, os.path.join(root, "cli", "mdstack"), "watch", "--project", self.project,
-                              *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
+                              "--wake-hold", "0", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
         self.armed(p)
         return scripts, p
 
@@ -1468,19 +1468,19 @@ class Watch(LivenessBase):
                 self.assertEqual(out, "" if held else "poll: pr-merged #9\n", err)
 
     def test_watch_delivers_a_burst_once_after_the_first_records_hold(self):  # #2235 W1 AC2, shipped entry point
-        p = self.watch("--wake-hold", "2")
+        p = self.watch("--wake-hold", "3")
         self.armed(p)
         self.put("status/ben-7.status", "done: PR #12\n")
         first = time.monotonic()
         state = os.path.join(self.state, "wake", "watch-state.json")
         self.wait_for(self.batched)
-        time.sleep(1)
+        time.sleep(1.5)
         self.put("status/ben-7.status", "done: PR #12\ndone: PR #13\n")  # a later arrival joins, never extends
         out, err = p.communicate(timeout=10)
         elapsed = time.monotonic() - first
         self.assertEqual(out, "status: ben-7 done: PR #12 (+1 more in wake/queue.jsonl)\n", err)
-        self.assertGreaterEqual(elapsed, 2)
-        self.assertLess(elapsed, 2.9)  # not 2 s after the second record
+        self.assertGreaterEqual(elapsed, 3)
+        self.assertLess(elapsed, 4.4)  # an extended hold would end 3 s after the second record, past 4.5 s
         self.assertNotIn("batch", json.loads(self.read(state)))  # consumed: the next batch starts its own clock
 
     def test_watch_restart_keeps_the_batch_age(self):  # #2235 W1 AC2
