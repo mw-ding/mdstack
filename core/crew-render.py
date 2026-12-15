@@ -656,6 +656,10 @@ class Renderer:
         return "".join(lines)
 
 
+# The front desk / dispatcher split's briefs carry the coordinator's core memory: both act as the coordinator (#2242).
+SPLIT_MEMORY = {"coordinator-front-desk": "coordinator", "dispatcher-lead": "coordinator"}
+
+
 def memory_root(project, values):
     """The checkout holding memory/: paths.checkout (relative to the profile's directory), else that directory."""
     base = os.path.dirname(os.path.abspath(project))
@@ -751,7 +755,8 @@ def render(args, paths, normalize_paths):
             else:
                 out.append(precheck)
         note_role = os.path.splitext(os.path.basename(dst))[0]
-        memory_role = note_role.removesuffix("-lead") if note_role in crew_config.NOTE_ROLES else next(
+        memory_role = SPLIT_MEMORY[note_role] if note_role in SPLIT_MEMORY else \
+            note_role.removesuffix("-lead") if note_role in crew_config.NOTE_ROLES else next(
             (r for r, d in ROLES.items() if d.get("discovery", {}).get(values["runtime.name"]) == note_role), None)
         if memory_role and not normalize_paths and dst in ("briefs/%s.md" % note_role, "runtime/%s.md" % note_role):
             root = memory_root(args.project, values)

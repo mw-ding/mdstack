@@ -6,7 +6,9 @@ repo, tmux briefs would cite docs under a missing paths.mdstack (#1323), or a la
 writable root over the checkout's .git and neither runtime.options.sandbox_env nor CREW_SANDBOX_ENV is set (#1544).
 Warn before launching when the stable builder-copy trust root is untrusted; only the owner accepts it (#1792).
 Refuse while the crew still runs on a backend other than session_backend, and report "started" only once window 0's
-coordinator is still live after launch (#1653).
+coordinator is still live after launch (#1653). With runtime.options.wake_target = "dispatcher" (the front desk /
+dispatcher split, #2242) window 0 runs the rendered coordinator-front-desk.md with its own CREW_INBOX and CREW_STATUS,
+and the lead step also ensures the dispatcher lead (window 4); a render missing either split brief is refused first.
 
 `runtime.options.launch` picks the topology: coordinator tmux|none, roles tmux|hosted|none, resume fresh|ask|<id>;
 `--resume` overrides launch.resume. A session profile (`runtime.name = "session"`, #1548) gets the coordinator only, in
@@ -40,9 +42,9 @@ import subprocess
 import sys
 import time
 from crew_shared import (
-    brief_src, commands, coordinator_dir, coordinator_harness, coordinator_launch, coordinator_window, CREW_BIN, crew_render, crew_root, HERE, harnesses, kill_run,
+    brief_src, commands, coordinator_dir, coordinator_env, coordinator_harness, coordinator_launch, coordinator_window, CREW_BIN, crew_render, crew_root, HERE, harnesses, kill_run,
     load, NAMES, paused, profile, ownership_module, proc, receipts, refuse_paused, repo_id, require_ownership,
-    role_notes, ROLES, ROOT, runs, sandbox_env, show_icon, stop_pid, team_module, tmux, work_context)
+    role_notes, ROLES, ROOT, runs, sandbox_env, show_icon, split, stop_pid, team_module, tmux, window0_brief, work_context)
 
 
 TEMPLATES = os.path.join(os.path.dirname(HERE), "templates")
@@ -439,9 +441,13 @@ def up(args):
         return 1
     if not render_briefs(args, args.project, state):
         return 1
+    if split(values) and not all(os.path.isfile(brief_src(state, b)) for b in ("coordinator-front-desk", "dispatcher-lead")):
+        print("crew: refusing to start: wake_target = dispatcher needs the rendered coordinator-front-desk and "
+              "dispatcher-lead briefs (%s)" % os.path.join(state, "render", "runtime"))
+        return 1
     record_binding(values, args.project, args)
     if notes:
-        with open(brief_src(state, "coordinator"), "a", encoding="utf-8") as f:
+        with open(window0_brief(values, state), "a", encoding="utf-8") as f:
             f.write(notes)
     if launch(values, "coordinator") == "none":
         print("crew: preflight ok; launch.coordinator = none, so no session started (render: %s)" %
@@ -455,8 +461,9 @@ def up(args):
     if hasattr(coordinator, "coordinator_setup"):  # Claude Code: the Stop-hook turn-end guard
         coordinator.coordinator_setup(project_dir, state)
     reap_orphans(state)
-    if start(values, session, state, project_dir, {"CREW_BRIEF": brief_src(state, "coordinator"),
-                                                   "CREW_PROJECT": os.path.abspath(args.project)}):
+    if start(values, session, state, project_dir, {"CREW_BRIEF": window0_brief(values, state),
+                                                   "CREW_PROJECT": os.path.abspath(args.project),
+                                                   **coordinator_env(values, state)}):
         return 1
     reconcile(state)
     watcher(args, state)
@@ -477,6 +484,8 @@ def start_roles(args, values, state):
     for role in commands()["lead"].POOLS:
         if commands()["lead"].enabled(state, role) and commands()["lead"].ensure(args, role):
             return 1
+    if split(values) and commands()["lead"].ensure(args, "dispatcher"):  # the split's wake handler (#2242)
+        return 1
     for role, life in lifecycles().items():  # always-on and elastic floors
         for _ in range(life["min"] - len(instances(state, role))):
             if start_instance(args, values, state, role):

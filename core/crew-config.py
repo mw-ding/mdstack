@@ -141,7 +141,8 @@ RUNTIME_OPTIONS = {"grok-bot": {"max_active_milestones": (int, 1)},
                                         "confinement": (str, "off"), "sandbox_env": (str, ""), "notes": (dict, {}), "launch": (dict, None),
                                         "role_runtime": (dict, None),
                                         "slack_webhook_env": (str, None), "slack_digest_interval": (int, 3600),
-                                        "auto_upgrade": (str, "notify")},  # release detection and quiet-point upgrade (#2171)
+                                        "auto_upgrade": (str, "notify"),  # release detection and quiet-point upgrade (#2171)
+                                        "wake_target": (str, "coordinator")},  # dispatcher: the front desk / dispatcher split (#2242)
                    # Hosted or hand-started coordinator with native-subagent or CLI workers (docs/runtimes/session.md, #914).
                    "session": {"max_active_milestones": (int, 1), "session_backend": (str, "native"), "builders": (int, 5),
                                "reviewers": (int, 2), "researchers": (int, 0), "present_builders": (int, None),  # opt-in sweep (#1724)
@@ -1035,6 +1036,7 @@ def validate(profile, err, backends=BACKENDS, pack_dir=None, item=None, status_i
             check_choice(err, "runtime.options.isolation", opts.get("isolation"), ["worktree", "assigned-checkout"])
             check_choice(err, "runtime.options.lone_pr_land", opts.get("lone_pr_land"), ["train", "direct"])
             check_choice(err, "runtime.options.auto_upgrade", opts.get("auto_upgrade"), ["off", "notify", "apply"])
+            check_choice(err, "runtime.options.wake_target", opts.get("wake_target"), ["coordinator", "dispatcher"])
             if rt["name"] == "session" and opts.get("auto_upgrade") == "apply":  # its upgrade restarts the coordinator
                 err("runtime.options.auto_upgrade", '"apply" is tmux only; a session upgrade needs a coordinator restart')
             check_choices(err, "runtime.options.merge_grant_scope", opts.get("merge_grant_scope", []), MERGE_GRANT_SCOPES)
@@ -1076,6 +1078,8 @@ def validate(profile, err, backends=BACKENDS, pack_dir=None, item=None, status_i
                     err("runtime.options.launch.resume", "expected fresh, ask or a session id ([A-Za-z0-9._:-])")
                 if rt["name"] == "tmux" and launch.get("coordinator") == "none" and launch.get("roles", "tmux") == "tmux":
                     err("runtime.options.launch.roles", "roles = tmux needs coordinator = tmux (role windows join its session)")
+            if opts.get("wake_target") == "dispatcher" and opts.get("launch", {}).get("roles", "tmux") != "tmux":
+                err("runtime.options.wake_target", "dispatcher needs launch.roles = tmux (the dispatcher lead is a role window)")
             for key, minimum in (("present_builders", 1), ("present_reviewers", 1), *((k, 0) for k in ZERO_CAPS),
                                  ("max_active_milestones", 1), ("train_min", 2), ("train_window", 1),
                                  ("max_suites", 1), ("idle_builder_ttl", 0), ("slack_digest_interval", 1),

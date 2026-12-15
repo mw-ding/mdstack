@@ -106,6 +106,26 @@ def brief_src(state, role):
     return core if os.path.exists(core) else os.path.join(state, "render", "runtime", role + ".md")
 
 
+def split(values):
+    """Whether the profile runs the front desk / dispatcher split: wake_target = "dispatcher" (#2242)."""
+    return values.get("runtime.options.wake_target") == "dispatcher"
+
+
+def window0_brief(values, state):
+    """Window 0's rendered brief: the front-desk brief in split mode (#2242), else the coordinator brief."""
+    return brief_src(state, "coordinator-front-desk" if split(values) else "coordinator")
+
+
+def coordinator_env(values, state):
+    """Window 0's durable channel in split mode (#2242): the dispatcher's `mdstack send` asks land in
+    inbox/<window 0>.jsonl and its `ack:` receipts in status/<window 0>.status; an unsplit coordinator gets none."""
+    if not split(values):
+        return {}
+    name = coordinator_window(values)
+    return {"CREW_ID": name, "CREW_STATUS": os.path.join(state, "status", name + ".status"),
+            "CREW_INBOX": os.path.join(state, "inbox", name + ".jsonl")}
+
+
 def role_notes(values, state, role):
     """Read standing notes at launch, in profile order; relative paths use the project's state directory."""
     sections = []

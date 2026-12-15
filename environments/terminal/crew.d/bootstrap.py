@@ -38,7 +38,7 @@ import subprocess
 import tarfile
 import tempfile
 import tomllib
-from crew_shared import checkout, commands, crew_render, git, HERE, load, placeholder_paths, POINTER, tmux
+from crew_shared import checkout, commands, crew_render, git, HERE, load, placeholder_paths, POINTER, split, tmux
 from crew_shared import harnesses as harnesses_module
 
 crew_install = load("crew_install", "scripts/crew-install.py")
@@ -96,17 +96,24 @@ def spec_scaffold(values, repo):
     return {home / "project.md": template.split("````markdown\n", 1)[1].rsplit("````\n", 1)[0]}
 
 
-def missing_briefs(rendered, runtime):
+SPLIT_BRIEFS = ("coordinator-front-desk", "dispatcher-lead")  # the front desk / dispatcher split's briefs (#2242)
+
+
+def missing_briefs(rendered, runtime, front_desk=False):
     """Roles with native discovery whose brief is not rendered: briefs/<role>.md, else runtime/<discovery name>.md.
-    A session profile renders the tmux names (#1541); other runtimes use the grok-bot names."""
+    A session profile renders the tmux names (#1541); other runtimes use the grok-bot names. The split (front_desk)
+    also needs the front-desk and dispatcher-lead briefs (#2242)."""
     key = "tmux" if runtime in ("tmux", "session") else "grok-bot"
     return [role for role, v in crew_render.ROLES.items() if key in v.get("discovery", {}) and
             not (Path(rendered) / "briefs" / (role + ".md")).is_file() and
-            not (Path(rendered) / "runtime" / (v["discovery"][key] + ".md")).is_file()]
+            not (Path(rendered) / "runtime" / (v["discovery"][key] + ".md")).is_file()] + [
+        name for name in (SPLIT_BRIEFS if front_desk else ()) if not (Path(rendered) / "runtime" / (name + ".md")).is_file()]
 
 
-def brief_pointer(live, preview, role):
-    """The brief pointer naming a rendered role brief in live: briefs/<role>.md, else runtime/<role>.md."""
+def brief_pointer(live, preview, role, front_desk=False):
+    """The brief pointer naming a rendered role brief in live: briefs/<role>.md, else runtime/<role>.md. In the split
+    (front_desk) the coordinator's pointer names the front-desk brief window 0 runs (#2242)."""
+    role = "coordinator-front-desk" if front_desk and role == "coordinator" else role
     relative = Path("briefs") / (role + ".md")
     if not (preview / relative).is_file():
         relative = Path("runtime") / (role + ".md")
@@ -115,22 +122,24 @@ def brief_pointer(live, preview, role):
     return POINTER.replace("$CREW_BRIEF", str(live / relative))
 
 
-def harness_launches(harnesses, project, live, preview, notes=()):
+def harness_launches(harnesses, project, live, preview, notes=(), front_desk=False):
     """Each selected adapter's printed coordinator launch line, with the pack launch notes in order."""
-    return [harnesses_module.ADAPTERS[h].install_launch(project, brief_pointer(live, preview, "coordinator"), notes)
+    return [harnesses_module.ADAPTERS[h].install_launch(project, brief_pointer(live, preview, "coordinator", front_desk),
+                                                        notes)
             for h in harnesses_module.LAUNCH_NOTES if h in harnesses]
 
 
-def harness_targets(harnesses, project, state, live, preview, old, doctor, notes=()):
+def harness_targets(harnesses, project, state, live, preview, old, doctor, notes=(), front_desk=False):
     """The selected adapters' install pointers (docs/runtimes/harness-adapters.md Install pointer): their target files,
     each checked before it is read, and their launch lines."""
     targets = {}
     for h in harnesses_module.INSTALLS:
         adapter = harnesses_module.ADAPTERS[h]
         if h in harnesses and hasattr(adapter, "install_targets"):
-            targets.update(adapter.install_targets(project, state, lambda role: brief_pointer(live, preview, role),
+            targets.update(adapter.install_targets(project, state,
+                                                   lambda role: brief_pointer(live, preview, role, front_desk),
                                                    lambda path: check_target(path, old, doctor, project)))
-    return targets, harness_launches(harnesses, project, live, preview, notes)
+    return targets, harness_launches(harnesses, project, live, preview, notes, front_desk)
 
 
 def profile_file(project):
@@ -363,7 +372,7 @@ def self_test(project, org, live, record, doctor):
         if checks["render"] == "ok":
             values, _ = crew_render.resolve(str(project), org)
             check("size_budget", lambda: budget_render(project, org, values))
-            check("briefs", lambda: int(bool(missing_briefs(tmp, record["runtime"]))))
+            check("briefs", lambda: int(bool(missing_briefs(tmp, record["runtime"], split(values)))))
             if live.is_dir():
                 expected = {p.relative_to(tmp): p.read_bytes() for p in Path(tmp).rglob("*") if p.is_file()}
                 check("deploy", lambda: int(expected != {
@@ -544,7 +553,9 @@ def bootstrap(args):
     human = report.getvalue().partition("Steps only a person can take:\n")[2].splitlines()
     pending = [line.removeprefix("- ") for line in human]
     pending += (["Create the routines from the rendered files (docs/bootstrap.md Q4)"]
-                if values["runtime.name"] == "grok-bot" else [up_step(reference)])
+                if values["runtime.name"] == "grok-bot" else [up_step(reference) + (
+                    " (split: the front desk in window 0, the dispatcher lead in window 4 takes every watcher wake)"
+                    if split(values) else "")])
     manifest = state / "install.json"
     previous = json.loads(manifest.read_text()) if manifest.exists() else {}
     harnesses = args.harness if args.harness is not None else previous.get("harnesses", [])
@@ -573,7 +584,8 @@ def bootstrap(args):
         targets = {state / "VERSION": tag + "\n", state / "config.toml": profile.read_text()}
         rendered = {live / p.relative_to(preview): p.read_text() for p in preview.rglob("*") if p.is_file()}
         registry, notes, owned = pack_pointers(harnesses, args.org_profile, reference, project)
-        pointers, launches = harness_targets(harnesses, project, state, live, preview, old, doctor, notes)
+        pointers, launches = harness_targets(harnesses, project, state, live, preview, old, doctor, notes,
+                                             split(values))
         bases = {Path(p): target_root(e, project) for p, e in {**previous.get("harness_pointers", {}),
                                                                 **owned}.items()}
         refused = []

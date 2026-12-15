@@ -2,7 +2,9 @@
 submit confirmed (earlier nudges stacked in the composer cleared, `Enter` retried, exit 4 when it never submits; no
 key at all into a window showing a dialog, #315). An unsubmitted nudge's id goes to inbox/<window>.undelivered.
 The window lookup and inbox append share the queue lock with route's synthesizer check and reap.
-Solo findings/CI/merge-up refs are never delivered to builder windows. An `unblocked` to the coordinator that matches an
+In the front desk / dispatcher split (wake_target = "dispatcher", #2242) a send to window 0 whose kind, refs and
+envelope match a message window 0 has not marked `done:` keeps that id and only re-nudges: a replayed dispatcher ask is
+never a second owner ask. Solo findings/CI/merge-up refs are never delivered to builder windows. An `unblocked` to the coordinator that matches an
 earlier `blocked` message's refs is recorded in its inbox without a nudge (#578). A run on a role host gets the message
 through its host's `send` verb, which appends the inbox line and types the nudge there; an unreachable host fails
 after the bounded call (exit 1), never queued, and `--wait-ack` reads the ack from the pulled status mirror (#346).
@@ -19,7 +21,7 @@ import os
 import re
 import time
 from crew_shared import (BUSY, commands, COMPOSER, coordinator_window, crew_render, dialog, lead_state, NAMES, probe,
-                         profile, queue_lock, receipts, remote_run, tmux, wait_ack, runs, synthesizer_work, window_alias,
+                         profile, queue_lock, receipts, remote_run, split, tmux, wait_ack, runs, synthesizer_work, window_alias,
                          work_context)
 
 
@@ -253,6 +255,15 @@ def register(sub):
     p.add_argument("--org-profile")
 
 
+def done_ids(state, window):
+    """The ids a window has appended `done: <id>` for in status/<window>.status."""
+    path = os.path.join(state, "status", window + ".status")
+    if not os.path.exists(path):
+        return set()
+    with open(path, encoding="utf-8") as f:
+        return {line.split()[1] for line in f if line.startswith("done: ") and len(line.split()) > 1}
+
+
 def run(args):
     values, session, state = profile(args)
     args.window = window_alias(values, args.window)
@@ -319,12 +330,17 @@ def run(args):
         prior = rec and same and delivery(state, session, args.window, same[-1], rec, windows,
                                                   ours(args.project, args.org_profile, values))
         prior = prior if prior and prior["disposition"] in ("pending", "blocked") else None
+        kept = None  # the split front desk (#2242): a replayed ask keeps its undone id, never a second owner ask
+        if not prior and same and split(values) and args.window == coordinator_window(values):
+            kept = next((i for i in reversed(same) if i not in done_ids(state, args.window)), None)
         resolved = False
         if args.kind == "unblocked" and args.window == coordinator_window(values) and \
                 os.path.exists(inbox):
             with open(inbox, encoding="utf-8") as f:
                 resolved = any(m["kind"] == "blocked" and m["refs"] == args.refs for m in map(json.loads, f))
-        if not prior:  # the ledger first: an interrupted send leaves no inbox message the watcher cannot see
+        if kept:  # window 0 keeps no run record or ledger: the undone inbox line is the message
+            pass
+        elif not prior:  # the ledger first: an interrupted send leaves no inbox message the watcher cannot see
             if rec:
                 recorded(state, args.window, msg["id"], rec)
             with open(inbox, "a", encoding="utf-8") as f:
@@ -343,7 +359,7 @@ def run(args):
         print("crew: nudge not submitted: %s to %s: %s (%s); the message is in the inbox; treat %s as ambiguous" % (
             prior["id"], args.window, prior["reason"], prior["action"], args.window))
         return 4
-    msg_id = prior["id"] if prior else msg["id"]
+    msg_id = prior["id"] if prior else kept or msg["id"]
     failed = nudge(session, index, "inbox: " + msg_id)  # a nudge only; the inbox file is the message
     if rec:
         submitted(state, args.window, msg_id, rec, failed)
@@ -353,5 +369,5 @@ def run(args):
         print("crew: nudge not submitted: %s to %s: %s; the message is in the inbox; treat %s as ambiguous" % (
             msg_id, args.window, failed, args.window))
         return 4
-    print("crew: sent %s to %s%s" % (msg_id, args.window, " (pending id kept)" if prior else ""))
+    print("crew: sent %s to %s%s" % (msg_id, args.window, " (pending id kept)" if prior or kept else ""))
     return wait_ack(state, args.window, msg_id, args.wait_ack) if args.wait_ack is not None else 0
