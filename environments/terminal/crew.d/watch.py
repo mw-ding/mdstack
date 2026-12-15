@@ -33,7 +33,8 @@ a `dialog` wake instead (#315). Before a coordinator wake, `mdstack route` consu
 the watcher continues scanning when none of the new records need judgement (#434); a record route keeps with
 added notes (`consumer`, `dependents`, `route_error`) still counts as one that does (#814).
 A source cut off at its timeout or exiting 75 (EX_TEMPFAIL, a transient `mdstack poll` failure) is a line in
-`wake/incidents.jsonl`, not a wake; `--source-failures` consecutive ones send one `source-failing` wake with the count.
+`wake/incidents.jsonl` and a typed `source-error` record that route keeps in `wake/digest.jsonl`, not a wake (#2236);
+`--source-failures` consecutive ones send one `source-failing` wake with the count.
 The `--source` commands run at most once per `--source-interval` (default `runtime.options.poll_interval`, 60 s), not on
 every `--interval` scan, and the next due time survives a re-arm; an exit-75 line `rate-limited until <UTC>` holds them
 until that reset, at most an hour, so watchers sharing one GitHub login stop spending its quota (#1300).
@@ -828,14 +829,17 @@ def rate_hold(error, now):
 
 
 def source_failure(wake, seen, cmd, error, limit):
-    """Record one transient source failure in wake/incidents.jsonl; return a wake only at the limit-th in a row."""
+    """Record one transient source failure in wake/incidents.jsonl. Below the limit it returns one typed
+    `source-error` record, which route keeps in wake/digest.jsonl instead of a wake (#2236); the limit-th in a row
+    returns the actionable `source-failing` wake."""
     failures = seen.setdefault("source_failures", {})
     n = failures[cmd] = failures.get(cmd, 0) + 1
     with open(os.path.join(wake, "incidents.jsonl"), "a") as f:
         f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "source": cmd, "error": error,
                             "consecutive": n}) + "\n")
     if n < limit:
-        return []
+        return [{"reason": "source-error", "source": cmd, "error": error, "consecutive": n, "threshold": limit,
+                 "event": "%s: failure %d of %d in a row, last: %s" % (cmd, n, limit, error)}]
     failures[cmd] = 0
     return [{"reason": "source-failing", "event": "%s: %d failures in a row, last: %s" % (cmd, n, error)}]
 
@@ -1058,9 +1062,11 @@ def run(args):
                     else:
                         deadline = armed_at + backstop_wait(now_flight, trial["idle"], backstop, backoff)
                     flight = now_flight
-                if not wakes and not others and time.monotonic() > deadline:
+                # a below-threshold source-error is digested, never a wake: it does not hold off the backstop (#2236)
+                if not [w for w in wakes if w.get("reason") != "source-error"] and not others and \
+                        time.monotonic() > deadline:
                     trial["idle"] += 0 if flight == "work" else 1
-                    wakes = [{"reason": "backstop", "event": "due (%s in flight)" % flight}]
+                    wakes = wakes + [{"reason": "backstop", "event": "due (%s in flight)" % flight}]
                     if args.persistent:  # the next backstop, as a re-armed one-shot watcher would start it
                         flight, armed_at, deadline = backstop_deadline(state, trial, backstop, backoff)
                 if wakes:
