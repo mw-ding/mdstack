@@ -4040,14 +4040,61 @@ Settled designs, defaults and numbered ACs with named tests live in
 Members build in parallel after S0 merges; M71 watcher work builds on Q1/W1.
 M70 ships as v8.8.0 after S1, without waiting for M71.
 
+Statuses below are synced by #2237: every admitted member landed with the PR
+shown; none was added or dropped. The acceptance ledger and lessons are in
+[M70 outcome and lessons](#m70-outcome-and-lessons).
+
 | ID | Issue | Scope | Depends on | Tier | Status |
 |---|---|---|---|---|---|
-| S0 | #2232 | Settled designs, member ACs, defaults and this status table | Owner plan-ok | default | open |
-| O1 | #2233 | Owner-first brief rule and delegation | #2232 | default | open |
-| Q1 | #2234 | Owner-quiet window and owner-draft guard | #2232 | default | open |
-| W1 | #2235 | Wake batching and shared timing | #2232 | default | open |
-| D1 | #2236 | Informational route digest | #2232 | default | open |
-| S1 | #2237 | Status sync, acceptance ledger, lessons and tracker close | Every admitted member landed | default | open |
+| S0 | #2232 | Settled designs, member ACs, defaults and this status table (PR #2247) | Owner plan-ok | default | done |
+| O1 | #2233 | Owner-first brief rule and delegation (PR #2252) | #2232 | default | done |
+| Q1 | #2234 | Owner-quiet window and owner-draft guard (PR #2256) | #2232 | default | done |
+| W1 | #2235 | Wake batching and shared timing (PR #2255) | #2232 | default | done |
+| D1 | #2236 | Informational route digest (PR #2254) | #2232 | default | done |
+| S1 | #2237 | Status sync, acceptance ledger, lessons and tracker close (PR TBD) | Every admitted member landed | default | done |
+
+#### M70 outcome and lessons
+
+**Tracker.** S0 (#2232, PR #2247) and every admitted member landed:
+O1 #2233 (PR #2252), Q1 #2234 (PR #2256), W1 #2235 (PR #2255) and
+D1 #2236 (PR #2254). Each issue is closed. None was added after S0 or
+dropped. #2237 closes on this change's merge, then the tracker
+[#2244](https://github.com/mw-ding/mdstack/issues/2244) and the M70
+milestone close. Rounds: S0, O1 and Q1 passed in round 1, D1 in round 2.
+W1 passed round 1; its second merge-up, which brought in Q1 and added the
+combined quiet/hold tests, drew a changes verdict for missing guard
+controls, and round 2 passed. Landing order was D1, Q1, O1, W1. Merge
+train 6 landed Q1 and dropped O1 and W1 for conflicts; each landed after
+another merge-up and a recheck.
+
+**Acceptance ledger.** S1 ran the tests each member AC names at `main`
+`9f1b743`, with every member landed, and records the commands, results and
+SHA on #2237. The 7 test files named by O1, Q1, W1 and D1 (crew-render,
+tmux-briefs, render-parity, crew-bootstrap, crew-config, crew-watch and
+crew-route) ran under `scripts/run-tests.py`; results are on #2237. D1
+changed no poll record, so its conditional crew-poll test was not
+required. O1 AC3's sentence comparison is in PR #2252. No check was left
+unrun.
+
+**Settled at S1.** No S0 text needed correcting. W1 AC3's combined
+quiet/hold tests went to whichever of Q1 and W1 landed second; W1
+added them in its merge-up after Q1 landed.
+
+**Source delivery and release.** Every M70 unit is on `main`, after the
+8.7.0 cut. Their fragments wait in `changes/unreleased/` for v8.8.0, an
+express cut after S1. Completing M70 is not a release cut.
+
+**Lessons.** Each card closed one gap: the coordinator answered owner
+input behind queued wake records (O1); nudges arrived right after an owner
+turn or into a half-typed owner draft (Q1); a burst of records woke the
+coordinator once per record (W1); and informational records woke it with
+nothing to do (D1). From the milestone itself:
+
+- Parallel members that edit one file pay for it at landing: Q1 and W1
+  both changed `watch.py` and `crew-config.py`, and O1 shared rendered-file
+  test lists with M71 members, so train 6 dropped O1 and W1 and each needed
+  another merge-up and recheck
+  ([parallel shared-file lesson](../lessons/2026-12-15-parallel-shared-file-members.md)).
 
 ### M71: front desk dispatcher split
 

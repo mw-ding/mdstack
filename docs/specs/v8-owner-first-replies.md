@@ -1,7 +1,12 @@
 # Spec: owner-first coordinator replies
 
-**Status: design (M70, tracking #2244).** Opening slice S0: #2232;
-closing status-sync slice S1: #2237. Member statuses live in
+**Status: built (M70, [tracking #2244](https://github.com/mw-ding/mdstack/issues/2244));
+every member landed, and the closing slice S1
+([#2237](https://github.com/mw-ding/mdstack/issues/2237)) ran the acceptance ledger.**
+Outcome, ledger summary and lessons:
+[portable spec, M70 outcome](portable.md#m70-outcome-and-lessons).
+This spec was the opening slice S0 ([#2232](https://github.com/mw-ding/mdstack/issues/2232)).
+Member statuses live in
 [portable spec, M70](portable.md#m70-owner-first-coordinator-replies).
 Plan-ok and allocation: [#985 c7706226355](https://github.com/mw-ding/mdstack/issues/985#issuecomment-7706226355),
 applying the [owner decision](https://github.com/mw-ding/mdstack/issues/985#issuecomment-7690101701).

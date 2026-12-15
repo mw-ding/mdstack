@@ -39,6 +39,13 @@ M61's team reconcile on `up --team` (PR #1975) and the owner shell without
 evidence. They landed after the 7.16.0 cut and are in no release; this
 binding claims no installed crew or live terminal adoption.
 
+M70's owner-first coordinator rule (PR #2252), owner-quiet window and
+draft-input check (PR #2256), wake hold (PR #2255) and route digest
+(PR #2254) are built in source.
+[M70 status](../specs/portable.md#m70-outcome-and-lessons) records the
+evidence. They landed after the 8.7.0 cut and wait for v8.8.0; this binding
+claims no installed crew or live terminal adoption.
+
 ## Decisions
 
 | #110 question | Decision | Section |
