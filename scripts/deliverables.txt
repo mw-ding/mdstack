@@ -114,7 +114,7 @@ docs/runtimes/session.md	deliverable	all	Protocol bundle (runtime binding): sing
 docs/runtimes/tmux.md	deliverable	tmux	Protocol bundle (runtime binding): tmux binding and `mdstack` usage
 docs/scheduling.md	deliverable	tmux	Protocol bundle (runtime binding): crew-wide scheduler design for the tmux binding ([#587](https://github.com/mw-ding/mdstack/issues/587))
 docs/self-improve.md	deliverable	all	Protocol bundle (core): the text roles load and cite
-docs/specs/**	internal	n/a	Maintainer docs: specs and planning, including M70 owner-first replies (#2232), not loaded by roles
+docs/specs/**	internal	n/a	Maintainer docs: specs and planning, including M70 owner-first replies (#2232) and the M71 front desk / dispatcher design (#2238); not loaded by roles
 docs/triage.md	deliverable	tmux	Protocol bundle (runtime binding): always-on triage design for the tmux binding ([#659](https://github.com/mw-ding/mdstack/issues/659))
 docs/verification.md	deliverable	all	Protocol bundle (core): the text roles load and cite
 environments/README.md	deliverable	all	Module README: purpose, contents and how the module plugs in ([#1237](https://github.com/mw-ding/mdstack/issues/1237))
