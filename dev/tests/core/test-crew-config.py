@@ -83,6 +83,20 @@ class IdleBuilderProfile(unittest.TestCase):
             self.assertEqual(validate(VALID.replace("builders = 3", "idle_builder_ttl = " + ttl))[0], 1)
 
 
+class WakeHoldProfile(unittest.TestCase):  # #2235 W1 AC1
+    def test_wake_hold_defaults_to_60_and_is_a_nonnegative_integer(self):
+        code, lines = resolve(VALID)
+        self.assertEqual(code, 0, lines)
+        self.assertTrue([ln for ln in lines if ln.startswith("runtime.options.wake_hold = 60")], lines)
+        code, lines = resolve(VALID.replace("builders = 3", "wake_hold = 0"))  # 0 turns the hold off
+        self.assertEqual(code, 0, lines)
+        self.assertTrue([ln for ln in lines if ln.startswith("runtime.options.wake_hold = 0")], lines)
+        for hold in (0, 1, 60, 600):
+            self.assertEqual(validate(VALID.replace("builders = 3", "wake_hold = %d" % hold))[0], 0)
+        for hold in ("-1", '"60"', "true", "1.5"):
+            self.assertEqual(validate(VALID.replace("builders = 3", "wake_hold = " + hold))[0], 1, hold)
+
+
 class OwnerQuietProfile(unittest.TestCase):
     def test_owner_quiet_is_a_nonnegative_integer_defaulting_to_300(self):  # #2234 Q1 AC1: owner-quiet option scenario
         code, lines = resolve(VALID)

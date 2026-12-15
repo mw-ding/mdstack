@@ -33,7 +33,11 @@ week caught up once and coalesced with a milestone close, a failed start retried
 queue entry, and a run that ended without a report rerun, never over an unreadable log; a worker's pending delivery
 re-probed token-free (#1850, D2.4): no wake on first sight, busy or a repeat, one `delivery` wake per changed
 actionable state (idle -> nudge, dead -> restart), none for another project's record, the book pruned once acked
-or superseded, and the wake handed to the pool lead. Run in CI.
+or superseded, and the wake handed to the pool lead; wake batching (#2235): a burst delivered once after its first
+record's `--wake-hold` (fake clock and the shipped entry point), later records never extending it, a restart keeping its
+age, a drained queue consuming it, zero delivering at once, the profile default 60 with override, zero and refused
+values, every urgent class (main red, dialog, quota, ask) bypassing it while a busy pane is still not typed into and the
+records stay queued, and ordinary ones (a PR's red CI, quota recovery, unknown kinds) held. Run in CI.
 """
 import argparse
 import contextlib
@@ -811,7 +815,7 @@ class Watch(LivenessBase):
                          "target 2 (load 0.5/cpu mem normal errors 0) queued merge-up 1; deferred 0; held 0; orphans 0; terminal 0"], err)
 
     def watch(self, *args):
-        return subprocess.Popen([sys.executable, CREW, "watch", "--project", self.project, "--interval", "0.05",
+        return subprocess.Popen([sys.executable, CREW, "watch", "--project", self.project, "--wake-hold", "0", "--interval", "0.05",
                                  "--source-interval", "0", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
 
     def test_watch_names_a_bypass_permission_dialog(self):  # #1968, through the shipped entry point
@@ -1072,7 +1076,7 @@ class Watch(LivenessBase):
                         ignore=shutil.ignore_patterns(".git", ".crew", "test-*", "fixtures"))
         scripts = os.path.join(root, "scripts")
         p = subprocess.Popen([sys.executable, os.path.join(root, "cli", "mdstack"), "watch", "--project", self.project,
-                              *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
+                              "--wake-hold", "0", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
         self.armed(p)
         return scripts, p
 
@@ -1185,7 +1189,7 @@ class Watch(LivenessBase):
         self.composer()  # idle: a coordinator whose turn ended on a gateway error
         log = os.path.join(self.tmp, "watch.out")
         with open(log, "w") as out:
-            p = subprocess.Popen([sys.executable, CREW, "watch", "--project", self.project, "--interval", "0.05",
+            p = subprocess.Popen([sys.executable, CREW, "watch", "--project", self.project, "--wake-hold", "0", "--interval", "0.05",
                                   "--source-interval", "0", "--persistent", "--renudge", "1", "--source",
                                   "sh -c %s" % shlex.quote(once)], stdout=out, stderr=subprocess.DEVNULL, env=self.env)
         self.wait_for(lambda: self.calls().count(nudge) >= 1)
@@ -1222,7 +1226,7 @@ class Watch(LivenessBase):
                     "subprocess.Popen._execute_child = fail_once\n" % (flag, flag, code, code))
         log = os.path.join(self.tmp, "watch.out")
         with open(log, "w") as out:
-            p = subprocess.Popen([sys.executable, CREW, "watch", "--project", self.project, "--interval", "0.05",
+            p = subprocess.Popen([sys.executable, CREW, "watch", "--project", self.project, "--wake-hold", "0", "--interval", "0.05",
                                   "--source-interval", "3600", "--persistent", "--source",
                                   "sh -c %s" % shlex.quote("printf 'pr-merged #9\\n' # spawn-marker")],
                                  stdout=out, stderr=subprocess.PIPE, text=True, env=dict(self.env, PYTHONPATH=site))
@@ -1253,7 +1257,7 @@ class Watch(LivenessBase):
         self.assertFalse(os.path.exists(os.path.join(self.state, "wake", "watcher.pid")))
 
     def test_detach_starts_one_persistent_watcher_that_outlives_its_caller(self):  # #1346
-        r = self.crew("watch", "--project", self.project, "--interval", "0.05", "--detach")
+        r = self.crew("watch", "--project", self.project, "--wake-hold", "0", "--interval", "0.05", "--detach")
         self.assertEqual(r.returncode, 0, r.stderr)
         pid = int(re.fullmatch(r"crew: persistent watcher started \(pid (\d+), log (\S+)\)\n", r.stdout)[1])
         pidfile = os.path.join(self.state, "wake", "watcher.pid")
@@ -1262,7 +1266,7 @@ class Watch(LivenessBase):
         self.assertNotEqual(os.getpgid(pid), os.getpgid(0))  # its own session: the caller's signals miss it
         with open(self.ps, "w") as f:
             json.dump({"command": {str(pid): "python3 cli/mdstack watch --persistent"}}, f)
-        again = self.crew("watch", "--project", self.project, "--detach")
+        again = self.crew("watch", "--project", self.project, "--wake-hold", "0", "--detach")
         self.assertEqual((again.returncode, again.stdout), (0, "crew: a watcher is already armed (pid %d)\n" % pid))
         os.kill(pid, signal.SIGTERM)
         self.wait_for(lambda: not os.path.exists(pidfile))
@@ -1412,7 +1416,7 @@ class Watch(LivenessBase):
         log = os.path.join(self.tmp, "watch-%s.out" % os.urandom(4).hex())
         with open(log, "w") as out:
             p = subprocess.Popen([sys.executable, CREW, "watch", "--project", self.project, "--interval", "0.05",
-                                  "--source-interval", "0", *args], stdout=out, stderr=subprocess.PIPE, text=True,
+                                  "--source-interval", "0", "--wake-hold", "0", *args], stdout=out, stderr=subprocess.PIPE, text=True,
                                  env=self.env)
         self.addCleanup(lambda: p.poll() is None and p.kill())
         return p, log
@@ -1573,6 +1577,190 @@ class Watch(LivenessBase):
         p.send_signal(signal.SIGTERM)
         p.communicate(timeout=10)
 
+
+    # Wake batching (#2235, docs/specs/v8-owner-first-replies.md W1).
+    ORDINARY = [{"reason": "status", "window": "ben-7", "line": "done: PR #12"},
+                {"reason": "poll", "event": "ci-failed"},  # a PR's red CI alone is ordinary work
+                {"reason": "status", "window": "sam-1", "line": "blocked: #12 sensitive"},
+                {"reason": "quota-resumed", "window": "ben-lead", "event": "ben-lead resumed"},  # recovery alone
+                {"reason": "backstop", "event": "due (work in flight)"},
+                {"reason": "zzz-unknown", "event": "a kind nobody classified"}]
+    URGENT = [{"reason": "status", "window": "sam-1", "line": "blocked: main red after #12 https://ci.invalid/1"},
+              {"reason": "dialog", "window": "ben-7", "liveness": "ambiguous", "silent": 3, "action": "escalate"},
+              {"reason": "quota", "window": "ben-lead", "engine": "codex", "action": "quota-wait", "event": "waits"},
+              {"reason": "quota", "window": "ben-7", "liveness": "quota", "silent": 3, "action": "restart"},
+              {"reason": "ask", "event": "12 deadline 2033-05-17T20:33:20-07:00"}]
+
+    def batched(self):
+        """A held batch is saved in wake/watch-state.json."""
+        with contextlib.suppress(OSError, ValueError):
+            return "batch" in json.loads(self.read(os.path.join(self.state, "wake", "watch-state.json")))
+        return False
+
+    def queue_nonempty(self):
+        self.put("wake/queue.jsonl", json.dumps(self.ORDINARY[0]) + "\n")
+        return os.path.join(self.state, "wake")
+
+    def test_wake_hold_batches_a_burst_from_its_first_record(self):  # #2235 W1 AC2, fake clock
+        wake, seen = self.queue_nonempty(), {}
+        a, b, c = self.ORDINARY[:3]
+        self.assertEqual(self.mod.batch(seen, [a], 60, NOW, wake), [])
+        self.assertEqual(self.mod.batch(seen, [b], 60, NOW + 45, wake), [])  # joins; the start does not move
+        self.assertEqual(seen["batch"]["start"], NOW)
+        self.assertEqual(self.mod.batch(seen, [], 60, NOW + 59, wake), [])
+        restarted = json.loads(json.dumps(seen))  # watch-state.json across a restart keeps the batch's age
+        self.assertEqual(self.mod.batch(restarted, [], 60, NOW + 60, wake), [a, b])  # one delivery, both records
+        self.assertEqual(self.mod.batch(seen, [], 60, NOW + 60, wake), [a, b])
+        self.assertNotIn("batch", seen)  # consumed: the next batch starts its own clock
+        self.assertEqual(self.mod.batch(seen, [c], 60, NOW + 61, wake), [])
+        self.assertEqual(seen["batch"]["start"], NOW + 61)
+        self.assertEqual(self.mod.batch(seen, [], 60, NOW + 120, wake), [])
+        self.assertEqual(self.mod.batch(seen, [], 60, NOW + 121, wake), [c])
+
+    def test_wake_hold_zero_delivers_at_once_and_a_drained_queue_consumes_the_batch(self):  # #2235 W1 AC1, AC2
+        wake = self.queue_nonempty()
+        self.assertEqual(self.mod.batch({}, [self.ORDINARY[0]], 0, NOW, wake), [self.ORDINARY[0]])
+        seen = {}
+        self.assertEqual(self.mod.batch(seen, [self.ORDINARY[0]], 60, NOW, wake), [])
+        self.put("wake/queue.jsonl", "")  # the coordinator drained the queue on an owner turn
+        self.assertEqual(self.mod.batch(seen, [], 60, NOW + 60, wake), [])  # nothing left to deliver
+        self.assertNotIn("batch", seen)
+
+    def test_wake_hold_urgent_matrix(self):  # #2235 W1 AC3: every urgent class bypasses the hold, nothing else does
+        wake = self.queue_nonempty()
+        for w in self.URGENT:
+            with self.subTest(urgent=w["reason"], line=w.get("line")):
+                self.assertTrue(self.mod.urgent(w))
+                seen = {}
+                self.assertEqual(self.mod.batch(seen, [self.ORDINARY[0]], 60, NOW, wake), [])
+                self.assertEqual(self.mod.batch(seen, [w], 60, NOW + 1, wake), [self.ORDINARY[0], w])  # all at once
+                self.assertNotIn("batch", seen)
+        for w in self.ORDINARY:
+            with self.subTest(ordinary=w["reason"], line=w.get("line")):
+                self.assertFalse(self.mod.urgent(w))
+                seen = {}
+                self.assertEqual(self.mod.batch(seen, [w], 60, NOW, wake), [])
+                self.assertEqual(self.mod.batch(seen, [dict(w)], 60, NOW + 59, wake), [])
+
+    def test_wake_hold_overrides(self):  # #2235 W1 AC1: profile default, override, zero, refusals
+        for bad in ("-1", "1.5", "x", ""):
+            with self.subTest(bad=bad):
+                r = subprocess.run([sys.executable, CREW, "watch", "--project", self.project, "--wake-hold", bad],
+                                   capture_output=True, text=True, env=self.env, timeout=10)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("--wake-hold", r.stderr)
+                self.assertFalse(os.path.exists(os.path.join(self.state, "wake", "watcher.pid")))
+        with open(self.project) as f:
+            profile = f.read()
+        for options, args, held in (("", (), True), ("wake_hold = 0\n", (), False), ("wake_hold = 0\n", ("--wake-hold", "60"), True),
+                                    ("wake_hold = 60\n", ("--wake-hold", "0"), False)):
+            with self.subTest(options=options, args=args):
+                with open(self.project, "w") as f:
+                    f.write(profile + "[runtime.options]\n" + options)
+                for name in ("queue.jsonl", "watch-state.json"):
+                    with contextlib.suppress(FileNotFoundError):
+                        os.remove(os.path.join(self.state, "wake", name))
+                p = subprocess.Popen([sys.executable, CREW, "watch", "--project", self.project, "--interval", "0.05",
+                                      "--source-interval", "3600", "--source", "printf 'pr-merged #9\\n'", *args],
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
+                if held:  # the default 60 s, or the override over a profile 0: still holding after the first scans
+                    self.wait_for(self.batched)
+                    time.sleep(0.5)
+                    self.assertIsNone(p.poll())
+                    p.send_signal(signal.SIGTERM)
+                out, err = p.communicate(timeout=10)
+                self.assertEqual(out, "" if held else "poll: pr-merged #9\n", err)
+
+    def test_watch_delivers_a_burst_once_after_the_first_records_hold(self):  # #2235 W1 AC2, shipped entry point
+        p = self.watch("--wake-hold", "3")
+        self.armed(p)
+        self.put("status/ben-7.status", "done: PR #12\n")
+        first = time.monotonic()
+        state = os.path.join(self.state, "wake", "watch-state.json")
+        self.wait_for(self.batched)
+        time.sleep(1.5)
+        self.put("status/ben-7.status", "done: PR #12\ndone: PR #13\n")  # a later arrival joins, never extends
+        second = time.monotonic()
+        out, err = p.communicate(timeout=10)
+        self.assertEqual(out, "status: ben-7 done: PR #12 (+1 more in wake/queue.jsonl)\n", err)
+        self.assertGreaterEqual(time.monotonic() - first, 3)
+        self.assertLess(time.monotonic() - second, 2.9)  # an extended hold would end 3 s after the second record
+        self.assertNotIn("batch", json.loads(self.read(state)))  # consumed: the next batch starts its own clock
+
+    def test_watch_restart_keeps_the_batch_age(self):  # #2235 W1 AC2
+        p = self.watch("--wake-hold", "60")
+        self.armed(p)
+        self.put("status/ben-7.status", "done: PR #12\n")
+        path = os.path.join(self.state, "wake", "watch-state.json")
+        self.wait_for(self.batched)
+        p.send_signal(signal.SIGTERM)
+        p.communicate(timeout=10)
+        state = json.loads(self.read(path))
+        self.assertEqual([w["line"] for w in state["batch"]["wakes"]], ["done: PR #12"])
+        state["batch"]["start"] -= 60  # the hold ran out while no watcher was armed
+        self.put("wake/watch-state.json", json.dumps(state))
+        out, err = self.watch("--wake-hold", "60").communicate(timeout=10)  # a restarted clock would wait 60 s
+        self.assertEqual(out, "status: ben-7 done: PR #12\n", err)
+
+    def test_watch_urgent_record_delivers_the_held_batch_at_once(self):  # #2235 W1 AC3
+        p = self.watch("--wake-hold", "60")
+        self.armed(p)
+        self.put("status/ben-7.status", "done: PR #12\n")
+        self.wait_for(self.batched)
+        self.ask("12", "2020-01-01T09:00:00-08:00")  # past due: an ask deadline
+        out, err = p.communicate(timeout=10)
+        self.assertEqual(out, "status: ben-7 done: PR #12 (+1 more in wake/queue.jsonl)\n", err)
+        self.assertEqual([w["reason"] for w in self.queue_lines()], ["status", "ask"])
+
+    def test_persistent_hold_keeps_idle_and_retains_records_when_blocked(self):  # #2235 W1 AC3: --idle still applies
+        nudge = ["send-keys", "-t", "=crew-acme-widgets:0", "-l", "wake: watcher"]
+        self.set_pane(0, command="claude", activity=str(int(time.time())))  # busy: output just now, --idle 30
+        log = os.path.join(self.tmp, "watch.out")
+        with open(log, "w") as out:
+            p = subprocess.Popen([sys.executable, CREW, "watch", "--project", self.project, "--wake-hold", "60",
+                                  "--interval", "0.05", "--persistent", "--renudge", "0.1"],
+                                 stdout=out, stderr=subprocess.DEVNULL, env=self.env)
+        self.addCleanup(lambda: p.poll() is None and p.kill())
+        self.armed(p)
+        self.put("status/ben-7.status", "done: PR #12\n")
+        self.wait_for(self.batched)
+        time.sleep(0.5)
+        self.assertEqual(self.read(log), "")  # held: no renudge either while the batch waits
+        self.ask("12", "2020-01-01T09:00:00-08:00")  # urgent: delivers now, but the busy pane is not typed into
+        self.wait_for(lambda: "ask: 12" in self.read(log) or "status: ben-7" in self.read(log))
+        self.assertNotIn(nudge, self.calls())
+        self.assertEqual([w["reason"] for w in self.queue_lines()], ["status", "ask"])  # blocked delivery retains all
+        p.send_signal(signal.SIGTERM)
+        p.wait(timeout=10)
+        self.assertEqual(self.read(log).splitlines()[0], "status: ben-7 done: PR #12 (+1 more in wake/queue.jsonl)")
+
+    def test_watch_quiet_and_hold_overlap_never_add(self):  # #2235 W1 AC3: combined quiet/hold, shipped entry point
+        self.composer()
+        self.stamp("%.3f\n" % time.time())  # the owner-quiet window ends 4 s after this stamp
+        start = time.monotonic()
+        p, log = self.logged("--owner-quiet", "4", "--wake-hold", "2", *self.once())
+        _, err = p.communicate(timeout=20)
+        elapsed = time.monotonic() - start
+        self.assertEqual(p.returncode, 0, err)
+        lines = self.read(log).splitlines()
+        self.assertRegex(lines[0], r"^crew: watch: 1 wake\(s\) held for the owner until \S+Z$")  # the hold released it
+        self.assertEqual(lines[1:], ["poll: pr-merged #9"])
+        self.assertGreaterEqual(elapsed, 3.5)  # the later deadline, the quiet window's, still applies
+        self.assertLess(elapsed, 5.5)  # added serially, the 2 s hold and 4 s window would end past 6 s
+        self.assertIn(self.NUDGE, self.calls())
+
+    def test_watch_urgent_bypasses_both_quiet_and_hold(self):  # #2235 W1 AC3: every delay, one urgent record
+        self.composer()
+        self.stamp("%d\n" % int(time.time()))
+        p, log = self.logged("--owner-quiet", "60", "--wake-hold", "60")
+        self.armed(p)
+        self.put("status/ben-7.status", "done: PR #12\n")
+        self.wait_for(self.batched)
+        self.ask("12", "2020-01-01T09:00:00-08:00")  # past due: an ask deadline
+        _, err = p.communicate(timeout=20)
+        self.assertEqual(p.returncode, 0, err)
+        self.assertEqual(self.read(log), "status: ben-7 done: PR #12 (+1 more in wake/queue.jsonl)\n")
+        self.assertEqual([w["reason"] for w in self.queue_lines()], ["status", "ask"])
 
 class DeliveryProgress(DeliveryBase):  # #1850 D2.4
     def deliveries(self, now, seen):

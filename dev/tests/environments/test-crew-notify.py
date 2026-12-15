@@ -188,7 +188,7 @@ class Notify(Base):
         self.away["started"] = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=70)).isoformat()
         self.comments = [comment(self.away, "away", "entry1")]
         self.update_comments()
-        args = ("watch", "--project", self.project, "--no-nudge", "--interval", "0.01", "--backstop", "0.01")
+        args = ("watch", "--project", self.project, "--wake-hold", "0", "--no-nudge", "--interval", "0.01", "--backstop", "0.01")
         first = self.crew(*args)
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
         self.assertIn("notify-digest: away digest due", first.stdout)
