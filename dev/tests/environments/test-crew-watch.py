@@ -36,6 +36,7 @@ actionable state (idle -> nudge, dead -> restart), none for another project's re
 or superseded, and the wake handed to the pool lead. Run in CI.
 """
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -872,7 +873,7 @@ class Watch(LivenessBase):
         self.set_pane(0, command="claude", activity=str(int(time.time())))  # busy: output just now
         out, _ = self.watch(*source).communicate(timeout=10)
         self.assertEqual(out, "poll: pr-merged #9\n")
-        self.set_pane(0, command="claude")  # idle: no output since 1970
+        self.composer()  # idle: no output since 1970, an empty composer (#2234)
         self.watch(*source, "--no-nudge").communicate(timeout=10)
         self.assertNotIn(nudge, self.calls())
         self.watch(*source).communicate(timeout=10)
@@ -893,7 +894,7 @@ class Watch(LivenessBase):
         self.assertNotIn("send-keys", [c[0] for c in self.calls()])
         for name in WORKING:
             with self.subTest(name):
-                self.set_pane(0, command="claude", screen=screen(name))
+                self.composer(screen=screen(name))  # its cursor in the empty composer (#2234)
                 out, _ = self.watch(*source).communicate(timeout=10)
                 self.assertEqual(out, "poll: pr-merged #9\n")
         self.assertEqual(self.calls().count(["send-keys", "-t", "=crew-acme-widgets:0", "-l", "wake: watcher"]),
@@ -906,7 +907,7 @@ class Watch(LivenessBase):
                 os.makedirs(os.path.join(self.tmp, name))
                 flag = shlex.quote(os.path.join(self.tmp, name, "polled"))
                 once = "test -e %s || { touch %s; printf 'pr-merged #9\\n'; }" % (flag, flag)
-                self.set_pane(0, command=name.split("-")[0], screen=screen(name))
+                self.composer(screen=screen(name), command=name.split("-")[0])
                 before = self.calls().count(nudge)
                 p = self.watch("--persistent", "--renudge", "0.5", "--source", "sh -c %s" % shlex.quote(once))
                 self.addCleanup(lambda p=p: p.poll() is None and p.kill())
@@ -1163,7 +1164,7 @@ class Watch(LivenessBase):
     def test_persistent_watcher_nudges_keeps_scanning_and_renudges_until_drained(self):  # #1346
         once = "test -e %s || { touch %s; printf 'pr-merged #9\\n'; }" % ((os.path.join(self.tmp, "polled"),) * 2)
         nudge = ["send-keys", "-t", "=crew-acme-widgets:0", "-l", "wake: watcher"]
-        self.set_pane(0, command="claude")  # idle: a coordinator whose turn ended on a gateway error
+        self.composer()  # idle: a coordinator whose turn ended on a gateway error
         log = os.path.join(self.tmp, "watch.out")
         with open(log, "w") as out:
             p = subprocess.Popen([sys.executable, CREW, "watch", "--project", self.project, "--interval", "0.05",
@@ -1367,6 +1368,192 @@ class Watch(LivenessBase):
         p.communicate(timeout=10)
         self.assertEqual(p.returncode, 128 + signal.SIGHUP)
         self.assertFalse(os.path.exists(os.path.join(self.state, "wake", "watcher.pid")))
+
+    # Owner-quiet window and input-line probe (#2234; docs/specs/v8-owner-first-replies.md §3 Q1).
+    NUDGE = ["send-keys", "-t", "=crew-acme-widgets:0", "-l", "wake: watcher"]
+    COMPOSER = "─" * 40 + "\n❯ \n" + "─" * 40 + "\n  ⏵⏵ accept edits on (shift+tab to cycle)"  # Claude Code, idle
+
+    def composer(self, screen=None, draft="", command="claude", **kv):
+        """Window 0's pane with its cursor at the end of the last composer row, which holds draft."""
+        rows = (self.COMPOSER if screen is None else screen).split("\n")
+        row = max(i for i, r in enumerate(rows) if r.startswith(("❯", "›")))
+        rows[row] = rows[row][:2] + draft if draft else rows[row]
+        self.set_pane(0, command=command, screen="\n".join(rows), cursor=[2 + len(draft), row], **kv)
+
+    def stamp(self, text):
+        os.makedirs(os.path.join(self.state, "wake"), exist_ok=True)
+        with open(os.path.join(self.state, "wake", "owner.ts"), "w") as f:
+            f.write(text)
+
+    def once(self, event="pr-merged #9"):
+        """A --source that prints event on its first run only."""
+        flag = shlex.quote(os.path.join(self.tmp, "polled-" + event.replace(" ", "-").replace("#", "")))
+        return ["--source", "sh -c %s" % shlex.quote("test -e %s || { touch %s; printf '%s\\n'; }" % (flag, flag, event))]
+
+    def logged(self, *args):
+        log = os.path.join(self.tmp, "watch-%s.out" % os.urandom(4).hex())
+        with open(log, "w") as out:
+            p = subprocess.Popen([sys.executable, CREW, "watch", "--project", self.project, "--interval", "0.05",
+                                  "--source-interval", "0", *args], stdout=out, stderr=subprocess.PIPE, text=True,
+                                 env=self.env)
+        self.addCleanup(lambda: p.poll() is None and p.kill())
+        return p, log
+
+    def test_owner_stamp_fake_clock(self):  # #2234 Q1 AC2: owner-stamp fake-clock scenarios
+        w, wake = self.mod.commands()["watch"], os.path.join(self.state, "wake")
+        self.assertIsNone(w.quiet_until(wake, NOW, 300))  # missing: prior timing
+        for text, until in [("%d\n" % (NOW - 10), NOW + 290),  # recent: held through 300 s by default
+                            ("%d\n" % (NOW - 299), NOW + 1), ("%d\n" % (NOW - 300), None),  # expiry permits delivery
+                            ("%d\n" % (NOW + 5), None),  # future: no delay
+                            ("soon\n", None), ("", None), ("%d %d\n" % (NOW, NOW), None), ("-5\n", None)]:  # malformed
+            with self.subTest(text=text):
+                self.stamp(text)
+                self.assertEqual(w.quiet_until(wake, NOW, 300), until)
+        self.stamp("%d\n" % (NOW - 10))
+        self.assertIsNone(w.quiet_until(wake, NOW, 0))  # 0 disables
+        self.assertEqual(w.quiet_until(wake, NOW, 60), NOW + 50)
+        self.stamp("%d\n" % (NOW - 200))
+        self.assertEqual(w.quiet_until(wake, NOW, 300), NOW + 100)
+        self.stamp("%d\n" % NOW)  # new owner input refreshes the window
+        self.assertEqual(w.quiet_until(wake, NOW, 300), NOW + 300)
+        with open(os.path.join(wake, "owner.ts"), "wb") as f:
+            f.write(b"\xff\xfe\n")  # unreadable as text
+        self.assertIsNone(w.quiet_until(wake, NOW, 300))
+        os.remove(os.path.join(wake, "owner.ts"))
+        os.makedirs(os.path.join(wake, "owner.ts"))  # unreadable: a directory
+        self.assertIsNone(w.quiet_until(wake, NOW, 300))
+
+    def test_quiet_window_urgent_matrix(self):  # #2234 Q1 AC3: each urgent class bypasses only the time delay
+        w, wake = self.mod.commands()["watch"], os.path.join(self.state, "wake")
+        self.stamp("%d\n" % (NOW - 10))
+        ordinary = [{"reason": "poll", "event": "pr-merged #9"}, {"reason": "status", "window": "ben-7", "line": "done: PR #12"},
+                    {"reason": "status", "window": "sam", "line": "blocked: owner merge-ok #12"},
+                    {"reason": "status", "window": "sam", "line": "done: main red fix #13 landed"},
+                    {"reason": "quota-resumed", "window": "builder-lead", "event": "resumed"},
+                    {"reason": "stale", "window": "ben-7", "liveness": "dead", "silent": 999, "action": "restart"},
+                    {"reason": "backstop", "event": "due (work in flight)"}, {"reason": "renudge", "event": "not drained"},
+                    {"reason": "unknown-kind"}]
+        urgent = [{"reason": "status", "window": "sam", "line": "blocked: main red after #12 https://ci.example/1"},
+                  {"reason": "dialog", "window": "ben-7", "liveness": "ambiguous", "silent": 1, "action": "escalate"},
+                  {"reason": "quota", "window": "ben-7", "action": "restart"},
+                  {"reason": "quota", "window": "builder-lead", "action": "fallback"},
+                  {"reason": "ask", "event": "9 deadline 2026-11-02T17:00:00-08:00"}]
+        for o in ordinary:
+            with self.subTest(ordinary=o["reason"]):
+                self.assertFalse(w.urgent(o))
+                self.assertEqual(w.owner_hold(wake, [o], NOW, 300), NOW + 290)
+        self.assertEqual(w.owner_hold(wake, ordinary, NOW, 300), NOW + 290)
+        for u in urgent:
+            with self.subTest(urgent=u):
+                self.assertTrue(w.urgent(u))
+                self.assertIsNone(w.owner_hold(wake, ordinary + [u], NOW, 300))  # the whole batch goes
+
+    def test_input_line_probe_reads_drafts_and_refuses_ambiguity(self):  # #2234 Q1 AC3: fake pane probes
+        w = self.mod.commands()["watch"]
+        multi = self.COMPOSER.replace("❯ \n", "❯ first line\n  second line\n")
+        cases = [("empty composer", dict(screen=self.COMPOSER), "empty"),
+                 ("Codex placeholder", dict(screen=screen("codex-idle")), "empty"),
+                 ("transcript prompts above", dict(screen=screen("claude-quote-idle")), "empty"),
+                 ("draft", dict(draft="half a thought"), "draft"),
+                 ("blank-only draft", dict(draft="   "), "empty")]
+        for name, kv, want in cases:
+            with self.subTest(name), mock.patch.dict(os.environ, self.env):
+                self.composer(**kv)
+                self.assertEqual(w.input_line("crew-acme-widgets", 0), want)
+        rows = multi.split("\n")
+        for name, screen_text, cursor, want in [
+                ("multi-line draft, cursor on its last row", multi, [13, 2], "draft"),
+                ("cursor on a first row with a continuation below", multi, [2, 1], "draft"),
+                ("cursor outside any composer", multi, [0, len(rows) - 1], "unknown"),
+                ("no composer on screen", "Thinking about it\nstill working", [0, 1], "unknown")]:
+            with self.subTest(name), mock.patch.dict(os.environ, self.env):
+                self.set_pane(0, command="claude", screen=screen_text, cursor=cursor)
+                self.assertEqual(w.input_line("crew-acme-widgets", 0), want)
+        with mock.patch.dict(os.environ, self.env):
+            self.set_pane(0, command="claude", screen=self.COMPOSER)  # tmux cannot report the cursor
+            self.assertEqual(w.input_line("crew-acme-widgets", 0), "unknown")
+
+    def test_watch_owner_quiet_holds_ordinary_wakes_until_the_window_ends(self):  # #2234 Q1 AC2, shipped entry point
+        self.composer()
+        stamped = "%d\n" % int(time.time())
+        self.stamp(stamped)
+        p, log = self.logged("--owner-quiet", "3", *self.once())
+        time.sleep(1.5)
+        self.assertIsNone(p.poll())  # held: the one-shot watcher has not exited
+        self.assertNotIn(self.NUDGE, self.calls())
+        self.assertEqual([w["event"] for w in self.queue_lines()], ["pr-merged #9"])  # durable meanwhile
+        self.assertRegex(self.read(log), r"^crew: watch: 1 wake\(s\) held for the owner until \S+Z\n$")
+        _, err = p.communicate(timeout=20)
+        self.assertEqual(p.returncode, 0, err)
+        self.assertEqual(self.read(log).splitlines()[1:], ["poll: pr-merged #9"])
+        self.assertIn(self.NUDGE, self.calls())  # expiry permits delivery
+        self.assertEqual(self.read(os.path.join(self.state, "wake", "owner.ts")), stamped)  # watcher turns never stamp
+
+    def test_watch_owner_quiet_overrides(self):  # #2234 Q1 AC1: profile default, CLI precedence, zero, invalid
+        with open(self.project) as f:
+            profile = f.read()
+        self.composer()
+        for argv, want in [(["-1"], "nonnegative integer"), (["1.5"], "nonnegative integer"), (["x"], "nonnegative integer")]:
+            with self.subTest(argv=argv):
+                r = subprocess.run([sys.executable, CREW, "watch", "--project", self.project, "--owner-quiet", *argv],
+                                   capture_output=True, text=True, env=self.env, timeout=30)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn(want, r.stderr)
+        for name, options, argv, held in [("profile default 300", "", [], True),
+                                          ("profile zero", "owner_quiet = 0\n", [], False),
+                                          ("CLI zero over the profile", "owner_quiet = 3600\n", ["--owner-quiet", "0"], False),
+                                          ("CLI window over a zero profile", "owner_quiet = 0\n", ["--owner-quiet", "3600"], True)]:
+            with self.subTest(name):
+                with open(self.project, "w") as f:
+                    f.write(profile + ("[runtime.options]\n" + options if options else ""))
+                for left in ("watch-state.json", "queue.jsonl"):
+                    with contextlib.suppress(FileNotFoundError):
+                        os.remove(os.path.join(self.state, "wake", left))
+                self.stamp("%d\n" % int(time.time()))
+                p, log = self.logged(*argv, *self.once(name))
+                if held:
+                    time.sleep(1.5)
+                    self.assertIsNone(p.poll())
+                    p.send_signal(signal.SIGTERM)  # its source child finishes first, so nothing writes after the test
+                    p.communicate(timeout=10)
+                    self.assertIn("held for the owner", self.read(log))
+                else:
+                    _, err = p.communicate(timeout=20)
+                    self.assertEqual((p.returncode, self.read(log)), (0, "poll: %s\n" % name), err)
+
+    def test_watch_urgent_bypasses_quiet_but_never_the_draft_or_busy_guards(self):  # #2234 Q1 AC3
+        os.makedirs(os.path.join(self.state, "asks"))
+        with open(os.path.join(self.state, "asks", "9.json"), "w") as f:
+            json.dump({"deadline": "2020-01-01T00:00:00+00:00"}, f)
+        for name, pane, typed in [("idle, empty composer", {}, True), ("owner draft", {"draft": "half a thought"}, False),
+                                  ("busy", {"activity": str(int(time.time()) + 3600)}, False)]:
+            with self.subTest(name):
+                for left in ("watch-state.json", "queue.jsonl"):
+                    with contextlib.suppress(FileNotFoundError):
+                        os.remove(os.path.join(self.state, "wake", left))
+                self.composer(**pane)
+                self.stamp("%d\n" % int(time.time()))
+                before = self.calls().count(self.NUDGE)
+                p, log = self.logged("--owner-quiet", "3600")
+                _, err = p.communicate(timeout=20)  # the ask deadline is urgent: no quiet hold
+                self.assertEqual((p.returncode, self.read(log)), (0, "ask: 9 deadline 2020-01-01T00:00:00+00:00\n"), err)
+                self.assertEqual(self.calls().count(self.NUDGE) - before, 1 if typed else 0)
+
+    def test_watch_draft_input_retains_the_batch_until_it_clears(self):  # #2234 Q1 AC3: draft-input scenarios
+        self.set_pane(0, command="claude", screen=self.COMPOSER)  # an unreadable probe: no cursor
+        p, log = self.logged("--persistent", "--renudge", "0.3", *self.once())
+        self.wait_for(lambda: os.path.exists(os.path.join(self.state, "wake", "queue.jsonl")) and self.queue_lines())
+        time.sleep(1)
+        self.composer(draft="half a thought")  # the owner's draft, idle however long
+        time.sleep(1)
+        self.assertNotIn(self.NUDGE, self.calls())  # neither the wake nor a re-nudge typed
+        self.assertEqual([w["event"] for w in self.queue_lines()], ["pr-merged #9"])  # retained
+        self.composer()  # the draft cleared
+        self.wait_for(lambda: self.NUDGE in self.calls())
+        time.sleep(0.2)
+        self.assertEqual(self.read(log).splitlines()[0], "poll: pr-merged #9")
+        p.send_signal(signal.SIGTERM)
+        p.communicate(timeout=10)
 
 
 class DeliveryProgress(DeliveryBase):  # #1850 D2.4
