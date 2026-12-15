@@ -744,6 +744,206 @@ class SynthesizerLead(LivenessBase):
         self.assertFalse(os.path.exists(os.path.join(self.state, "runs", "sam.json")))
 
 
+class DispatcherLead(LivenessBase):
+    """#2240 (M71 D1): the dispatcher lead reuses ensure, the durable inbox and acks, identity probes, the one restart
+    and quota relaunch; `lead reconcile dispatcher ID` reads the cited decision and live item before any action."""
+    SHA = "a" * 40
+    URL = "https://github.com/acme/widgets/issues/985#issuecomment-501"
+
+    def setUp(self):
+        super().setUp()
+        self.lead = self.mod.commands()["lead"]
+        self.args = argparse.Namespace(project=self.project, org_profile=None, timeout=1)
+        self.put("render/runtime/dispatcher-lead.md", "Handle crew wakes; never talk to the owner.\n")
+        self.gh_log = os.path.join(self.tmp, "dispatch-gh.log")
+        self.github = {"comments": {"501": {"issue_url": "https://api.github.com/repos/acme/widgets/issues/985",
+                                            "body": "Owner, verbatim: merge-ok #12"}},
+                       "items": {"12": {"state": "OPEN", "labels": [], "headRefOid": self.SHA}}}
+        with open(os.path.join(self.tmp, "bin", "gh"), "w") as f:  # fake GitHub: decision comments and live items
+            f.write("#!/usr/bin/env python3\nimport json, os, sys\nargs = sys.argv[1:]\n"
+                    "open(%r, 'a').write(json.dumps(args) + '\\n')\n"
+                    "data = json.load(open(%r))\n"
+                    "if args[0] == 'api':\n"
+                    " path = [a for a in args[1:] if not a.startswith('-')][0]\n"
+                    " if '/issues/comments/' not in path:\n  print('[]'); sys.exit(0)\n"
+                    " found = data['comments'].get(path.rsplit('/', 1)[1])\n"
+                    " if found is None:\n  sys.stderr.write('HTTP 404'); sys.exit(1)\n"
+                    " print(json.dumps(found))\n"
+                    "elif args[:2] in (['pr', 'view'], ['issue', 'view']):\n"
+                    " print(json.dumps(data['items'].get(args[2], {'state': 'OPEN', 'labels': [], "
+                    "'closingIssuesReferences': [], 'url': 'https://github.com/acme/widgets/issues/' + args[2]})))\n"
+                    % (self.gh_log, os.path.join(self.tmp, "github.json")))
+        self.save_github()
+
+    def save_github(self):
+        with open(os.path.join(self.tmp, "github.json"), "w") as f:
+            json.dump(self.github, f)
+
+    def ensure(self):
+        with mock.patch.dict(os.environ, self.env):
+            return self.lead.ensure(self.args, "dispatcher")
+
+    def rec(self):
+        return dict(self.lead.records(self.state))["dispatcher-lead"]
+
+    def windows(self):
+        return [c for c in self.calls() if c[0] == "new-window" and c[c.index("-n") + 1] == "dispatcher-lead"]
+
+    def hand(self, refs=None):
+        with mock.patch.dict(os.environ, self.env):
+            self.assertEqual(self.lead.handoff(self.args, "dispatcher", "decision", refs or [self.URL, "#12", self.SHA]), 0)
+        return self.lead.pending(self.state, "dispatcher-lead")[-1]["id"]
+
+    def status(self):
+        path = os.path.join(self.state, "status", "dispatcher-lead.status")
+        if not os.path.exists(path):
+            return ""
+        with open(path) as f:
+            return f.read()
+
+    def ack(self, msg_id):
+        with open(os.path.join(self.state, "status", "dispatcher-lead.status"), "a") as f:
+            f.write("ack: %s\n" % msg_id)
+
+    def reconcile(self, msg_id):
+        return self.crew("lead", "reconcile", "dispatcher", msg_id, "--project", self.project)
+
+    def gh_calls(self):
+        if not os.path.exists(self.gh_log):
+            return []
+        with open(self.gh_log) as f:
+            return [json.loads(line) for line in f]
+
+    def test_ensure_takes_window_4_under_the_coordinator_login_and_up_never_starts_it(self):
+        self.assertNotIn("dispatcher", self.lead.POOLS)  # mdstack up's lead loop: the unsplit default is unchanged
+        self.assertEqual(self.windows(), [])  # setUp's mdstack up started none
+        self.assertEqual(self.ensure(), 0)
+        self.assertEqual(self.ensure(), 0)
+        self.assertEqual(len(self.windows()), 1)
+        self.assertEqual((self.rec()["index"], self.rec()["role"], self.rec()["restarts"]), (4, "dispatcher-lead", 0))
+        env = [self.windows()[0][i + 1] for i, arg in enumerate(self.windows()[0]) if arg == "-e"]
+        for want in ("CREW_ROLE=dispatcher-lead", "CREW_POOL=dispatcher", "CREW_IDENTITY=acme-bot"):
+            self.assertIn(want, env)
+        self.assertNotIn("GH_TOKEN", " ".join(env))
+        self.assertEqual(self.snapshot_readiness(), "alive")
+
+    def snapshot_readiness(self):
+        with mock.patch.dict(os.environ, self.env):
+            windows = dict((n, i) for i, n in self.mod.tmux.list_windows("crew-acme-widgets"))
+            return self.mod.probe("crew-acme-widgets", "dispatcher-lead", self.rec(), windows)
+
+    def test_replay_and_restart_keep_one_message_and_one_lead(self):
+        first = self.hand()
+        self.assertEqual(self.hand(), first)  # a replayed handoff reuses its id
+        self.assertEqual(len(self.lead.pending(self.state, "dispatcher-lead")), 1)
+        self.ack(first)
+        self.assertEqual([m["id"] for m in self.lead.pending(self.state, "dispatcher-lead")], [first])  # receipt only
+        with mock.patch.dict(os.environ, self.env):
+            self.mod.tmux.kill_window("crew-acme-widgets", 4)
+        self.assertEqual(self.ensure(), 0)
+        self.assertEqual(self.rec()["restarts"], 1)
+        self.assertEqual([m["id"] for m in self.lead.pending(self.state, "dispatcher-lead")], [first])
+        self.assertEqual(self.hand(), first)  # replay after restart: still no duplicate
+        with mock.patch.dict(os.environ, self.env):
+            self.mod.tmux.kill_window("crew-acme-widgets", 4)
+        self.assertEqual(self.ensure(), 1)  # second failure: blocked, never a third window
+        self.assertEqual(len(self.windows()), 2)
+        self.assertEqual(len(self.lead.pending(self.state, "dispatcher-lead")), 1)
+
+    def test_ambiguous_dispatcher_stays_and_quota_relaunch_keeps_the_inbox(self):
+        msg = self.hand()
+        self.set_pane(4, command="sleep")
+        self.assertEqual(self.ensure(), 1)
+        self.assertEqual(len(self.windows()), 1)
+        with mock.patch.dict(os.environ, self.env):
+            self.lead.relaunch(self.args, "dispatcher")
+        self.assertEqual(len(self.windows()), 2)
+        self.assertEqual(self.rec()["restarts"], 0)  # a usage-limit relaunch spends no restart
+        self.assertEqual([m["id"] for m in self.lead.pending(self.state, "dispatcher-lead")], [msg])
+
+    def test_reconcile_reads_the_decision_before_the_item_and_never_completes_on_receipt(self):
+        msg = self.hand()
+        self.ack(msg)
+        r = self.reconcile(msg)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("reconcile %s #12: act: decision %s read; output still pending" % (msg, self.URL), r.stdout)
+        reads = [c[:2] for c in self.gh_calls()]
+        self.assertEqual(reads, [["api", "repos/acme/widgets/issues/comments/501"], ["pr", "view"]])
+        self.assertEqual(self.status(), "ack: %s\n" % msg)  # no done: on receipt or on `act`
+        self.assertEqual([m["id"] for m in self.lead.pending(self.state, "dispatcher-lead")], [msg])
+
+    def test_reconcile_settles_moved_closed_and_held_items(self):
+        for change, line in ((dict(headRefOid="b" * 40), "done: %s"), (dict(state="MERGED"), "done: %s"),
+                             (dict(labels=[{"name": "crew:hold"}]), "waiting: #12 hold id=%s")):
+            self.github["items"]["12"] = dict({"state": "OPEN", "labels": [], "headRefOid": self.SHA}, **change)
+            self.save_github()
+            msg = self.hand()
+            self.ack(msg)
+            r = self.reconcile(msg)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertTrue(self.status().endswith(line % msg + "\n"), self.status())
+            self.assertIn("obsolete" if line.startswith("done") else "held", r.stdout)
+            if line.startswith("done"):
+                self.assertNotIn(msg, [m["id"] for m in self.lead.pending(self.state, "dispatcher-lead")])
+                self.hand([self.URL, "#12", self.SHA])  # a fresh handoff for the next case
+
+    def test_reconcile_refuses_unreadable_foreign_or_unacknowledged_and_writes_nothing(self):
+        msg = self.hand()
+        r = self.reconcile(msg)
+        self.assertEqual((r.returncode, "not acknowledged" in r.stdout), (2, True), r.stdout)
+        self.ack(msg)
+        del self.github["comments"]["501"]
+        self.save_github()
+        r = self.reconcile(msg)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("unreadable", r.stdout)
+        self.assertNotIn(["pr", "view"], [c[:2] for c in self.gh_calls()])  # no item read, no action
+        other = self.hand(["https://github.com/evil/widgets/issues/985#issuecomment-501", "#12", self.SHA])
+        self.ack(other)
+        r = self.reconcile(other)
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn("wrong-project decision evil/widgets", r.stdout)
+        bare = self.hand(["#12", self.SHA])
+        self.ack(bare)
+        self.assertEqual(self.reconcile(bare).returncode, 2)
+        self.assertEqual(self.status(), "".join("ack: %s\n" % i for i in (msg, other, bare)))
+        self.assertEqual(len(self.lead.pending(self.state, "dispatcher-lead")), 3)
+
+    def test_reconcile_requires_the_control_item_when_configured(self):
+        with open(self.project) as f:
+            text = f.read()
+        with open(self.project, "w") as f:
+            f.write(text.replace('name = "widgets"\n', 'name = "widgets"\ncontrol_item = 985\n', 1)
+                    .replace('name = "tmux"\n', 'name = "tmux"\ninstance = "mini"\n', 1))
+        msg = self.hand(["https://github.com/acme/widgets/issues/7#issuecomment-501", "#12", self.SHA])
+        self.ack(msg)
+        r = self.reconcile(msg)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("decision is not on control item #985", r.stdout)
+        ok = self.hand()
+        self.ack(ok)
+        r = self.reconcile(ok)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("act:", r.stdout)
+
+    def test_lost_ownership_stops_handoff_reconcile_and_dispatch(self):
+        msg = self.hand()
+        self.ack(msg)
+        calls, windows = len(self.gh_calls()), len(self.windows())
+        refuse = mock.patch.object(self.lead, "require_ownership", side_effect=lambda values, action="start": print(
+            "crew: ownership: read-only; refusing %s" % action) or False)
+        with mock.patch.dict(os.environ, self.env), refuse:
+            self.assertEqual(self.lead.reconcile(argparse.Namespace(project=self.project, org_profile=None,
+                                                                    refs=[msg])), 1)
+            self.assertEqual(self.lead.handoff(self.args, "dispatcher", "decision", [self.URL, "#13", self.SHA]), 1)
+            self.mod.tmux.kill_window("crew-acme-widgets", 4)
+            self.assertEqual(self.lead.ensure(self.args, "dispatcher"), 1)
+        self.assertEqual(len(self.gh_calls()), calls)  # nothing read past the refusal, nothing posted
+        self.assertEqual(len(self.windows()), windows)  # no restart without ownership
+        self.assertEqual(self.status(), "ack: %s\n" % msg)
+        self.assertEqual([m["refs"][1] for m in self.lead.pending(self.state, "dispatcher-lead")], ["#12"])
+
+
 class BuilderReports(SendBase):
     def report(self, reason, ref="#8", detail=""):
         return self.crew("lead", "report", "builder", reason, ref, "--detail", detail,

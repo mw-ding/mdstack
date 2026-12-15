@@ -773,6 +773,31 @@ milestone or `None`). Open issues whose `Depends on` names the merged PR go
 to the builder lead as `build` handoffs when they carry `crew:ready`; only a
 dependent that is not ready still wakes the coordinator.
 
+## Dispatcher lead
+
+The [front desk / dispatcher split](../specs/v8-front-desk-dispatcher.md)
+(M71, #2240) adds a dispatcher lead kind, `dispatcher-lead` in window 4,
+which takes the coordinator's wake handling. The renderer installs
+`dispatcher-lead.md`, but `mdstack up` never starts it: it is not a worker
+pool, so an unsplit setup is unchanged. `mdstack lead ensure dispatcher`
+starts it under the coordinator's login with the builder lead's contracts:
+the durable inbox and append-only `ack:` receipts, identity probes, one
+restart of a dead or missing lead, escalation when ambiguous or after a
+second failure, and the usage-limit relaunch on the next engine with its
+inbox intact. The watcher's lead backstop and quota handling cover it once
+recorded.
+
+Before acting on a front-desk handoff, the dispatcher runs
+`mdstack lead reconcile dispatcher ID`. The message must be acknowledged and
+carry one decision comment URL, one `#<n>` item and at most one full head
+SHA. The command reads the decision comment first, then the live item. It
+refuses with exit 2 and writes nothing when the decision is unreadable, in
+another repo, or off `repo.control_item` when that is set, or when the item
+is unreadable; without write ownership it exits 1. A closed item or moved
+head writes `done: <id>` (obsolete) and a `crew:hold` writes
+`waiting: #<n> hold id=<id>`. Otherwise it prints `act` and writes nothing:
+the dispatcher appends `done:` only once matching GitHub output exists.
+
 ## Usage
 
 `cli/mdstack` (Python 3.11+ stdlib) is the CLI: a thin entry point that loads

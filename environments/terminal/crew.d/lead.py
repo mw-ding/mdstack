@@ -7,11 +7,17 @@ live at the team root, every repo's route hands it enveloped messages, and a rep
 (pending, waits, retries). Its brief lists each repo's rendered lead brief and `$CREW_PROJECT` is the team file, so a
 command without the message's `context.project` refuses for a multi-repo team.
 
+The dispatcher lead (window 4, #2240) takes the coordinator's wake handling in the front desk / dispatcher split
+(docs/specs/v8-front-desk-dispatcher.md): it reuses ensure, the durable inbox and `ack:`, identity probes, the one
+restart and quota relaunch, but it is not a worker pool, so `mdstack up` never starts it by default (POOLS). It acts
+under the coordinator's login. `lead reconcile dispatcher ID` reads a front-desk handoff's recorded decision and the
+item's live state before any action; receipt alone never completes it.
+
 A reviewer pool's relayed changes event never starts a fix: `lead relay builder ID` parks it as `waiting: #<n> fix
 id=<id>` (awaiting coordinator fix) until the coordinator's explicit `fix` reaches a worker or the request goes stale
 (#1871).
 
-Usage: mdstack lead ensure|suites|handoff|report|relay ROLE [KIND REF...|ID] [--id ID] --project FILE
+Usage: mdstack lead ensure|suites|handoff|report|relay|reconcile ROLE [KIND REF...|ID] [--id ID] --project FILE
 """
 import argparse
 import json
@@ -27,7 +33,10 @@ from crew_shared import (
 
 quota = load("crew_quota", "environments/terminal/crew.d/_quota.py")
 
-POOLS = {"builder": 2, "reviewer": 3, "synthesizer": 1}
+POOLS = {"builder": 2, "reviewer": 3, "synthesizer": 1}  # the leads `mdstack up` starts when their brief renders
+LEADS = dict(POOLS, dispatcher=4)  # every lead kind and its window; the dispatcher starts only on demand (#2240)
+IDENTITY = {"dispatcher": "coordinator"}  # whose login, emoji and default name a non-pool lead uses
+DECISION = re.compile(r"https://github\.com/([^/\s]+)/([^/\s]+)/issues/(\d+)#issuecomment-(\d+)")
 DEFERRALS = {"capacity", "load", "suites", "probe-unavailable"}
 BLOCKS = {"spawn-failure", "missing-dependency", "owner-decision", "lead-fault"}
 WAITS = {"owner", "hold", "ci", "evidence", "fix"}  # typed waits: `waiting: #<n> KIND id=<id>` (#1715, #1878, #1871)
@@ -52,6 +61,11 @@ def solo(values, issue=None, pr=None):
                for n in sorted(issues))
 
 
+def lead_name(values, role):
+    """The lead's window name: `<identity name>-lead` for a pool, `dispatcher-lead` for the dispatcher."""
+    return (role if role in IDENTITY else values["identities.%s.name" % role].lower()) + "-lead"
+
+
 def record_path(state, role):
     return os.path.join(lead_state(state), "leads", role + ".json")
 
@@ -63,7 +77,7 @@ def save_record(path, rec):
 
 
 def records(state):
-    for role in POOLS:
+    for role in LEADS:
         path = record_path(state, role)
         if os.path.exists(path):
             with open(path) as f:
@@ -72,7 +86,7 @@ def records(state):
 
 
 def enabled(state, role):
-    return role in POOLS and os.path.exists(os.path.join(state, "render", "runtime", role + "-lead.md"))
+    return role in LEADS and os.path.exists(os.path.join(state, "render", "runtime", role + "-lead.md"))
 
 
 def busy(session, name, state):
@@ -113,10 +127,10 @@ def ensure(args, role):
         return 1
     bind_team(values, state, args.project)
     with queue_lock(lead_state(state)):
-        rec = dict(records(state)).get(values["identities.%s.name" % role].lower() + "-lead")
+        name = lead_name(values, role)
+        rec = dict(records(state)).get(name)
         windows = dict((n, i) for i, n in tmux.list_windows(session))
-        name = values["identities.%s.name" % role].lower() + "-lead"
-        index = POOLS[role]
+        index = LEADS[role]
         if rec:
             liveness = probe(session, name, rec, windows)
             if liveness == "quota" and name in quota.waiting(lead_state(state)):  # the watcher resumes it (#2143)
@@ -147,7 +161,7 @@ def ensure(args, role):
 def start(args, values, session, state, role, name, restarts, pick=None):
     """Launch the pool lead in its window on pick (engine, model, effort), else the first engine of the default
     order, and record it with its engine."""
-    home, path, index = lead_state(state), record_path(state, role), POOLS[role]
+    home, path, index = lead_state(state), record_path(state, role), LEADS[role]
     engine, model, effort = pick or commands()["spawn"].pick_engine(values, "default")
     cwd = os.path.dirname(os.path.abspath(args.project.partition("#")[0]))
     brief = os.path.join(home, "leads", role + ".brief.md")
@@ -156,7 +170,7 @@ def start(args, values, session, state, role, name, restarts, pick=None):
     with open(os.path.join(state, "render", "runtime", role + "-lead.md")) as f, open(brief, "w") as out:
         out.write(team_brief(home, role) if home != state else f.read())
     team_file = args.project.partition("#")[0] if home != state else None
-    env = window_env(values, home, role, name, brief, team_file or args.project)
+    env = window_env(values, home, IDENTITY.get(role, role), name, brief, team_file or args.project)
     env.update(CREW_ROLE=role + "-lead", CREW_POOL=role, **{"CREW_TEAM": os.path.abspath(team_file)} if team_file else {})
     argv = harness(engine, model, effort, cwd, state, values["runtime.options.permission_mode"], values)
     new = dict(name=name, index=index, role=role + "-lead", harness=ENGINE_CMD[engine], engine=engine, model=model,
@@ -164,7 +178,7 @@ def start(args, values, session, state, role, name, restarts, pick=None):
     try:
         tmux.new_window(session, index, name, cwd, env, LAUNCH % (shlex.join(argv), "Read your brief at $CREW_BRIEF and follow it."))
         save_record(path, new)  # only a created window spends the restart: a failed launch keeps the prior count (#2096)
-        show_icon(values, session, index, role)
+        show_icon(values, session, index, IDENTITY.get(role, role))
         wait_harness(session, index, name, new["harness"], getattr(args, "timeout", 15))
     except RuntimeError:
         tmux.kill_window(session, index)
@@ -180,7 +194,7 @@ def relaunch(args, role, avoid=()):
     values, session, state = profile(args)
     if not require_ownership(values, "write"):
         raise RuntimeError("crew: ownership refuses a lead relaunch")
-    name = values["identities.%s.name" % role].lower() + "-lead"
+    name = lead_name(values, role)
     with queue_lock(lead_state(state)):
         pick = commands()["spawn"].pick_engine(values, "default", set(avoid) or None)
         windows = dict((n, i) for i, n in tmux.list_windows(session))
@@ -202,14 +216,14 @@ def handoff(args, role, kind, refs):
     if ensure(args, role):
         return 1
     values, session, state = profile(args)
-    name = values["identities.%s.name" % role].lower() + "-lead"
+    name = lead_name(values, role)
     prior = next((m for m in pending(state, name) if m["kind"] == kind and m["refs"] == refs), None)
     if prior:  # a done (completed or withdrawn) message is never reused: a re-send starts a new handoff
         if commands()["send"].wait_ack(lead_state(state), name, prior["id"], 0) == 0:
             return 0
         if busy(session, name, state):  # a mid-turn lead reads its whole inbox next turn: no Enter (#1850, D2.2)
             print("crew: pending %s to %s: lead busy; nothing typed" % (prior["id"], name))
-        elif commands()["send"].nudge(session, POOLS[role], "inbox: " + prior["id"]):
+        elif commands()["send"].nudge(session, LEADS[role], "inbox: " + prior["id"]):
             return 4
         return commands()["send"].wait_ack(lead_state(state), name, prior["id"], args.wait_ack) \
             if getattr(args, "wait_ack", None) is not None else 0
@@ -463,6 +477,59 @@ def relay(args):
     return 0
 
 
+def reconcile(args):
+    """The dispatcher's pre-action check of an acknowledged front-desk handoff (#2240, spec §3): it reads the cited
+    owner-decision record and the item's live state before anything acts on it. Prints `act` and writes nothing when
+    the decision is readable and the item open, unheld and at the handed-off head: the dispatcher then acts and appends
+    `done:` only once matching GitHub output exists. A closed item or moved head writes `done: <id>` (obsolete); a
+    `crew:hold` writes `waiting: #<n> hold id=<id>`. Refuses, writing nothing and keeping the id pending, without
+    write ownership, an unacknowledged or unknown id, a missing, unreadable, other-repo or off-control-item decision,
+    or an unreadable item."""
+    values, _, state = profile(args)
+    if not require_ownership(values, "write"):
+        return 1
+    name, msg_id = lead_name(values, "dispatcher"), args.refs[0]
+    repo = "%s/%s" % (values["repo.owner"], values["repo.name"])
+    message = next((m for m in pending(state, name) if m["id"] == msg_id), None)
+    problem = "not a pending message of this repo" if message is None else "not acknowledged" if msg_id not in \
+        receipts(lead_state(state), name) else None
+    refs = message["refs"] if message else []
+    found = [DECISION.fullmatch(r) for r in refs if DECISION.fullmatch(r)]
+    items = [r for r in refs if re.fullmatch(r"#\d+", r)]
+    heads = [r for r in refs if re.fullmatch(r"[0-9a-f]{40}", r)]
+    control = values.get("repo.control_item")
+    if not problem and (len(found) != 1 or len(items) != 1 or len(heads) > 1):
+        problem = "needs one decision comment URL, one #<n> item and at most one full head SHA"
+    elif not problem and ("%s/%s" % found[0].group(1, 2)).lower() != repo.lower():
+        problem = "wrong-project decision %s/%s" % found[0].group(1, 2)
+    elif not problem and control is not None and found[0][3] != str(control):
+        problem = "decision is not on control item #%s" % control
+    live = None
+    if not problem:
+        try:
+            comment = commands()["poll"].gh_json("api", "repos/%s/issues/comments/%s" % (repo, found[0][4]))
+            if not (comment.get("issue_url") or "").endswith("/issues/" + found[0][3]) or not comment.get("body"):
+                raise RuntimeError("comment %s is not a body on #%s" % (found[0][4], found[0][3]))
+            n = items[0].lstrip("#")
+            live = commands()["route"].gh("pr" if heads else "issue", "view", n, "-R", repo, "--json",
+                                          "state,labels" + (",headRefOid" if heads else ""))
+        except (RuntimeError, ValueError, OSError) as e:
+            problem = "unreadable: %s" % e
+    if problem:
+        print("crew: refusing reconcile %s: %s; nothing written" % (msg_id, problem))
+        return 2
+    held = any(label["name"] == "crew:hold" for label in live.get("labels", []))
+    stale = "closed" if live["state"] != "OPEN" else "head moved to %s" % live["headRefOid"] \
+        if heads and live.get("headRefOid") != heads[0] else None
+    line = "done: %s\n" % msg_id if stale else "waiting: %s hold id=%s\n" % (items[0], msg_id) if held else None
+    if line:
+        with open(os.path.join(lead_state(state), "status", name + ".status"), "a") as out:
+            out.write(line)
+    print("crew: reconcile %s %s: %s" % (msg_id, items[0], "obsolete (%s)" % stale if stale else "held" if held else
+                                         "act: decision %s read; output still pending" % found[0][0]))
+    return 0
+
+
 WAIT_LINE = re.compile(r"waiting: (#\d+) \S+ id=\S+")
 
 
@@ -497,8 +564,8 @@ def suites(values, state, closed=None, waits=None):
 
 def register(sub):
     p = sub.add_parser("lead")
-    p.add_argument("action", choices=["ensure", "handoff", "suites", "report", "relay"])
-    p.add_argument("role", choices=sorted(POOLS))
+    p.add_argument("action", choices=["ensure", "handoff", "suites", "report", "relay", "reconcile"])
+    p.add_argument("role", choices=sorted(LEADS))
     p.add_argument("refs", nargs="*")
     p.add_argument("--timeout", type=float, default=15)
     p.add_argument("--wait-ack", type=float)
@@ -516,6 +583,11 @@ def run(args):
             print("crew: relay requires builder and one inbox id")
             return 2
         return relay(args)
+    if args.action == "reconcile":
+        if args.role != "dispatcher" or len(args.refs) != 1:
+            print("crew: reconcile requires dispatcher and one inbox id")
+            return 2
+        return reconcile(args)
     if args.action == "ensure":
         return ensure(args, args.role)
     if args.action == "handoff":
