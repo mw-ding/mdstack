@@ -134,6 +134,7 @@ RUNTIME_OPTIONS = {"grok-bot": {"max_active_milestones": (int, 1)},
                                         "load_high": ("number", 6.0), "load_low": ("number", 4.0), "error_high": (int, 3), "memory_high": (str, None),
                                         "schedule_interval": (int, 120), "schedule_ramp": (int, 2), "stuck_after": (int, 1800), "poll_interval": (int, 60), "host_scan_interval": (int, 15),
                                         "wake_hold": (int, 60),  # watcher wake batching (#2235)
+                                        "wake_target": (str, None),  # watcher nudge window name; unset: window 0 (#2239)
                                         "land_poll_interval": (int, 60), "land_timeout": (int, 3600), "train_min": (int, 2), "train_window": (int, 600),
                                         "merge_grant": (str, "none"), "merge_grant_scope": ("list[str]", None), "lone_pr_land": (str, "train"),
                                         "release_delegation": (str, "none"),
@@ -1085,6 +1086,8 @@ def validate(profile, err, backends=BACKENDS, pack_dir=None, item=None, status_i
                                  ("stuck_after", 1), ("land_poll_interval", 1), ("land_timeout", 1), ("host_scan_interval", 1)):
                 if key in opts and opts[key] < minimum:
                     err("runtime.options." + key, "must be >= %d, got %d" % (minimum, opts[key]))
+            if isinstance(opts.get("wake_target"), str) and not opts["wake_target"].strip():  # a window name (#2239)
+                err("runtime.options.wake_target", "expected a window name, got an empty string")
             if rt["name"] == "session":  # tmux clamps an over-cap present limit at admission instead (#1053)
                 for key in ("builders", "reviewers"):
                     full = opts.get(key, RUNTIME_OPTIONS["session"][key][1])

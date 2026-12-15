@@ -3000,7 +3000,16 @@ coordinator is idle: `claude` or `codex` in the foreground and no output for
 `--idle` seconds (default 30), the path the Codex recipe uses; like the
 `mdstack send` nudge, it waits 0.3 s before `Enter`. When window 0 shows a
 blocking prompt it types nothing (#315) and queues a `dialog:` wake for window 0
-instead (liveness `ambiguous`, action `escalate`). A fatal API error over an
+instead (liveness `ambiguous`, action `escalate`). `--target` (default
+`runtime.options.wake_target`, unset meaning window 0) names another window,
+such as the [dispatcher](../specs/v8-front-desk-dispatcher.md#2-authority-boundary),
+to get the line instead (#2239). The window is looked up by name at each
+nudge; every idle, dialog, owner-quiet, draft and batching guard applies at
+that window, a `dialog:` wake names it, and window 0 gets no watcher nudge. A
+missing target types nothing and prints `crew: watch: wake target <name>
+missing; <n> wake(s) stay pending for it`; the records stay in
+`wake/queue.jsonl` and a `--persistent` watcher retries the batch each scan
+until the window exists, never falling back to window 0. A fatal API error over an
 idle composer is not a prompt, so a coordinator stopped by a gateway error
 still gets the wake line (#1346). `--no-nudge`
 turns this off, for a Claude Code coordinator whose exit wake works and
