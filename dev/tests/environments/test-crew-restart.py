@@ -49,6 +49,24 @@ class Restart(LivenessBase):
         self.assertIn(" --resume d3af8514-565a \"Read your brief at $CREW_BRIEF and follow it.\"", call[-1])
         self.assertTrue(call[-1].startswith('export GH_TOKEN="$(gh auth token --user "$CREW_IDENTITY")"; exec claude '))
 
+    def test_split_relaunch_keeps_the_front_desk_brief_and_inbox(self):  # #2242: a restart needs no transcript
+        r, [call] = self.coordinator()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        env = dict(call[i + 1].split("=", 1) for i, a in enumerate(call) if a == "-e")
+        self.assertEqual(env["CREW_BRIEF"], os.path.join(self.state, "render", "briefs", "coordinator.md"))
+        self.assertFalse({"CREW_ID", "CREW_INBOX", "CREW_STATUS"} & set(env), env)
+        with open(self.project) as f:
+            text = f.read()
+        with open(self.project, "w") as f:
+            f.write(text.replace('name = "tmux"', 'name = "tmux"\noptions = { wake_target = "dispatcher" }'))
+        os.remove(self.log)
+        r, [call] = self.coordinator()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        env = dict(call[i + 1].split("=", 1) for i, a in enumerate(call) if a == "-e")
+        self.assertEqual((env["CREW_BRIEF"], env["CREW_ID"], env["CREW_INBOX"], env["CREW_STATUS"]),
+                         (os.path.join(self.state, "render", "runtime", "coordinator-front-desk.md"), "ash",
+                          os.path.join(self.state, "inbox", "ash.jsonl"), os.path.join(self.state, "status", "ash.status")))
+
     def test_coordinator_relaunch_refusals(self):  # #1544
         self.set_pane(0, pid=str(os.getpid()))  # the caller's parent: it runs beneath window 0's pane
         r, calls = self.coordinator("--resume", "x")

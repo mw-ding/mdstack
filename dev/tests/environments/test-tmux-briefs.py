@@ -234,7 +234,7 @@ class CurrentBriefs(unittest.TestCase):
                 "before every post, label or other write", "read/report only",
                 "first record the request or decision on GitHub",
                 "full head SHA and round", "configured dispatcher through its durable inbox",
-                "$CREW_BIN send DISPATCHER decision", "resolve DISPATCHER from the live",
+                "$CREW_BIN lead handoff dispatcher decision URL", "replays a pending identical handoff under its id",
                 "Append `ack: <id>`", "An `ack:` proves receipt only",
                 "Dispatcher → front desk asks must link a signed GitHub record",
                 "evidence, consequence, recommended choice", "deadline/default",
@@ -382,6 +382,21 @@ class CurrentBriefs(unittest.TestCase):
                      "On refusal, read/report only: no post, label, handoff or worker dispatch",
                      "they never fall back to window 0", "lead ensure dispatcher"):
             self.assertIn(rule, text)
+
+    def test_split_briefs_name_one_channel_each_way(self):
+        """#2242 (M71 I1): the front desk hands decisions to the dispatcher lead kind mdstack up ensures in split mode,
+        the dispatcher's asks go to window 0's inbox only, and only the unsplit coordinator owns the owner-ask op."""
+        briefs = render()[0]
+        front = " ".join(briefs["coordinator-front-desk.md"].split())
+        dispatcher = " ".join(briefs["dispatcher-lead.md"].split())
+        self.assertIn("`$CREW_BIN lead handoff dispatcher decision URL '#<pr>' <head-sha>", front)
+        self.assertIn("`dispatcher-lead` (window 4, `runtime.options.wake_target = \"dispatcher\"`)", front)
+        self.assertIn("`$CREW_BIN send FRONTDESK ask URL '#<n>' [HEAD]", dispatcher)
+        self.assertIn("resending an ask it has not marked `done:` keeps its id", dispatcher)
+        self.assertIn("Owner asks: ask here AND on GitHub", briefs["coordinator.md"])
+        for text in (front, dispatcher):  # the split briefs never carry the unsplit owner-ask op
+            self.assertNotIn("crew:needs-md", text)
+        self.assertNotIn("Owner asks: ask here", dispatcher)
 
     def test_reviewer_lead_admits_through_schedule_decide(self):
         """#625 (S7): the reviewer lead's dispatcher asks `schedule decide`, not its own capacity check."""
