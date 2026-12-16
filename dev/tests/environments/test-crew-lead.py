@@ -949,7 +949,7 @@ class DispatcherLead(DispatcherBase):
 
 
 class SplitChannel(DispatcherBase):
-    """#2242 (M71 I1): the dispatcher -> front desk ask channel under wake_target = "dispatcher", on fakes. The
+    """#2242 (M71 I1): the dispatcher -> front desk ask channel under wake_target = "dispatcher-lead", on fakes. The
     dispatcher posts its ask on GitHub and enqueues only the reference in window 0's inbox; the front desk's `ack:` is
     receipt only; the owner's answer is recorded on the control item and handed back as a dispatcher inbox reference,
     which `lead reconcile` reads before action. Replays after a lost receipt or a restart of either session keep one
@@ -961,7 +961,7 @@ class SplitChannel(DispatcherBase):
         with open(self.project) as f:
             text = f.read()
         with open(self.project, "w") as f:
-            f.write(text.replace('name = "tmux"\n', 'name = "tmux"\noptions = { wake_target = "dispatcher" }\n', 1))
+            f.write(text.replace('name = "tmux"\n', 'name = "tmux"\noptions = { wake_target = "dispatcher-lead" }\n', 1))
         self.front_inbox = os.path.join(self.state, "inbox", "ash.jsonl")
         self.front_status = os.path.join(self.state, "status", "ash.status")
 
@@ -1026,7 +1026,7 @@ class SplitChannel(DispatcherBase):
         with open(self.project) as f:
             text = f.read()
         with open(self.project, "w") as f:
-            f.write(text.replace('options = { wake_target = "dispatcher" }\n', ""))
+            f.write(text.replace('options = { wake_target = "dispatcher-lead" }\n', ""))
         self.ask()
         self.assertNotIn("(pending id kept)", self.ask())  # no split: a repeat send is a new coordinator message
         self.assertEqual(len(self.lines(self.front_inbox)), 2)

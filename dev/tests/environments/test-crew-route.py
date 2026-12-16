@@ -1495,7 +1495,7 @@ class Route(SpawnBase):
         self.save()
         merged = self.event("pr-merged", id="poll-1", source="poll", reason="poll", consumer="builder")  # mdstack poll's shape
         self.queue(merged)
-        r = self.crew("watch", "--project", self.project, "--no-nudge", "--interval", ".01", "--backstop", "30")
+        r = self.crew("watch", "--project", self.project, "--wake-hold", "0", "--no-nudge", "--interval", ".01", "--backstop", "30")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(r.stdout.splitlines()[0], "poll: pr-merged")
         self.assertEqual(self.pending(), [dict(merged, consumer="coordinator", dependents=["#9"])])
@@ -1788,7 +1788,7 @@ class Route(SpawnBase):
             f.write("import json, os\np = %r\n"
                     "if os.path.exists(p):\n"
                     "    print('owner asks for status')\n" % os.path.join(self.state, "runs", "vera-12-r1-review.json"))
-        r = self.crew("watch", "--project", self.project, "--no-nudge", "--interval", ".01",
+        r = self.crew("watch", "--project", self.project, "--wake-hold", "0", "--no-nudge", "--interval", ".01",
                       "--source", shlex.join([sys.executable, source]), "--source-interval", "0", "--backstop", "2")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("vera-12-r1-review", self.names())

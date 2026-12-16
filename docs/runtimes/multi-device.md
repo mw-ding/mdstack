@@ -496,7 +496,7 @@ unchanged. Gaps use the [gap format](README.md#gap-declaration).
 
 ### Front desk and dispatcher split
 
-With `runtime.options.wake_target = "dispatcher"`
+With `runtime.options.wake_target = "dispatcher-lead"`
 ([tmux split](tmux.md#front-desk-and-dispatcher-split), M71, #2242), both
 sessions run on the primary: the front desk in window 0 and `dispatcher-lead`
 in window 4 of the crew session. Placement never puts either one on a role

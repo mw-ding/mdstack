@@ -74,6 +74,7 @@ OPTIONAL_IDENTITIES = [r["identity_key"].removeprefix("identities.") for r in RO
 # tmux role caps (runtime.options.<cap>): each capped role's default, and the caps that may be 0 to run no such role.
 ROLE_CAPS = {r["cap_key"].removeprefix("runtime.options."): (int, r["cap_default"]) for r in ROLE_REGISTRY.values() if "cap_default" in r}
 ZERO_CAPS = [r["cap_key"].removeprefix("runtime.options.") for r in ROLE_REGISTRY.values() if r.get("cap_min", 1) == 0]
+ZERO_OPTIONS = ["owner_quiet", "wake_hold"]  # tmux options where 0 turns a delay off (#2234, #2235)
 SENSITIVE_PATHS = [".github/workflows/**", "**/auth/**", "auth/**", "**/secrets/**", "secrets/**",
                    "**/permissions/**", "permissions/**", "**/access-control/**", "access-control/**",
                    "**/migrations/**", "migrations/**", "**/deletions/**", "deletions/**"]
@@ -129,9 +130,11 @@ BACKENDS = ["github"]
 RUNTIME_OPTIONS = {"grok-bot": {"max_active_milestones": (int, 1)},
                    "tmux": {"max_active_milestones": (int, 1), "session": (str, None), "session_backend": (str, "tmux"), **ROLE_CAPS,
                                         "tmux_server": (str, "default"), "present_builders": (int, None), "present_reviewers": (int, None),
-                                        "idle_builder_ttl": (int, 1800), "max_suites": (int, None), "max_load": ("number", None),
+                                        "idle_builder_ttl": (int, 1800), "owner_quiet": (int, 300), "max_suites": (int, None), "max_load": ("number", None),
                                         "load_high": ("number", 6.0), "load_low": ("number", 4.0), "error_high": (int, 3), "memory_high": (str, None),
                                         "schedule_interval": (int, 120), "schedule_ramp": (int, 2), "stuck_after": (int, 1800), "poll_interval": (int, 60), "host_scan_interval": (int, 15),
+                                        "wake_hold": (int, 60),  # watcher wake batching (#2235)
+                                        "wake_target": (str, None),  # watcher nudge window name; unset: window 0 (#2239)
                                         "land_poll_interval": (int, 60), "land_timeout": (int, 3600), "train_min": (int, 2), "train_window": (int, 600),
                                         "merge_grant": (str, "none"), "merge_grant_scope": ("list[str]", None), "lone_pr_land": (str, "train"),
                                         "release_delegation": (str, "none"),
@@ -141,8 +144,7 @@ RUNTIME_OPTIONS = {"grok-bot": {"max_active_milestones": (int, 1)},
                                         "confinement": (str, "off"), "sandbox_env": (str, ""), "notes": (dict, {}), "launch": (dict, None),
                                         "role_runtime": (dict, None),
                                         "slack_webhook_env": (str, None), "slack_digest_interval": (int, 3600),
-                                        "auto_upgrade": (str, "notify"),  # release detection and quiet-point upgrade (#2171)
-                                        "wake_target": (str, "coordinator")},  # dispatcher: the front desk / dispatcher split (#2242)
+                                        "auto_upgrade": (str, "notify")},  # release detection and quiet-point upgrade (#2171)
                    # Hosted or hand-started coordinator with native-subagent or CLI workers (docs/runtimes/session.md, #914).
                    "session": {"max_active_milestones": (int, 1), "session_backend": (str, "native"), "builders": (int, 5),
                                "reviewers": (int, 2), "researchers": (int, 0), "present_builders": (int, None),  # opt-in sweep (#1724)
@@ -1036,7 +1038,6 @@ def validate(profile, err, backends=BACKENDS, pack_dir=None, item=None, status_i
             check_choice(err, "runtime.options.isolation", opts.get("isolation"), ["worktree", "assigned-checkout"])
             check_choice(err, "runtime.options.lone_pr_land", opts.get("lone_pr_land"), ["train", "direct"])
             check_choice(err, "runtime.options.auto_upgrade", opts.get("auto_upgrade"), ["off", "notify", "apply"])
-            check_choice(err, "runtime.options.wake_target", opts.get("wake_target"), ["coordinator", "dispatcher"])
             if rt["name"] == "session" and opts.get("auto_upgrade") == "apply":  # its upgrade restarts the coordinator
                 err("runtime.options.auto_upgrade", '"apply" is tmux only; a session upgrade needs a coordinator restart')
             check_choices(err, "runtime.options.merge_grant_scope", opts.get("merge_grant_scope", []), MERGE_GRANT_SCOPES)
@@ -1078,15 +1079,17 @@ def validate(profile, err, backends=BACKENDS, pack_dir=None, item=None, status_i
                     err("runtime.options.launch.resume", "expected fresh, ask or a session id ([A-Za-z0-9._:-])")
                 if rt["name"] == "tmux" and launch.get("coordinator") == "none" and launch.get("roles", "tmux") == "tmux":
                     err("runtime.options.launch.roles", "roles = tmux needs coordinator = tmux (role windows join its session)")
-            if opts.get("wake_target") == "dispatcher" and opts.get("launch", {}).get("roles", "tmux") != "tmux":
-                err("runtime.options.wake_target", "dispatcher needs launch.roles = tmux (the dispatcher lead is a role window)")
+            if opts.get("wake_target") == "dispatcher-lead" and opts.get("launch", {}).get("roles", "tmux") != "tmux":
+                err("runtime.options.wake_target", "dispatcher-lead needs launch.roles = tmux (the dispatcher lead is a role window)")
             for key, minimum in (("present_builders", 1), ("present_reviewers", 1), *((k, 0) for k in ZERO_CAPS),
                                  ("max_active_milestones", 1), ("train_min", 2), ("train_window", 1),
-                                 ("max_suites", 1), ("idle_builder_ttl", 0), ("slack_digest_interval", 1),
+                                 ("max_suites", 1), ("idle_builder_ttl", 0), *((k, 0) for k in ZERO_OPTIONS), ("slack_digest_interval", 1),
                                  ("error_high", 1), ("schedule_interval", 1), ("schedule_ramp", 1),
                                  ("stuck_after", 1), ("land_poll_interval", 1), ("land_timeout", 1), ("host_scan_interval", 1)):
                 if key in opts and opts[key] < minimum:
                     err("runtime.options." + key, "must be >= %d, got %d" % (minimum, opts[key]))
+            if isinstance(opts.get("wake_target"), str) and not opts["wake_target"].strip():  # a window name (#2239)
+                err("runtime.options.wake_target", "expected a window name, got an empty string")
             if rt["name"] == "session":  # tmux clamps an over-cap present limit at admission instead (#1053)
                 for key in ("builders", "reviewers"):
                     full = opts.get(key, RUNTIME_OPTIONS["session"][key][1])
@@ -1311,7 +1314,7 @@ def cross_check(profile, err):
         err("backends.review.capabilities.post-verdict", "reviewer gh_user equals builder gh_user; "
             "a single-identity profile must declare emulated (<how>) (#111)")
     for key, value in profile["runtime"].get("options", {}).items():
-        if type(value) is int and value < (0 if key in ZERO_CAPS else 1):  # researchers = 0: no researcher (#926)
+        if type(value) is int and value < (0 if key in ZERO_CAPS + ZERO_OPTIONS else 1):  # researchers = 0 (#926)
             err("runtime.options." + key, "must be >= 1, got %d" % value)
     if profile["runtime"].get("options", {}).get("researchers") == 0 and profile.get("triage", {}).get("enabled"):
         err("runtime.options.researchers", "0 runs no researcher, but triage.enabled = true needs one for its sweep; "

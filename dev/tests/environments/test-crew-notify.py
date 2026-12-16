@@ -188,7 +188,7 @@ class Notify(Base):
         self.away["started"] = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=70)).isoformat()
         self.comments = [comment(self.away, "away", "entry1")]
         self.update_comments()
-        args = ("watch", "--project", self.project, "--no-nudge", "--interval", "0.01", "--backstop", "0.01")
+        args = ("watch", "--project", self.project, "--wake-hold", "0", "--no-nudge", "--interval", "0.01", "--backstop", "0.01")
         first = self.crew(*args)
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
         self.assertIn("notify-digest: away digest due", first.stdout)
@@ -203,9 +203,11 @@ class Notify(Base):
         with contextlib.redirect_stdout(self.output), contextlib.redirect_stderr(self.output):
             self.assertEqual(cli._shared.crew_render.main(["--project", self.project, "--out", str(out)]), 0)
         brief = (out / "runtime/coordinator.md").read_text()
-        self.assertIn("gh issue edit <n> --add-label crew:needs-md", brief)
+        ask = (out / "runtime/coordinator-ask.md").read_text()  # the owner-ask procedure, read on demand (#2233)
+        self.assertIn("$CREW_STATE/render/runtime/coordinator-ask.md", brief)
+        self.assertIn("gh issue edit <n> --add-label crew:needs-md", ask)
         self.assertIn("binding's Slack section", brief)
-        self.assertNotIn(self.webhook, brief)
+        self.assertNotIn(self.webhook, brief + ask)
 
     def test_ambiguous_timeout_never_resends(self):
         with patch.object(notify.urllib.request.OpenerDirector, "open", side_effect=socket.timeout(self.webhook)):

@@ -2,7 +2,7 @@
 submit confirmed (earlier nudges stacked in the composer cleared, `Enter` retried, exit 4 when it never submits; no
 key at all into a window showing a dialog, #315). An unsubmitted nudge's id goes to inbox/<window>.undelivered.
 The window lookup and inbox append share the queue lock with route's synthesizer check and reap.
-In the front desk / dispatcher split (wake_target = "dispatcher", #2242) a send to window 0 whose kind, refs and
+In the front desk / dispatcher split (wake_target = "dispatcher-lead", #2242) a send to window 0 whose kind, refs and
 envelope match a message window 0 has not marked `done:` keeps that id and only re-nudges: a replayed dispatcher ask is
 never a second owner ask. Solo findings/CI/merge-up refs are never delivered to builder windows. An `unblocked` to the coordinator that matches an
 earlier `blocked` message's refs is recorded in its inbox without a nudge (#578). A run on a role host gets the message

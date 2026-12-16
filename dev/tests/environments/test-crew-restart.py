@@ -58,7 +58,7 @@ class Restart(LivenessBase):
         with open(self.project) as f:
             text = f.read()
         with open(self.project, "w") as f:
-            f.write(text.replace('name = "tmux"', 'name = "tmux"\noptions = { wake_target = "dispatcher" }'))
+            f.write(text.replace('name = "tmux"', 'name = "tmux"\noptions = { wake_target = "dispatcher-lead" }'))
         os.remove(self.log)
         r, [call] = self.coordinator()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

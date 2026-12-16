@@ -212,17 +212,35 @@ class Patterns(unittest.TestCase):
 class CurrentBriefs(unittest.TestCase):
     """The real tmux briefs rendered from profiles/tmux.toml pass every rule."""
 
+    def test_owner_first_ordering_and_single_urgent_list(self):
+        briefs, _ = render()
+        text = briefs["coordinator.md"]
+        self.assertLess(text.index("Owner first:"), text.index("On every wake (watcher, owner, start)"))
+        self.assertLess(text.index("Acknowledge first;"), text.index("delegate an owner task"))
+        coordinator = text + briefs["coordinator-ask.md"] + briefs["coordinator-upgrade.md"]
+        for urgent in ("Main red:", "Dialog:", "Quota:", "Ask deadline:"):
+            self.assertEqual(coordinator.count("- " + urgent), 1, urgent)
+        self.assertEqual(coordinator.count("urgent classes"), 1)
+        normalized = " ".join(text.split())
+        for rule in ("Only these urgent classes go first, and never past idle/busy, dialog, draft-input, "
+                     "ownership or pause guards",
+                     "a PR's red CI is ordinary", "informational recovery is ordinary",
+                     "at its recorded deadline (`reason=ask`)"):
+            self.assertIn(rule, normalized)
+
     def test_rendered_briefs_pass(self):
         briefs, grant = render()
-        self.assertEqual(sorted(briefs), ["builder-fix.md", "builder-lead.md", "builder.md", "coordinator-front-desk.md",
-                                         "coordinator-upgrade.md", "coordinator.md", "dispatcher-lead.md",
+        self.assertEqual(sorted(briefs), ["builder-fix.md", "builder-lead.md", "builder.md", "coordinator-ask.md",
+                                         "coordinator-front-desk.md", "coordinator-upgrade.md", "coordinator.md",
+                                         "dispatcher-lead.md",
                                          "researcher-triage.md", "researcher.md",
                                          "reviewer-lead.md", "reviewer.md", "solo.md", "synthesizer-land.md",
                                          "synthesizer-lead.md", "synthesizer.md"])
         companions = {"builder.md": "builder-fix.md", "researcher.md": "researcher-triage.md",
-                      "synthesizer.md": "synthesizer-land.md", "coordinator.md": "coordinator-upgrade.md"}
-        problems = [p for n, t in briefs.items() if n not in companions.values()
-                    for p in lint(n, t + briefs.get(companions.get(n), ""), grant)]
+                      "synthesizer.md": "synthesizer-land.md", "coordinator.md": "coordinator-upgrade.md coordinator-ask.md"}
+        procedures = {c for v in companions.values() for c in v.split()}
+        problems = [p for n, t in briefs.items() if n not in procedures
+                    for p in lint(n, t + "".join(briefs[c] for c in companions.get(n, "").split()), grant)]
         self.assertEqual(problems, [])
 
     def test_front_desk_authority_and_durable_dispatcher_channel(self):  # #2241
@@ -390,10 +408,10 @@ class CurrentBriefs(unittest.TestCase):
         front = " ".join(briefs["coordinator-front-desk.md"].split())
         dispatcher = " ".join(briefs["dispatcher-lead.md"].split())
         self.assertIn("`$CREW_BIN lead handoff dispatcher decision URL '#<pr>' <head-sha>", front)
-        self.assertIn("`dispatcher-lead` (window 4, `runtime.options.wake_target = \"dispatcher\"`)", front)
+        self.assertIn("`dispatcher-lead` (window 4, `runtime.options.wake_target = \"dispatcher-lead\"`)", front)
         self.assertIn("`$CREW_BIN send FRONTDESK ask URL '#<n>' [HEAD]", dispatcher)
         self.assertIn("resending an ask it has not marked `done:` keeps its id", dispatcher)
-        self.assertIn("Owner asks: ask here AND on GitHub", briefs["coordinator.md"])
+        self.assertIn("Owner asks: ask here AND on GitHub", briefs["coordinator-ask.md"])
         for text in (front, dispatcher):  # the split briefs never carry the unsplit owner-ask op
             self.assertNotIn("crew:needs-md", text)
         self.assertNotIn("Owner asks: ask here", dispatcher)
@@ -420,6 +438,13 @@ class CurrentBriefs(unittest.TestCase):
             self.assertNotIn(gone, text)
         for other in ("builder", "reviewer", "ben", "vera"):
             self.assertNotIn(other, rule.lower())
+
+    def test_coordinator_stamps_owner_turns(self):
+        """#2234: an owner turn stamps wake/owner.ts first, and only an owner turn; the watcher stays detached."""
+        text = " ".join(render()[0]["coordinator.md"].split())
+        for want in ('Owner turn: first `date +%s >"$CREW_STATE/wake/owner.ts"`.',
+                     "start one detached, not via `&`, `nohup` or `disown`"):
+            self.assertIn(want, text)
 
     def test_coordinator_hands_deep_dives_to_researcher(self):
         """#584: an owner deep dive goes to Riley through an issue; the coordinator never researches inline."""

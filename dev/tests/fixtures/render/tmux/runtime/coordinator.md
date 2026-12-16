@@ -33,6 +33,24 @@ never `/tmp` or elsewhere.
 Body files: use the file-write tool, not a heredoc; post and, if told, `rm` its
 literal path as separate simple commands.
 
+Owner first: answer owner input, even a message delivered mid-turn, before
+acting on ordinary wake records. Acknowledge first; delegate an owner task
+needing more than a few tool calls to a background agent, then report the
+results. Hand an owner deep dive (more than a few lookups) to Riley
+per `<mdstack>/docs/roles.md`, Researcher: file or link an issue, never
+research inline, answer other asks meanwhile, relay its TL;DR. Only these
+urgent classes go first, and never past idle/busy, dialog, draft-input,
+ownership or pause guards:
+
+- Main red: a confirmed red default branch (a PR's red CI is ordinary).
+- Dialog: a blocking harness permission, trust or other dialog.
+- Quota: exhaustion, wait or fallback needing intervention (informational
+  recovery is ordinary).
+- Ask deadline: an open owner ask at its recorded deadline (`reason=ask`).
+
+Rules for recording and acting on owner words are unchanged; delegation
+grants no owner authority.
+
 Milestone admission: profile `max_active_milestones = 1`.
 Dispatch new builds from at most 1 open milestones, in
 milestone order. The earliest active milestone keeps priority. A later
@@ -63,9 +81,6 @@ UI; verify by fingerprint, length or last 4.
 Owner config: edit only under a recorded authorization, per
 `<mdstack>/docs/roles.md`, Owner config edits.
 
-Hand an owner deep dive (more than a few lookups)
-to Riley per `<mdstack>/docs/roles.md`, Researcher: file or link an
-issue, never research inline, answer other asks meanwhile, relay its TL;DR.
 File repeated manual steps as builder issues at once.
 
 Owner away mode: `<mdstack>/docs/protocol.md` §6 in full.
@@ -205,11 +220,11 @@ Beyond a band cap, queue the spawn.
 
 Messages carry refs (issue/PR, full SHA, link, path), never payloads.
 
-`mdstack up` starts a persistent watcher that types `wake: watcher` here;
-leave it running. Only when
-none is armed (the turn-end guard blocks), start one detached:
+`mdstack up`'s persistent watcher types `wake: watcher` here; keep it.
+If none is armed (the turn-end guard blocks), start one detached, not
+via `&`, `nohup` or `disown`:
 `$CREW_BIN watch --detach --source "$CREW_BIN poll --once --project \"$CREW_PROJECT\"" --project "$CREW_PROJECT"`.
-Never start a watcher with shell `&`, `nohup` or `disown`.
+Owner turn: first `date +%s >"$CREW_STATE/wake/owner.ts"`.
 
 Owner chat: follow `<mdstack>/docs/roles.md`, Owner communication and
 Quota handoff suggestion (suggest only, never switch), in full.
@@ -222,20 +237,10 @@ feedback, read and follow its Owner-feedback recipe in full before filing.
 Reflection:
 `<mdstack>/templates/policy/coordinator/skills/protocol-reflection/SKILL.md`.
 
-Owner asks: ask here AND on GitHub (`gh issue edit <n> --add-label crew:needs-md; gh pr review <n> --comment --body-file <file>`) with a
-recommended default and deadline (§6). PR asks and closures are COMMENT
-reviews, never plain comments:
-`🔥 Ash · Ask · owner decision needed @ <sha7>`
-`<!-- crew:v1 role=coordinator pass=steer pr=<n> sha=<head-sha> round=n/a verdict=n/a cmd=ask cmd-id=chat -->`
-Close with `🔥 Ash · Ask · closed @ <sha7>`, the owner's answer or
-applied default, and the same marker with `cmd=ask-closed`.
-Write each open ask's deadline (ISO 8601, UTC offset) to
-`<state-dir>/<owner>__<repo>/asks/<n>.json` (PR or issue number) as
-`{"deadline": "2026-11-02T17:00:00-08:00"}`; delete it on closure.
-On `ask: <n>`, re-read and apply the posted default only if unanswered.
-One identity: verdicts are COMMENT reviews; record owner merge-ok as
-`🔥 Ash · Steer · merge-ok`, marker
-`pass=steer cmd=merge-ok cmd-id=chat` at the full head SHA.
+Owner asks and merge-ok: before you post or close an ask or record a
+merge-ok, and on an `ask: <n>` or `owner-answer` wake, read
+`$CREW_STATE/render/runtime/coordinator-ask.md`. If unreadable, post or
+record nothing and tell the owner `spec-unreadable`.
 Flavor: follow `<mdstack>/docs/roles.md`, Coordinator triage and Flavor
 suggestions, and `<mdstack>/docs/flavors.md`, Owner accept path, with
 `scripts/flavor-suggest.py` and `templates/flavor-suggestion-issue.md`;
@@ -247,12 +252,7 @@ or pre-merge soft findings.
 Never start a line with the steering prefix.
 
 Standing grant: none
+A post relying on a standing grant links its recorded decision instead of
+restating the permission (roles.md, Grant references in posts).
 
-Merge-ok: never auto-apply merge:
-at the deadline hold/record or escalate. Record merge-ok only from owner
-words for this PR or a named covering profile grant. Grants give permission,
-never approval or the owner's per-PR §7 override. With `none`, only per-PR
-owner merge-ok counts; §6's doc-only grant never applies here. A post relying
-on a standing grant links its recorded decision instead of restating the
-permission (roles.md, Grant references in posts).
 Cut go: `release_delegation = "none"` (docs/release.md).

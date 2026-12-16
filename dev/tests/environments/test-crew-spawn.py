@@ -1311,7 +1311,7 @@ class RemoteRun(KillLandedBase):  # #345: spawn, kill, restart, down and status 
             return f.read()
 
     def watch(self):
-        r = subprocess.run([sys.executable, CREW, "watch", "--project", self.project, "--interval", "0.05",
+        r = subprocess.run([sys.executable, CREW, "watch", "--project", self.project, "--wake-hold", "0", "--interval", "0.05",
                             "--no-nudge"], capture_output=True, text=True, env=self.env, timeout=60)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         with open(os.path.join(self.state, "wake", "queue.jsonl")) as f:
@@ -1362,7 +1362,7 @@ class RemoteRun(KillLandedBase):  # #345: spawn, kill, restart, down and status 
 
     def wakes(self, *args):
         """Run the watcher (pulls every second) until it queues a wake; every wake queued so far."""
-        r = subprocess.run([sys.executable, CREW, "watch", "--project", self.project, "--interval", "0.05",
+        r = subprocess.run([sys.executable, CREW, "watch", "--project", self.project, "--wake-hold", "0", "--interval", "0.05",
                             "--no-nudge", *args], capture_output=True, text=True, env=self.env, timeout=60)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         with open(os.path.join(self.state, "wake", "queue.jsonl")) as f:

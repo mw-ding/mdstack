@@ -311,6 +311,40 @@ class Render(unittest.TestCase):
 class TmuxBriefs(unittest.TestCase):
     """The real tmux briefs (templates/runtimes/tmux/) render from profiles/tmux.toml to the golden files (#137)."""
 
+    def test_owner_first_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(cr.main(["--project", example_profile(tmp), "--out", tmp]), 0)
+            with open(os.path.join(tmp, "runtime", "coordinator.md"), encoding="utf-8") as f:
+                text = " ".join(f.read().split())
+            for rule in ("Owner first: answer owner input, even a message delivered mid-turn, before acting on "
+                         "ordinary wake records.",
+                         "Acknowledge first; delegate an owner task needing more than a few tool calls to a "
+                         "background agent, then report the results.",
+                         "Hand an owner deep dive (more than a few lookups) to Riley",
+                         "Only these urgent classes go first, and never past idle/busy, dialog, draft-input, "
+                         "ownership or pause guards:",
+                         "Rules for recording and acting on owner words are unchanged; delegation grants no "
+                         "owner authority."):
+                self.assertIn(rule, text)
+
+    def test_owner_ask_procedure_is_on_demand(self):  # #2233: room for the owner-first rule
+        with tempfile.TemporaryDirectory() as tmp:
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(cr.main(["--project", example_profile(tmp), "--out", tmp]), 0)
+            got = tree(os.path.join(tmp, "runtime"))
+        entry, procedure = " ".join(got["coordinator.md"].split()), " ".join(got["coordinator-ask.md"].split())
+        self.assertIn("before you post or close an ask or record a merge-ok, and on an `ask: <n>` or "
+                      "`owner-answer` wake, read `$CREW_STATE/render/runtime/coordinator-ask.md`. If unreadable, "
+                      "post or record nothing and tell the owner `spec-unreadable`.", entry)
+        self.assertNotRegex(got["coordinator-ask.md"], r"<(?:op:|include:|strategy:|flavor-)")
+        for moved in ("owner decision needed @ <sha7>", "cmd=ask-closed", "asks/<n>.json",
+                      "re-read and apply the posted default only if unanswered", "cmd=merge-ok cmd-id=chat",
+                      "Merge-ok: never auto-apply merge"):
+            with self.subTest(moved=moved):
+                self.assertNotIn(moved, entry)
+                self.assertIn(moved, procedure)
+
     def test_triggered_procedures_are_rendered_and_reachable(self):
         with tempfile.TemporaryDirectory() as tmp:
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -564,7 +598,7 @@ class TmuxBriefs(unittest.TestCase):
         got = tree(os.path.join(tmp, "out"))
         self.assertEqual(sorted(got), sorted(["runtime/%s.md" % r for r in cr.ROLES] +
                                             ["runtime/builder-fix.md", "runtime/researcher-triage.md",
-                                             "runtime/coordinator-front-desk.md", "runtime/coordinator-upgrade.md", "runtime/synthesizer-land.md", "runtime/builder-lead.md", "runtime/reviewer-lead.md", "runtime/solo.md",
+                                             "runtime/coordinator-front-desk.md", "runtime/coordinator-upgrade.md", "runtime/coordinator-ask.md", "runtime/synthesizer-land.md", "runtime/builder-lead.md", "runtime/reviewer-lead.md", "runtime/solo.md",
                                              "runtime/synthesizer-lead.md", "runtime/dispatcher-lead.md"]))
         self.assertEqual(sorted(got), sorted(expected))
         for rel, text in expected.items():
@@ -886,7 +920,7 @@ class TmuxBriefs(unittest.TestCase):
         self.assertIn("`$CREW_BIN land-lock acquire", synth)
         for rel, brief in got.items():
             if rel in ("runtime/builder-fix.md", "runtime/researcher-triage.md", "runtime/synthesizer-land.md",
-                       "runtime/coordinator-upgrade.md"):
+                       "runtime/coordinator-upgrade.md", "runtime/coordinator-ask.md"):
                 entry = rel.split("/")[1].split("-")[0]
                 brief += got["runtime/" + entry + ".md"]
             with self.subTest(brief=rel):
@@ -1521,7 +1555,8 @@ class PackOverlay(unittest.TestCase):
         self.assertEqual(got["runtime/reviewer.md"], before["runtime/reviewer.md"] + section("reviewer"))
         self.assertEqual({rel for rel in got if got[rel] != before[rel]},
                          set(got) - {"runtime/solo.md", "runtime/builder-fix.md", "runtime/researcher-triage.md",
-                                 "runtime/synthesizer-land.md", "runtime/coordinator-upgrade.md"})
+                                     "runtime/synthesizer-land.md", "runtime/coordinator-upgrade.md",
+                                     "runtime/coordinator-ask.md"})
         budget = os.path.join(self.tmp, "budget")
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(cr.main(["--project", tmux, "--out", budget], normalize_paths=True), 0)
@@ -1656,7 +1691,7 @@ class RoleRuntime(unittest.TestCase):
         _, _, upstream = self.render()
         code, out, got = self.render('{ coordinator = "session" }')
         self.assertEqual(code, 0, out)
-        self.assertEqual(sorted(got), sorted(set(upstream) - {"runtime/coordinator-upgrade.md"}))  # a tmux companion
+        self.assertEqual(sorted(got), sorted(set(upstream) - {"runtime/coordinator-upgrade.md", "runtime/coordinator-ask.md"}))  # tmux companions
         self.assertEqual({rel for rel in got if got[rel] != upstream[rel]}, {"runtime/coordinator.md"})
         self.assertTrue(got["runtime/coordinator.md"].startswith("# Coordinator brief: <owner>/<repo> (session)\n"))
         self.assertIn("Concurrency caps: builder runs `5`, reviewer passes", got["runtime/coordinator.md"])
@@ -1939,7 +1974,7 @@ class SecretRetrieval(unittest.TestCase):
     def test_rule_in_coordinators_and_no_secret_print(self):
         with tempfile.TemporaryDirectory() as tmp:
             for runtime, got in self.renders(tmp):
-                coordinators = sorted(rel for rel in got if rel.startswith("coordinator") and rel not in ("coordinator-wiring.md", "coordinator-upgrade.md"))
+                coordinators = sorted(rel for rel in got if rel.startswith("coordinator") and rel not in ("coordinator-wiring.md", "coordinator-upgrade.md", "coordinator-ask.md"))
                 self.assertTrue(coordinators, runtime)
                 for rel, text in got.items():
                     flat = " ".join(text.split())
@@ -1973,7 +2008,7 @@ class OwnerConfigAuthorization(unittest.TestCase):
     def test_rule_in_every_coordinator_brief(self):
         with tempfile.TemporaryDirectory() as tmp:
             for runtime, got in SecretRetrieval().renders(tmp):
-                coordinators = sorted(rel for rel in got if rel.startswith("coordinator") and rel not in ("coordinator-wiring.md", "coordinator-upgrade.md"))
+                coordinators = sorted(rel for rel in got if rel.startswith("coordinator") and rel not in ("coordinator-wiring.md", "coordinator-upgrade.md", "coordinator-ask.md"))
                 self.assertTrue(coordinators, runtime)
                 for rel in coordinators:
                     flat = " ".join(got[rel].split())

@@ -64,7 +64,7 @@ as authority. Front desk → dispatcher: first record the request or decision
 on GitHub, then send its URL, item/PR, full head SHA and round where applicable
 to the configured dispatcher through its durable inbox. For a PR decision use
 `$CREW_BIN lead handoff dispatcher decision URL '#<pr>' <head-sha> --project "$CREW_PROJECT"`;
-it reaches `dispatcher-lead` (window 4, `runtime.options.wake_target = "dispatcher"`)
+it reaches `dispatcher-lead` (window 4, `runtime.options.wake_target = "dispatcher-lead"`)
 and replays a pending identical handoff under its id, never a second one.
 Other request/result handoffs also carry only durable references.
 Use the dispatcher channel installed by the split runtime, not a pool-lead handoff. If that

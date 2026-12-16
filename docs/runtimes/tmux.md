@@ -801,9 +801,10 @@ the dispatcher appends `done:` only once matching GitHub output exists.
 
 ### Front desk and dispatcher split
 
-`runtime.options.wake_target = "dispatcher"` turns the split on (M71, #2242;
-[spec](../specs/v8-front-desk-dispatcher.md)). The default,
-`"coordinator"`, keeps one coordinator in window 0 exactly as before. Both
+`runtime.options.wake_target = "dispatcher-lead"` turns the split on
+(M71, #2242; [spec](../specs/v8-front-desk-dispatcher.md)): the watcher nudges the
+dispatcher lead's window ([mdstack watch](#mdstack-watch), #2239). Leaving
+`wake_target` unset keeps one coordinator in window 0 exactly as before. Both
 setups render the same briefs; `coordinator-front-desk.md` and
 `dispatcher-lead.md` carry the coordinator's core memory.
 
@@ -811,7 +812,7 @@ setups render the same briefs; `coordinator-front-desk.md` and
 |---|---|---|
 | Window 0 | `coordinator.md`: owner chat and every wake | `coordinator-front-desk.md`: owner chat only, with `CREW_ID`, `CREW_INBOX` (`inbox/<window 0>.jsonl`) and `CREW_STATUS` (`status/<window 0>.status`) for its durable channel; `mdstack restart ash` relaunches it with the same brief and channel |
 | Dispatcher | none | `dispatcher-lead` in window 4, ensured by `mdstack up` beside the pool leads, under the coordinator's login |
-| Watcher wakes | window 0 | the dispatcher, urgent classes included; never window 0 ([W1](../specs/v8-front-desk-dispatcher.md#w1-watcher-target-2239)) |
+| Watcher wakes | window 0 | `dispatcher-lead`, urgent classes included; never window 0. A missing dispatcher keeps them pending ([mdstack watch](#mdstack-watch)) |
 | Bootstrap | coordinator skill and launch line name `coordinator.md` | they name `coordinator-front-desk.md`; the self-test also needs both split briefs, and the `mdstack up` step says the split is on |
 
 `mdstack up` refuses the split before window 0 starts when either split brief
@@ -1338,6 +1339,15 @@ any mode; it posts an owner ask (owner profile: ask before Breaking).
 reload. On `upgrade-done` it records `from` and `to` on the control item;
 on `upgrade-failed` it escalates once to the owner with the record's
 `problem` and `log`.
+
+The owner-ask and merge-ok recording rules are a second on-demand
+procedure, `$CREW_STATE/render/runtime/coordinator-ask.md`
+(`templates/runtimes/tmux/coordinator-ask.md`, #2233). The entry brief names
+its triggers: before posting or closing an owner ask or recording a merge-ok,
+and on an `ask: <n>` or `owner-answer` wake. If it is unreadable, the
+coordinator posts or records nothing and tells the owner `spec-unreadable`.
+This keeps room in the entry brief for the
+[owner-first policy](../../templates/policy/coordinator/owner-first.md).
 
 `--detach` re-runs the
 upgrade in a new session, logging to `upgrade.log` under the state root,
@@ -2869,7 +2879,7 @@ or an owner decision record.
 ### mdstack watch
 
 ```sh
-cli/mdstack watch [--project <config.toml>] [--stale <s>] [--idle-stall <s>] [--backstop <s>] [--source <command>]... [--source-timeout <s>] [--source-failures <n>] [--no-nudge] [--persistent [--renudge <s>]] [--detach]
+cli/mdstack watch [--project <config.toml>] [--stale <s>] [--idle-stall <s>] [--backstop <s>] [--source <command>]... [--source-timeout <s>] [--source-failures <n>] [--no-nudge] [--wake-hold <s>] [--persistent [--renudge <s>]] [--detach]
 ```
 
 The zero-token watcher of [Q1](#q1-wake) (#135). `mdstack up` (and
@@ -3017,7 +3027,15 @@ nor the watch state (#591, #399). Under that lock it writes its PID to
 It appends each wake to `wake/queue.jsonl` as one JSON line (under
 `wake/queue.lock`), saves `wake/watch-state.json` after every scan, and runs
 `mdstack route`. If the new records were all mechanical it keeps scanning.
-Otherwise it prints one
+Otherwise it holds the retained records as one batch for `--wake-hold` seconds
+(default `runtime.options.wake_hold`, 60; `0` delivers at once) from the
+batch's first record, so a burst drains in one coordinator turn (#2235). Later
+records join the batch without moving its start, the start is kept in
+`wake/watch-state.json` across a restart, and a queue drained meanwhile
+consumes it. An urgent record ([urgent classes](../specs/v8-owner-first-replies.md#urgent-classes):
+a `main red` status line, `dialog`, `quota`, `ask`) delivers the batch at once;
+it bypasses only the hold, never the idle, dialog or other guards. While a
+batch is held the backstop and `--renudge` wait for it. Then it prints one
 reason line (`stale: ben-7 dead, silent 1200s, restart`) and exits 0, which
 re-invokes the coordinator. A `--persistent` watcher instead nudges and keeps
 scanning, restarting its backstop timer as a re-armed watcher would; while
@@ -3031,7 +3049,16 @@ coordinator is idle: `claude` or `codex` in the foreground and no output for
 `--idle` seconds (default 30), the path the Codex recipe uses; like the
 `mdstack send` nudge, it waits 0.3 s before `Enter`. When window 0 shows a
 blocking prompt it types nothing (#315) and queues a `dialog:` wake for window 0
-instead (liveness `ambiguous`, action `escalate`). A fatal API error over an
+instead (liveness `ambiguous`, action `escalate`). `--target` (default
+`runtime.options.wake_target`, unset meaning window 0) names another window,
+such as the [dispatcher](../specs/v8-front-desk-dispatcher.md#2-authority-boundary),
+to get the line instead (#2239). The window is looked up by name at each
+nudge; every idle, dialog, owner-quiet, draft and batching guard applies at
+that window, a `dialog:` wake names it, and window 0 gets no watcher nudge. A
+missing target types nothing and prints `crew: watch: wake target <name>
+missing; <n> wake(s) stay pending for it`; the records stay in
+`wake/queue.jsonl` and a `--persistent` watcher retries the batch each scan
+until the window exists, never falling back to window 0. A fatal API error over an
 idle composer is not a prompt, so a coordinator stopped by a gateway error
 still gets the wake line (#1346). `--no-nudge`
 turns this off, for a Claude Code coordinator whose exit wake works and

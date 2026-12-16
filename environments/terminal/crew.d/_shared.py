@@ -107,8 +107,8 @@ def brief_src(state, role):
 
 
 def split(values):
-    """Whether the profile runs the front desk / dispatcher split: wake_target = "dispatcher" (#2242)."""
-    return values.get("runtime.options.wake_target") == "dispatcher"
+    """Whether the profile runs the front desk / dispatcher split: wake_target names the dispatcher lead's window, `dispatcher-lead` (#2239, #2242)."""
+    return values.get("runtime.options.wake_target") == "dispatcher-lead"
 
 
 def window0_brief(values, state):

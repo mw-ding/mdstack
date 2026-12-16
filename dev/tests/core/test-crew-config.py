@@ -83,6 +83,50 @@ class IdleBuilderProfile(unittest.TestCase):
             self.assertEqual(validate(VALID.replace("builders = 3", "idle_builder_ttl = " + ttl))[0], 1)
 
 
+class WakeTargetProfile(unittest.TestCase):  # #2239 W1 AC1
+    def test_wake_target_is_unset_by_default_and_a_window_name(self):
+        code, lines = resolve(VALID)
+        self.assertEqual(code, 0, lines)
+        self.assertFalse([ln for ln in lines if ln.startswith("runtime.options.wake_target = ") and "None" not in ln
+                          and "null" not in ln], lines)  # unset: window 0, today's coordinator target
+        code, lines = resolve(VALID.replace("builders = 3", 'wake_target = "dispatcher"'))
+        self.assertEqual(code, 0, lines)
+        self.assertTrue([ln for ln in lines if ln.startswith("runtime.options.wake_target = ") and "dispatcher" in ln], lines)
+        self.assertEqual(validate(VALID.replace("builders = 3", 'wake_target = "dispatcher"'))[0], 0)
+        for bad in ('""', '"  "', "0", "true"):
+            self.assertEqual(validate(VALID.replace("builders = 3", "wake_target = " + bad))[0], 1, bad)
+
+
+class WakeHoldProfile(unittest.TestCase):  # #2235 W1 AC1
+    def test_wake_hold_defaults_to_60_and_is_a_nonnegative_integer(self):
+        code, lines = resolve(VALID)
+        self.assertEqual(code, 0, lines)
+        self.assertTrue([ln for ln in lines if ln.startswith("runtime.options.wake_hold = 60")], lines)
+        code, lines = resolve(VALID.replace("builders = 3", "wake_hold = 0"))  # 0 turns the hold off
+        self.assertEqual(code, 0, lines)
+        self.assertTrue([ln for ln in lines if ln.startswith("runtime.options.wake_hold = 0")], lines)
+        for hold in (0, 1, 60, 600):
+            self.assertEqual(validate(VALID.replace("builders = 3", "wake_hold = %d" % hold))[0], 0)
+        for hold in ("-1", '"60"', "true", "1.5"):
+            self.assertEqual(validate(VALID.replace("builders = 3", "wake_hold = " + hold))[0], 1, hold)
+
+
+class OwnerQuietProfile(unittest.TestCase):
+    def test_owner_quiet_is_a_nonnegative_integer_defaulting_to_300(self):  # #2234 Q1 AC1: owner-quiet option scenario
+        code, lines = resolve(VALID)
+        self.assertEqual(code, 0, lines)
+        self.assertIn("runtime.options.owner_quiet = 300  # core", lines)
+        for seconds in (0, 1, 300, 3600):  # 0 disables the delay, through validate and the resolved profile
+            self.assertEqual(validate(VALID.replace("builders = 3", "owner_quiet = %d" % seconds))[0], 0)
+            code, lines = resolve(VALID.replace("builders = 3", "owner_quiet = %d" % seconds))
+            self.assertEqual(code, 0, lines)
+            self.assertIn("runtime.options.owner_quiet = %d  # project" % seconds, lines)
+        for bad, why in (("-1", "must be >= 0, got -1"), ('"30"', "expected integer, got string"),
+                         ("true", "expected integer, got boolean"), ("1.5", "expected integer, got float")):
+            self.assertEqual(validate(VALID.replace("builders = 3", "owner_quiet = " + bad)),
+                             (1, ["crew.toml:runtime.options.owner_quiet: " + why]))
+
+
 class SlackProfile(unittest.TestCase):
     def test_notify_binding_env_and_closed_scope(self):
         text = VALID.replace('[backends.owner-channel]\nname = "github"',
@@ -1248,18 +1292,15 @@ class ResolveTest(unittest.TestCase):
         self.assertFails("crew.toml:runtime.options.auto_upgrade: unknown value 'auto' (expected one of: off, notify, "
                          "apply)", VALID.replace("builders = 3", 'auto_upgrade = "auto"'))
 
-    def test_wake_target_option(self):  # #2242: the front desk / dispatcher split, tmux only, with tmux role windows
-        self.assertResolves(['runtime.options.wake_target = "coordinator"  # core'], VALID)
-        for target in ("coordinator", "dispatcher"):
-            self.assertResolves(['runtime.options.wake_target = "%s"  # project' % target],
-                                VALID.replace("builders = 3", 'wake_target = "%s"' % target))
-        self.assertFails("crew.toml:runtime.options.wake_target: unknown value 'window0' (expected one of: coordinator, "
-                         "dispatcher)", VALID.replace("builders = 3", 'wake_target = "window0"'))
-        self.assertFails("crew.toml:runtime.options.wake_target: dispatcher needs launch.roles = tmux (the dispatcher "
-                         "lead is a role window)",
-                         VALID.replace("builders = 3", 'wake_target = "dispatcher", launch = { roles = "hosted" }'))
+    def test_wake_target_split_needs_tmux_role_windows(self):  # #2242: dispatcher-lead turns on the M71 split
+        self.assertEqual(validate(VALID.replace("builders = 3", 'wake_target = "dispatcher-lead"'))[0], 0)
+        self.assertFails("crew.toml:runtime.options.wake_target: dispatcher-lead needs launch.roles = tmux (the "
+                         "dispatcher lead is a role window)",
+                         VALID.replace("builders = 3", 'wake_target = "dispatcher-lead", launch = { roles = "hosted" }'))
+        self.assertEqual(validate(VALID.replace("builders = 3", 'wake_target = "other", launch = { roles = "hosted" }'))[0],
+                         0, "only the dispatcher lead's window needs tmux role windows")
         session = VALID.replace('name = "tmux"\noptions = { builders = 3 }', 'name = "session"\noptions = { %s }')
-        self.assertFails("crew.toml:runtime.options.wake_target: unknown key", session % 'wake_target = "dispatcher"')
+        self.assertFails("crew.toml:runtime.options.wake_target: unknown key", session % 'wake_target = "dispatcher-lead"')
 
     def test_mirror_option(self):
         """runtime.options.mirror (#877 B1): live-copy by default, none is an opt-in that conflicts with a deferral."""

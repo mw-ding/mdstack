@@ -6,7 +6,7 @@ repo, tmux briefs would cite docs under a missing paths.mdstack (#1323), or a la
 writable root over the checkout's .git and neither runtime.options.sandbox_env nor CREW_SANDBOX_ENV is set (#1544).
 Warn before launching when the stable builder-copy trust root is untrusted; only the owner accepts it (#1792).
 Refuse while the crew still runs on a backend other than session_backend, and report "started" only once window 0's
-coordinator is still live after launch (#1653). With runtime.options.wake_target = "dispatcher" (the front desk /
+coordinator is still live after launch (#1653). With runtime.options.wake_target = "dispatcher-lead" (the front desk /
 dispatcher split, #2242) window 0 runs the rendered coordinator-front-desk.md with its own CREW_INBOX and CREW_STATUS,
 and the lead step also ensures the dispatcher lead (window 4); a render missing either split brief is refused first.
 
@@ -442,7 +442,7 @@ def up(args):
     if not render_briefs(args, args.project, state):
         return 1
     if split(values) and not all(os.path.isfile(brief_src(state, b)) for b in ("coordinator-front-desk", "dispatcher-lead")):
-        print("crew: refusing to start: wake_target = dispatcher needs the rendered coordinator-front-desk and "
+        print("crew: refusing to start: wake_target = dispatcher-lead needs the rendered coordinator-front-desk and "
               "dispatcher-lead briefs (%s)" % os.path.join(state, "render", "runtime"))
         return 1
     record_binding(values, args.project, args)

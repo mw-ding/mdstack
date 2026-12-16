@@ -436,7 +436,7 @@ class Bootstrap(doctor_tests.DoctorBase):
         names = ["briefs/builder.md", "runtime/coordinator-steering-dispatcher.md",
                  "runtime/reviewer-engines.md", "runtime/synthesizer.md",
                  "runtime/builder-fix.md", "runtime/researcher-triage.md", "runtime/synthesizer-land.md",
-                 "runtime/coordinator-upgrade.md"]
+                 "runtime/coordinator-upgrade.md", "runtime/coordinator-ask.md"]
         for name in names + ["runtime/wiring.md"]:
             path = rendered / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -508,7 +508,7 @@ class Bootstrap(doctor_tests.DoctorBase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(json.loads(self.manifest.read_text())["self_test"]["briefs"], "ok")
         self.assertIn("Human step: Run MDSTACK_CONFIG=%s mdstack up\n" % self.project, r.stdout)
-        self.project_path.write_text(self.project_path.read_text() + '\n[runtime.options]\nwake_target = "dispatcher"\n')
+        self.project_path.write_text(self.project_path.read_text() + '\n[runtime.options]\nwake_target = "dispatcher-lead"\n')
         r = self.bootstrap("--yes")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("self-test failed: briefs", r.stderr)
@@ -1324,7 +1324,7 @@ class HarnessTargets(Bootstrap):
         skill = self.claude / "skills/crew-coordinator/SKILL.md"
         live = Path(self.state) / "render/runtime"
         self.assertIn(str(live / "coordinator.md"), skill.read_text())
-        self.project_path.write_text(self.project_path.read_text() + '\n[runtime.options]\nwake_target = "dispatcher"\n')
+        self.project_path.write_text(self.project_path.read_text() + '\n[runtime.options]\nwake_target = "dispatcher-lead"\n')
         r = self.bootstrap("--harness", "claude-code", "--harness", "codex", "--yes")  # codex prints a launch line
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn(str(live / "coordinator-front-desk.md"), skill.read_text())
