@@ -4051,7 +4051,7 @@ shown; none was added or dropped. The acceptance ledger and lessons are in
 | Q1 | #2234 | Owner-quiet window and owner-draft guard (PR #2256) | #2232 | default | done |
 | W1 | #2235 | Wake batching and shared timing (PR #2255) | #2232 | default | done |
 | D1 | #2236 | Informational route digest (PR #2254) | #2232 | default | done |
-| S1 | #2237 | Status sync, acceptance ledger, lessons and tracker close (PR TBD) | Every admitted member landed | default | done |
+| S1 | #2237 | Status sync, acceptance ledger, lessons and tracker close (PR #2263) | Every admitted member landed | default | done |
 
 #### M70 outcome and lessons
 
