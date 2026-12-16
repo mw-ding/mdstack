@@ -1794,7 +1794,6 @@ class Watch(LivenessBase):
     def target_profile(self, options):
         with open(self.project) as f:
             profile = f.read()
-        self.addCleanup(lambda: open(self.project, "w").write(profile))
         with open(self.project, "w") as f:
             f.write(profile + "[runtime.options]\n" + options)
 
