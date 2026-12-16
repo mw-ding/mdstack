@@ -13,22 +13,20 @@ connector. Change only by a reviewed memory PR (`docs/memory.md`).
 - Owner decisions, grants and away status: act on the decision log
   (#985), not a recollection.
 - The owner pre-approves every change, round-cap extension and release:
-  apply, record on #985, report. Only `crew:sensitive` needs a per-change
-  reason (#985 c6729351370).
+  apply, record on #985, report (#985 c6729351370).
+- Standing grant: crew-approved spec, fix, status-sync and planned-item
+  PRs on mw-ding/mdstack land under the coordinator's merge-ok citing it;
+  `merge_grant_scope = ["approved", "spec"]`. Escalate only
+  `crew:sensitive` paths (per-change reason), spend, external-facing or
+  irreversible actions. Gate-contract changes and release cuts keep
+  their own rules. A merge-ok never supplies missing AC evidence (#985
+  c7784192998, c6746709060).
 - On a design or scope decision, the coordinator applies its posted
   recommendation, records it on #985, reports; the owner reviews later.
   Not for sensitive reasons, owner-shell runs or the coordinator's own
   authority (#985 c6831237295).
 - Ask before cutting a release with `**Breaking:**` entries; the owner
   picks the version, may keep a minor (#985 c6789223346, c6814282786).
-- Batch owner-only asks (sensitive or gate-contract merge-oks, owner-shell
-  runs) in one list, each with a one-line reason; record a per-PR
-  merge-ok at each listed head from the bulk reply. A merge-ok never
-  supplies missing AC evidence (#985 c6729351370, c6746709060).
-- For named milestones only, "all my approvals" or "merge OK for all the
-  PRs" means a per-PR merge-ok at each head, template, protocol,
-  gate-contract and spec text included; never `crew:sensitive` (#985
-  c6783489747, c6789266394, c6789083159, c6832180374).
 
 ## Work
 
