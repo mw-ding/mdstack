@@ -4058,14 +4058,18 @@ Settled authority, durable ask/answer channel, ownership, restarts and
 numbered member ACs live in
 [v8-front-desk-dispatcher.md](v8-front-desk-dispatcher.md).
 
+Statuses below are synced by #2243: every admitted member landed with the PR
+shown; none was dropped. The acceptance ledger and lessons are in
+[M71 outcome and lessons](#m71-outcome-and-lessons).
+
 | ID | Issue | Scope | Depends on | Tier | Status |
 |---|---|---|---|---|---|
-| S0 | #2238 | Opening spec, member ACs and this status table | Owner plan-ok | default | open |
-| W1 | #2239 | Configurable watcher wake target | #2238; M70 #2234, #2235 | default | open |
-| D1 | #2240 | Dispatcher lead and wake-duty brief | #2238 | default | open |
-| F1 | #2241 | Owner-facing front-desk brief and decision recording | #2238 | default | open |
-| I1 | #2242 | Render, bootstrap, runtime docs and channel tests | #2238; W1, D1, F1 integrated before acceptance | default | open |
-| S1 | #2243 | Acceptance ledger, statuses, lessons and tracker sync | Every admitted member landed | default | open |
+| S0 | #2238 | Opening spec, member ACs and this status table (PR #2246) | Owner plan-ok | default | done |
+| W1 | #2239 | Configurable watcher wake target (PR #2264) | #2238; M70 #2234, #2235 | default | done |
+| D1 | #2240 | Dispatcher lead and wake-duty brief (PR #2253) | #2238 | default | done |
+| F1 | #2241 | Owner-facing front-desk brief and decision recording (PR #2250) | #2238 | default | done |
+| I1 | #2242 | Render, bootstrap, runtime docs and channel tests (PR #2266) | #2238; W1, D1, F1 integrated before acceptance | default | done |
+| S1 | #2243 | Acceptance ledger, statuses, lessons and tracker sync (PR TBD) | Every admitted member landed | default | done |
 
 S0 and brief work proceed beside M70; W1 builds on its owner-quiet and
 batching items. The four implementation members may build in parallel after
@@ -4073,6 +4077,50 @@ S0, subject to those dependencies. M70's v8.8.0 release does not wait for M71;
 M71 ships in the following release. This spec adds no merge permission or
 gate waiver; each PR needs the owner's merge-ok. The recorded fragment cut
 freeze remains while #2231 is open.
+
+#### M71 outcome and lessons
+
+**Tracker.** S0 (#2238, PR #2246) and every admitted member landed:
+W1 #2239 (PR #2264), D1 #2240 (PR #2253), F1 #2241 (PR #2250) and
+I1 #2242 (PR #2266). Each issue is closed, and none was dropped or added
+after S0. #2243 closes on this change's merge, then the tracker
+[#2245](https://github.com/mw-ding/mdstack/issues/2245) and the M71
+milestone close. Rounds: S0, F1 and W1 passed in round 1; I1 passed in
+round 2; D1 passed in round 3, the cap. D1 landed in merge train 5; the
+others landed alone.
+
+**Acceptance ledger.** S1 ran the tests each member AC names at `main`
+`ec7c4a8`, with every member landed, and records the commands, results and
+SHA on #2243. W1 names crew-watch; D1 crew-lead and tmux-briefs; F1
+tmux-briefs and the render tests; I1 crew-render, render-parity,
+tmux-briefs, crew-bootstrap and the crew-lead channel tests, plus the
+crew-up, crew-restart and crew-config cases it added. S0's checks are
+`check-repo.py` and `check-changelog-pr.py`, which pass at this change.
+
+**Settled at S1.** No S0 text needed correcting. Two values S0 left to
+members are now fixed: the split is switched on by W1's
+`runtime.options.wake_target = "dispatcher-lead"` (a window name, not a
+role choice), and it is single-project only: `mdstack up --team` refuses a
+team whose project sets it, before any window starts (I1 round 2).
+
+**Source delivery and release.** Every M71 unit is on `main`. None is in a
+release: their fragments wait in `changes/unreleased/`. M70 ships as
+v8.8.0 and M71 in the release after it. Completing M71 is not a release
+cut.
+
+**Lessons.** Each card closed one gap: owner chat and wake handling shared
+one session (S0); the watcher could wake only window 0 (W1); no lead could
+take wake duties with a durable inbox and reconcile before acting (D1);
+window 0 had no brief that keeps it owner-facing only (F1); and nothing
+rendered, installed or tested the split end to end (I1). From the
+milestone itself:
+
+- A merge-up that leaves a red finding open costs a review round: D1's
+  round 2 only re-confirmed the round-1 render finding after a merge-up,
+  so its fix landed in round 3 of 3
+  ([merge-up with open finding lesson](../lessons/2026-12-16-merge-up-left-finding-open.md)).
+- A split for team mode is not built. `up --team` refuses it; supporting
+  it is a possible follow-up, not filed.
 
 ## 6. Decisions
 
