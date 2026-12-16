@@ -83,6 +83,20 @@ class IdleBuilderProfile(unittest.TestCase):
             self.assertEqual(validate(VALID.replace("builders = 3", "idle_builder_ttl = " + ttl))[0], 1)
 
 
+class WakeTargetProfile(unittest.TestCase):  # #2239 W1 AC1
+    def test_wake_target_is_unset_by_default_and_a_window_name(self):
+        code, lines = resolve(VALID)
+        self.assertEqual(code, 0, lines)
+        self.assertFalse([ln for ln in lines if ln.startswith("runtime.options.wake_target = ") and "None" not in ln
+                          and "null" not in ln], lines)  # unset: window 0, today's coordinator target
+        code, lines = resolve(VALID.replace("builders = 3", 'wake_target = "dispatcher"'))
+        self.assertEqual(code, 0, lines)
+        self.assertTrue([ln for ln in lines if ln.startswith("runtime.options.wake_target = ") and "dispatcher" in ln], lines)
+        self.assertEqual(validate(VALID.replace("builders = 3", 'wake_target = "dispatcher"'))[0], 0)
+        for bad in ('""', '"  "', "0", "true"):
+            self.assertEqual(validate(VALID.replace("builders = 3", "wake_target = " + bad))[0], 1, bad)
+
+
 class WakeHoldProfile(unittest.TestCase):  # #2235 W1 AC1
     def test_wake_hold_defaults_to_60_and_is_a_nonnegative_integer(self):
         code, lines = resolve(VALID)

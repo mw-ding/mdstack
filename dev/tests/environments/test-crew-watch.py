@@ -37,7 +37,10 @@ or superseded, and the wake handed to the pool lead; wake batching (#2235): a bu
 record's `--wake-hold` (fake clock and the shipped entry point), later records never extending it, a restart keeping its
 age, a drained queue consuming it, zero delivering at once, the profile default 60 with override, zero and refused
 values, every urgent class (main red, dialog, quota, ask) bypassing it while a busy pane is still not typed into and the
-records stay queued, and ordinary ones (a PR's red CI, quota recovery, unknown kinds) held. Run in CI.
+records stay queued, and ordinary ones (a PR's red CI, quota recovery, unknown kinds) held; the wake target (#2239):
+window 0 by default, a configured or `--target` dispatcher window getting the only nudge, a dialog there queued naming
+it, a missing target retaining the queue and the batch until the window exists with no fallback to window 0, and the
+owner-quiet window, a draft and the wake hold applied at the target, an empty profile name refused. Run in CI.
 """
 import argparse
 import contextlib
@@ -1761,6 +1764,139 @@ class Watch(LivenessBase):
         self.assertEqual(p.returncode, 0, err)
         self.assertEqual(self.read(log), "status: ben-7 done: PR #12 (+1 more in wake/queue.jsonl)\n")
         self.assertEqual([w["reason"] for w in self.queue_lines()], ["status", "ask"])
+
+
+    # Configurable wake target (#2239, docs/specs/v8-front-desk-dispatcher.md W1).
+    TARGET = ["send-keys", "-t", "=crew-acme-widgets:11", "-l", "wake: watcher"]
+
+    def dispatcher(self, window=True, draft=None, **kv):
+        """Window 0's idle coordinator plus, when window, a `dispatcher` window 11 whose pane is idle with draft."""
+        with open(self.state_file) as f:
+            tmux_state = json.load(f)
+        windows = tmux_state["crew-acme-widgets"]
+        windows.pop("11", None)
+        if window:
+            windows["11"] = "dispatcher"
+        with open(self.state_file + ".tmp", "w") as f:
+            json.dump(tmux_state, f)
+        os.replace(self.state_file + ".tmp", self.state_file)
+        self.composer()
+        with open(self.panes) as f:
+            panes = json.load(f)
+        rows = self.COMPOSER.split("\n")
+        rows[1] = rows[1] + (draft or "")
+        panes["crew-acme-widgets:11"] = dict({"command": "claude", "screen": "\n".join(rows),
+                                              "cursor": [2 + len(draft or ""), 1]}, **kv)
+        with open(self.panes + ".tmp", "w") as f:
+            json.dump(panes, f)
+        os.replace(self.panes + ".tmp", self.panes)
+
+    def target_profile(self, options):
+        with open(self.project) as f:
+            profile = f.read()
+        with open(self.project, "w") as f:
+            f.write(profile + "[runtime.options]\n" + options)
+
+    def test_wake_target_defaults_to_window_0_and_configured_goes_only_there(self):  # #2239 W1 AC1, AC2
+        with open(self.project) as f:
+            profile = f.read()
+        for name, options, argv, typed in [("default: window 0", "", [], self.NUDGE),
+                                           ("profile dispatcher", 'wake_target = "dispatcher"\n', [], self.TARGET),
+                                           ("CLI over the profile", 'wake_target = "elsewhere"\n', ["--target", "dispatcher"],
+                                            self.TARGET),
+                                           ("CLI over the default", "", ["--target", "dispatcher"], self.TARGET)]:
+            with self.subTest(name):
+                with open(self.project, "w") as f:
+                    f.write(profile + ("[runtime.options]\n" + options if options else ""))
+                for left in ("watch-state.json", "queue.jsonl"):
+                    with contextlib.suppress(FileNotFoundError):
+                        os.remove(os.path.join(self.state, "wake", left))
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(self.log)
+                self.dispatcher()  # both panes idle with an empty composer: either could be typed into
+                p, log = self.logged(*argv, *self.once(name))
+                _, err = p.communicate(timeout=20)
+                self.assertEqual((p.returncode, self.read(log)), (0, "poll: %s\n" % name), err)
+                nudges = [c for c in self.calls() if c[:1] == ["send-keys"] and "wake: watcher" in c]
+                self.assertEqual(nudges, [typed])  # exactly one nudge, at the selected target; none to window 0
+        with open(self.project, "w") as f:
+            f.write(profile)
+
+    def test_wake_target_dialog_is_queued_for_the_target_never_typed(self):  # #2239 W1 AC1: the #315 guard there
+        self.dispatcher(screen=screen("claude-proceed"))
+        p, log = self.logged("--target", "dispatcher", *self.once())
+        _, err = p.communicate(timeout=20)
+        self.assertEqual(p.returncode, 0, err)
+        self.assertNotIn(self.TARGET, self.calls())
+        self.assertNotIn(self.NUDGE, self.calls())
+        dialog = [w for w in self.queue_lines() if w["reason"] == "dialog"]
+        self.assertEqual([w["window"] for w in dialog], ["dispatcher"])
+
+    def test_wake_target_missing_retains_pending_work_and_never_falls_back(self):  # #2239 W1 AC2
+        self.dispatcher(window=False)  # no dispatcher window; window 0 is idle and typeable
+        p, log = self.logged("--persistent", "--renudge", "0.2", "--target", "dispatcher", *self.once())
+        self.wait_for(lambda: "stay pending" in self.read(log))
+        time.sleep(1)
+        self.assertEqual(self.read(log).splitlines()[:2],
+                         ["crew: watch: wake target dispatcher missing; 1 wake(s) stay pending for it", "poll: pr-merged #9"])
+        self.assertNotIn(self.NUDGE, self.calls())  # never window 0
+        self.assertEqual([w["event"] for w in self.queue_lines()], ["pr-merged #9"])  # durable meanwhile
+        self.assertEqual(json.loads(self.read(os.path.join(self.state, "wake", "watch-state.json")))["deferred"]["why"],
+                         "missing")
+        self.dispatcher()  # the dispatcher comes back: the retained batch is typed there
+        self.wait_for(lambda: self.TARGET in self.calls())
+        p.send_signal(signal.SIGTERM)
+        p.communicate(timeout=10)
+        self.assertNotIn(self.NUDGE, self.calls())
+        self.assertEqual(self.calls().count(self.TARGET), 1)
+
+    def test_wake_target_owner_quiet_holds_then_delivers_at_the_target(self):  # #2239 W1 AC2: M70 quiet window
+        self.dispatcher()
+        self.stamp("%d\n" % int(time.time()))
+        p, log = self.logged("--owner-quiet", "3", "--target", "dispatcher", *self.once())
+        time.sleep(1.5)
+        self.assertIsNone(p.poll())  # held for the owner
+        self.assertNotIn(self.TARGET, self.calls())
+        _, err = p.communicate(timeout=20)
+        self.assertEqual(p.returncode, 0, err)
+        self.assertRegex(self.read(log), r"^crew: watch: 1 wake\(s\) held for the owner until \S+Z\npoll: pr-merged #9\n$")
+        self.assertIn(self.TARGET, self.calls())
+        self.assertNotIn(self.NUDGE, self.calls())
+
+    def test_wake_target_draft_retains_the_batch_until_it_clears(self):  # #2239 W1 AC2: M70 draft guard
+        self.dispatcher(draft="half a thought")  # the target's input line holds text; window 0 is empty
+        p, log = self.logged("--persistent", "--renudge", "0.2", "--target", "dispatcher", *self.once())
+        self.wait_for(lambda: "poll: pr-merged #9" in self.read(log))
+        time.sleep(1)
+        self.assertNotIn(self.TARGET, self.calls())
+        self.assertNotIn(self.NUDGE, self.calls())  # an empty window 0 is never the fallback
+        self.assertEqual([w["event"] for w in self.queue_lines()], ["pr-merged #9"])
+        self.dispatcher()  # the draft cleared
+        self.wait_for(lambda: self.TARGET in self.calls())
+        p.send_signal(signal.SIGTERM)
+        p.communicate(timeout=10)
+        self.assertNotIn(self.NUDGE, self.calls())
+
+    def test_wake_target_batch_is_delivered_once_after_its_hold(self):  # #2239 W1 AC2: M70 batching
+        self.dispatcher()
+        start = time.monotonic()
+        p, log = self.logged("--wake-hold", "2", "--target", "dispatcher", *self.once())
+        self.wait_for(self.batched)
+        self.assertNotIn(self.TARGET, self.calls())
+        _, err = p.communicate(timeout=20)
+        self.assertEqual((p.returncode, self.read(log)), (0, "poll: pr-merged #9\n"), err)
+        self.assertGreaterEqual(time.monotonic() - start, 2)
+        self.assertEqual(self.calls().count(self.TARGET), 1)
+        self.assertNotIn(self.NUDGE, self.calls())
+
+    def test_wake_target_option_refusals(self):  # #2239 W1 AC1: a profile empty name is refused, nothing armed
+        self.target_profile('wake_target = ""\n')
+        r = subprocess.run([sys.executable, CREW, "watch", "--project", self.project], capture_output=True, text=True,
+                           env=self.env, timeout=30)
+        self.assertNotEqual(r.returncode, 0, r.stdout)
+        self.assertIn("wake_target", r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.state, "wake", "watcher.pid")))
+
 
 class DeliveryProgress(DeliveryBase):  # #1850 D2.4
     def deliveries(self, now, seen):

@@ -35,7 +35,10 @@ While the project is paused (`pause.json`, mdstack pause, #1714) the watcher onl
 and queues their events, but runs no status or liveness scan, role-host pull, timer, routine, scale-down, route,
 backstop or nudge, and a one-shot watcher does not exit; status lines wait at their offsets until mdstack resume.
 Its `wake: watcher` line is never typed into a window 0 showing a dialog, which gets
-a `dialog` wake instead (#315). Before a coordinator wake, `mdstack route` consumes mechanical records;
+a `dialog` wake instead (#315). `--target` (default `runtime.options.wake_target`) names the window that gets the typed
+line instead of window 0, such as a dispatcher (#2239, docs/specs/v8-front-desk-dispatcher.md W1); every guard above
+applies at that window, and window 0 gets none. A named target that is missing keeps the wakes pending in the queue and
+the batch retried each scan, never falling back to window 0. Before a coordinator wake, `mdstack route` consumes mechanical records;
 the watcher continues scanning when none of the new records need judgement (#434); a record route keeps with
 added notes (`consumer`, `dependents`, `route_error`) still counts as one that does (#814).
 A source cut off at its timeout or exiting 75 (EX_TEMPFAIL, a transient `mdstack poll` failure) is a line in
@@ -924,17 +927,36 @@ def batch(seen, wakes, hold, now, wake):
     return []
 
 
+RETAINED = ("draft", "missing")  # nudge results that type nothing and retry each scan with the batch kept (#2234, #2239)
+
+
+def wake_target(args, session):
+    """(index, name) of the window the watcher nudges (#2239): window 0, the coordinator, unless --target or
+    `runtime.options.wake_target` names another window, which is looked up by name at each nudge. None when that
+    named window is missing: the wakes stay pending for it and never fall back to window 0."""
+    windows = tmux.list_windows(session)
+    if args.target is None:
+        return 0, dict(windows).get(0, "0")
+    return next(((i, n) for i, n in windows if n == args.target), None)
+
+
 def nudge(args, session, state, wake, seen):
-    """Type `wake: watcher` into an idle window-0 coordinator; one showing a dialog gets a queued `dialog` wake
-    instead, which is returned (#315); an API error over an idle composer gets the wake (#1346). An owner draft or an
-    unreadable input line gets nothing typed and returns "draft", however long the pane was idle (#2234); a harness
-    whose adapter declares no composer cannot be probed and is typed into as before."""
-    p = None if args.no_nudge else tmux.pane(session, 0)
+    """Type `wake: watcher` into the idle wake target (wake_target: window 0's coordinator by default); one showing a
+    dialog gets a queued `dialog` wake instead, which is returned (#315); an API error over an idle composer gets the
+    wake (#1346). An owner draft or an unreadable input line gets nothing typed and returns "draft", however long the
+    pane was idle (#2234); a harness whose adapter declares no composer cannot be probed and is typed into as before.
+    A configured target window that is missing gets nothing and returns "missing" (#2239)."""
+    if args.no_nudge:
+        return None
+    if (target := wake_target(args, session)) is None:
+        return "missing"
+    index, name = target
+    p = tmux.pane(session, index)
     names = {p["command"], *tmux.foreground(p["tty"])} if p else set()
     if not (p and foreground_matches(ENGINE_CMD.values(), names) and time.time() - float(p["activity"]) > args.idle):
         return None
-    if prompt_open(session, 0):  # never type into a prompt: its Enter could approve a command (#315)
-        w = {"reason": "dialog", "window": dict(tmux.list_windows(session)).get(0, "0"),
+    if prompt_open(session, index):  # never type into a prompt: its Enter could approve a command (#315)
+        w = {"reason": "dialog", "window": name,
              "liveness": "ambiguous", "silent": int(time.time() - float(p["activity"])), "action": "escalate"}
         with queue_lock(state), open(os.path.join(wake, "queue.jsonl"), "a") as f:
             f.write(json.dumps(dict(w, at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))) + "\n")
@@ -942,26 +964,30 @@ def nudge(args, session, state, wake, seen):
             seen["queue"] = queue_sig(wake)
         return w
     adapter = next((harnesses.BY_EXECUTABLE.get(e) for e in ENGINE_CMD.values() if foreground_matches([e], names)), None)
-    if getattr(adapter, "COMPOSER", None) and input_line(session, 0) != "empty":  # just before typing (#2234)
+    if getattr(adapter, "COMPOSER", None) and input_line(session, index) != "empty":  # just before typing (#2234)
         return "draft"
     if "doorbell" in tmux.CAPABILITIES:
-        if error := commands()["send"].nudge(session, 0, "wake: watcher"):
-            print("crew: coordinator nudge not submitted: " + error)
+        if error := commands()["send"].nudge(session, index, "wake: watcher"):
+            print("crew: %s nudge not submitted: %s" % ("coordinator" if args.target is None else name, error))
     else:
-        tmux.send_keys(session, 0, "wake: watcher")  # the Codex-recipe path, for when exit alone wakes nobody
+        tmux.send_keys(session, index, "wake: watcher")  # the Codex-recipe path, for when exit alone wakes nobody
     return None
 
 
 def announce(args, session, state, wake, seen, wakes, schedule_home=None):
-    """Wake the coordinator for retained wakes: the nudge, then one reason line and the schedule summary (a team's
-    from its team root, schedule_home). Returns "draft" when the input line kept the nudge from being typed."""
+    """Wake the coordinator (or the configured wake target) for retained wakes: the nudge, then one reason line and the
+    schedule summary (a team's from its team root, schedule_home). Returns "draft" when the input line kept the nudge
+    from being typed, "missing" when the configured target window is missing (#2239)."""
     typed = nudge(args, session, state, wake, seen)
     wakes = wakes + [typed] if isinstance(typed, dict) else wakes
+    if typed == "missing":
+        print("crew: watch: wake target %s missing; %d wake(s) stay pending for it" % (args.target, len(wakes)),
+              flush=True)
     print(reason(wakes[0]) + (" (+%d more in wake/queue.jsonl)" % (len(wakes) - 1) if len(wakes) > 1 else ""))
     if (line := commands()["schedule"].read(commands()["schedule"].summary, schedule_home or state)) not in (None, "unknown"):
         print(line)
     sys.stdout.flush()
-    return typed if typed == "draft" else None
+    return typed if typed in RETAINED else None
 
 
 def start_persistent(state, argv):
@@ -1014,6 +1040,8 @@ def register(sub):
     p.add_argument("--source", action="append", default=[],
                    help="one-shot event command (mdstack poll --once); each stdout line is a poll wake")
     p.add_argument("--no-nudge", action="store_true", help="do not type the wake line into an idle coordinator")
+    p.add_argument("--target", help="window name that gets the typed wake line instead of window 0, e.g. a dispatcher "
+                   "(default: runtime.options.wake_target; unset: window 0); a missing one keeps the wakes pending")
     p.add_argument("--idle", type=float, default=30, help="seconds with no coordinator output that count as idle")
     p.add_argument("--owner-quiet", type=delay_seconds, help="seconds after wake/owner.ts that ordinary wakes wait "
                    "(default: runtime.options.owner_quiet, 300; 0: off)")
@@ -1088,6 +1116,7 @@ def run(args):
     source_interval = values["runtime.options.poll_interval"] if args.source_interval is None else args.source_interval
     wake_hold = values.get("runtime.options.wake_hold", 60) if args.wake_hold is None else args.wake_hold
     owner_quiet = values.get("runtime.options.owner_quiet", 300) if args.owner_quiet is None else args.owner_quiet
+    args.target = values.get("runtime.options.wake_target") if args.target is None else args.target  # (#2239)
     spawn_fails = 0
     try:
         while True:
@@ -1218,16 +1247,16 @@ def run(args):
                         seen.pop("deferred")  # drained meanwhile: the coordinator already has them
                     elif pending["why"] == "quiet" and not owner_hold(wake, pending["wakes"], time.time(), owner_quiet):
                         wakes = seen.pop("deferred")["wakes"]  # the window ended: delivered below
-                    elif pending["why"] == "draft" and nudge(args, session, state, wake, seen) != "draft":
-                        seen.pop("deferred")  # the draft cleared: typed now (a dialog is queued as its own wake)
+                    elif pending["why"] in RETAINED and nudge(args, session, state, wake, seen) not in RETAINED:
+                        seen.pop("deferred")  # the draft cleared or the target is back: typed now (a dialog is its own wake)
                         print(reason(pending["wakes"][0]), flush=True)
                         seen["nudged"] = time.time()
                     save(seen)
                 if wakes and not args.persistent:
                     break
                 if wakes:  # persistent: wake the coordinator by its nudge and keep scanning (#1346)
-                    if announce(args, session, state, wake, seen, wakes, home) == "draft":
-                        seen["deferred"] = {"wakes": wakes, "why": "draft"}  # retried each scan until it clears
+                    if (why := announce(args, session, state, wake, seen, wakes, home)) in RETAINED:
+                        seen["deferred"] = {"wakes": wakes, "why": why}  # retried each scan until it clears
                     seen["nudged"] = time.time()
                     flight, armed_at, deadline = backstop_deadline(state, seen, backstop, backoff)
                     save(seen)
@@ -1237,8 +1266,8 @@ def run(args):
                         os.path.exists(queue) and os.path.getsize(queue):
                     # a coordinator turn that ended without draining (a gateway error, #1346) is nudged again
                     renudge = [{"reason": "renudge", "event": "wake/queue.jsonl not drained"}]
-                    if announce(args, session, state, wake, seen, renudge, home) == "draft":
-                        seen["deferred"] = {"wakes": renudge, "why": "draft"}
+                    if (why := announce(args, session, state, wake, seen, renudge, home)) in RETAINED:
+                        seen["deferred"] = {"wakes": renudge, "why": why}
                     seen["nudged"] = time.time()
                     save(seen)
                 sleeping = True
