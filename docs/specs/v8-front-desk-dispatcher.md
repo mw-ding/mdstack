@@ -1,6 +1,10 @@
 # Spec: front desk / dispatcher split
 
-Status: design (M71, [tracking #2245](https://github.com/mw-ding/mdstack/issues/2245)).
+Status: built (M71, [tracking #2245](https://github.com/mw-ding/mdstack/issues/2245));
+every member landed, and the closing slice S1
+([#2243](https://github.com/mw-ding/mdstack/issues/2243)) ran the acceptance ledger.
+Outcome, ledger summary and lessons:
+[portable spec, M71 outcome](portable.md#m71-outcome-and-lessons).
 Opening slice S0: #2238; closing status-sync slice S1: #2243.
 Plan-ok: [#985 c7690101701](https://github.com/mw-ding/mdstack/issues/985#issuecomment-7690101701).
 Design sources: [role split](https://github.com/mw-ding/mdstack/issues/2230#issuecomment-7689277522)

@@ -163,5 +163,6 @@ closing bookend PRs (or an on-demand sync) run `python3 scripts/check-repo.py
 | [2026-12-01-brief-budget-merge-up.md](2026-12-01-brief-budget-merge-up.md) | 2026-12-01 | A merge-up put the tmux coordinator brief 23 bytes over its bootstrap guard; procedures now move to on-demand companion files instead of trimming wording (#2185, #2187) |
 | [2026-12-13-launch-fix-needs-release.md](2026-12-13-launch-fix-needs-release.md) | 2026-12-13 | The K1 fix for Claude Code's added-folder prompt merged mid-M69, yet later Claude Code launches still parked on it until a release (#2210, #2225) |
 | [2026-12-15-parallel-shared-file-members.md](2026-12-15-parallel-shared-file-members.md) | 2026-12-15 | M70's parallel members edited files that other members also changed, so a merge train dropped two of them and each needed more merge-ups and rechecks (#2252, #2255, #2256) |
+| [2026-12-16-merge-up-left-finding-open.md](2026-12-16-merge-up-left-finding-open.md) | 2026-12-16 | D1's merge-up left its round-1 render finding open, so round 2 only re-confirmed it and the fix landed in round 3 of 3 (#2240, #2253) |
 
 <!-- lessons:end -->
