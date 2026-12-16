@@ -4094,8 +4094,14 @@ others landed alone.
 SHA on #2243. W1 names crew-watch; D1 crew-lead and tmux-briefs; F1
 tmux-briefs and the render tests; I1 crew-render, render-parity,
 tmux-briefs, crew-bootstrap and the crew-lead channel tests, plus the
-crew-up, crew-restart and crew-config cases it added. S0's checks are
-`check-repo.py` and `check-changelog-pr.py`, which pass at this change.
+crew-up, crew-restart and crew-config cases it added. Those nine files ran
+under `scripts/run-tests.py` on the builder host: eight passed. One
+crew-bootstrap case errored there only because the host's `/usr/bin/git`
+is a launcher shim that fails once the test renames it, as at M69; it is
+not a member AC case, and the whole file passed in `main` CI at the same
+SHA (131 files, 0 failed).
+S0's checks are `check-repo.py` and `check-changelog-pr.py`, which pass at
+this change. No check was left unrun.
 
 **Settled at S1.** No S0 text needed correcting. Two values S0 left to
 members are now fixed: the split is switched on by W1's
