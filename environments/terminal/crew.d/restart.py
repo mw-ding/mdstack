@@ -23,9 +23,10 @@ import shlex
 import subprocess
 import time
 from crew_shared import (
-    BANDS, brief_src, commands, coordinator_dir, coordinator_harness, coordinator_launch, coordinator_window, CREW_BIN, crew_render, ENGINE_CMD, engine_env, fetch, finished,
+    BANDS, commands, coordinator_dir, coordinator_env, coordinator_harness, coordinator_launch, coordinator_window, CREW_BIN, crew_render, ENGINE_CMD, engine_env, fetch, finished,
     harness, harnesses, heartbeat, identity, kill_run, LAUNCH, load, main, own_pane, POINTER, probe, profile, receipts, remote_run, repo_id, ROLES, runs,
-    sandbox_env, refuse_paused, show_icon, stop_pane, team_module, tmux, transport_line, unlanded, wait_harness, window_alias, window_env)
+    sandbox_env, refuse_paused, show_icon, stop_pane, team_module, tmux, transport_line, unlanded, wait_harness, window_alias, window_env,
+    window0_brief)
 
 confine = load("crew_confine", "environments/terminal/crew.d/_confine.py")
 quota = load("crew_quota", "environments/terminal/crew.d/_quota.py")  # accounts out of quota (#2143)
@@ -64,8 +65,8 @@ def relaunch_coordinator(values, session, state, args):
     cmd = shlex.join(coordinator_harness(engine, project_dir, state, values["runtime.options.permission_mode"], values,
                                          resume))
     env = {"CREW_ROLE": "coordinator", "CREW_STATE": state, "CREW_IDENTITY": values["identities.coordinator.gh_user"],
-           "CREW_BIN": CREW_BIN, "CREW_BRIEF": brief_src(state, "coordinator"),
-           "CREW_PROJECT": os.path.abspath(args.project), **sandbox_env(values)}
+           "CREW_BIN": CREW_BIN, "CREW_BRIEF": window0_brief(values, state),
+           "CREW_PROJECT": os.path.abspath(args.project), **coordinator_env(values, state), **sandbox_env(values)}
     tmux.hold(session, 0)
     if stop_pane(session, 0):
         print("crew: refusing coordinator relaunch: window 0's process group survived the stop")

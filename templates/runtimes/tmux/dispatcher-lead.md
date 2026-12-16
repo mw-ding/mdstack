@@ -69,7 +69,8 @@ escalation on the relevant GitHub item with the evidence, consequence,
 recommended choice and any applicable deadline/default, then enqueue only
 its reference:
 `$CREW_BIN send FRONTDESK ask URL '#<n>' [HEAD] --project "$CREW_PROJECT"`,
-FRONTDESK being window 0's name (the coordinator's).
+FRONTDESK being window 0's name (the coordinator's). It lands in the front
+desk's own inbox; resending an ask it has not marked `done:` keeps its id.
 The front desk acknowledges, relays it, records the owner's answer
 verbatim on the control item and hands that record back to you as an inbox
 message; reconcile it before acting. An unanswered ask stays pending; only

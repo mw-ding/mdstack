@@ -361,6 +361,58 @@ class Up(Base):
         self.assertIn("already running", r.stdout)
         self.new_session()
 
+    def test_split_runs_the_front_desk_in_window_0_and_ensures_the_dispatcher_lead(self):
+        """#2242 (M71 I1): unsplit, window 0 runs the coordinator brief with no inbox and no dispatcher lead starts;
+        wake_target = "dispatcher-lead" runs window 0 from the front-desk brief with its own durable inbox and receipts,
+        and mdstack up ensures dispatcher-lead (window 4) beside the pool leads."""
+        def window0_and_leads():
+            call = self.new_session()
+            leads = [c[c.index("-n") + 1] for c in self.calls() if c[0] == "new-window" and "-n" in c]
+            return self.session_env(call), leads
+        up = lambda: self.crew("up", "--project", self.project)  # the shipped templates: lead and split briefs render
+        r = up()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        env, leads = window0_and_leads()
+        self.assertEqual(env["CREW_BRIEF"], os.path.join(self.state, "render", "runtime", "coordinator.md"))
+        self.assertFalse({"CREW_ID", "CREW_INBOX", "CREW_STATUS"} & set(env), env)
+        self.assertNotIn("dispatcher-lead", leads)
+        self.assertIn("ben-lead", leads)
+        os.remove(self.log)
+        os.remove(self.state_file)
+        with open(self.project, "a") as f:
+            f.write('\n[runtime.options]\nwake_target = "dispatcher-lead"\n')
+        r = up()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        env, leads = window0_and_leads()
+        brief = os.path.join(self.state, "render", "runtime", "coordinator-front-desk.md")
+        self.assertEqual(env["CREW_BRIEF"], brief)
+        with open(brief) as f:
+            self.assertIn("Never accept `wake: watcher`", f.read())
+        self.assertEqual((env["CREW_ID"], env["CREW_INBOX"], env["CREW_STATUS"]),
+                         ("ash", os.path.join(self.state, "inbox", "ash.jsonl"),
+                          os.path.join(self.state, "status", "ash.status")))
+        self.assertEqual(env["CREW_ROLE"], "coordinator")
+        self.assertEqual(leads.count("dispatcher-lead"), 1, leads)
+        dispatcher = next(c for c in self.calls() if c[0] == "new-window" and "dispatcher-lead" in c)
+        self.assertIn("CREW_IDENTITY=acme-bot", dispatcher)  # the coordinator's login, never a token
+        self.assertFalse([a for a in dispatcher if a.startswith("GH_TOKEN=")], dispatcher)
+
+    def test_split_refuses_without_the_rendered_split_briefs(self):  # #2242: never a half-split window 0
+        with open(self.project, "a") as f:
+            f.write('\n[runtime.options]\nwake_target = "dispatcher-lead"\n')
+        r = self.up()  # the fixture inputs render no front-desk or dispatcher-lead brief
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("wake_target = dispatcher-lead needs the rendered coordinator-front-desk and dispatcher-lead", r.stdout)
+        self.assertEqual([c for c in self.calls() if c[0] in ("new-session", "new-window")], [])
+
+    def test_split_needs_tmux_role_windows(self):  # #2242: the dispatcher lead is a role window
+        with open(self.project, "a") as f:
+            f.write('\n[runtime.options]\nwake_target = "dispatcher-lead"\n[runtime.options.launch]\nroles = "none"\n')
+        r = self.up()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("runtime.options.wake_target: dispatcher-lead needs launch.roles = tmux", r.stdout + r.stderr)
+        self.assertEqual(self.calls(), [])
+
     def test_up_refuses_other_runtime(self):
         self.write_profile(runtime="grok-bot")
         r = self.up()
@@ -822,6 +874,33 @@ class TeamUp(Base):
         self.assertEqual(r.returncode, 0)
         self.assertIn("crew-team-ext already running", r.stdout)
         self.new_session()
+
+    def test_team_refuses_the_split_before_startup(self):
+        """#2242 review r1: a team file whose repos set wake_target = "dispatcher-lead" is refused before any render,
+        session or watcher, instead of starting a team coordinator with no dispatcher; also once the team runs."""
+        team = self.write_team()
+        with open(team) as f:
+            unsplit = f.read()
+        refusal = ("crew: refusing to start: wake_target = dispatcher-lead (the front desk / dispatcher split) is not "
+                   "supported with up --team (%s#widgets, %s#gadgets)" % (team, team))
+
+        def split_up():
+            with open(team, "w") as f:
+                f.write(unsplit.replace('[team.runtime]\nname = "tmux"\n',
+                                        '[team.runtime]\nname = "tmux"\n[team.runtime.options]\n'
+                                        'wake_target = "dispatcher-lead"\n'))
+            before = len(self.calls())
+            r = self.crew("up", "--team", team, "--inputs", INPUTS)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn(refusal, r.stdout)
+            self.assertFalse([c for c in self.calls()[before:] if c[:1] in (["new-session"], ["new-window"])])
+        split_up()
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "state", "ext", "acme__widgets", "render")))
+        self.assertEqual([c for c in self.calls() if c[0] == "new-session"], [])
+        with open(team, "w") as f:
+            f.write(unsplit)
+        self.assertEqual(self.crew("up", "--team", team, "--inputs", INPUTS).returncode, 0)  # the team now runs
+        split_up()
 
     def test_team_coordinator_none_is_preflight_only(self):
         """#606: launch.coordinator = none renders every repo and starts no session or Stop hook in team mode too."""

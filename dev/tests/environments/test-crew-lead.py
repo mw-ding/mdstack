@@ -744,9 +744,8 @@ class SynthesizerLead(LivenessBase):
         self.assertFalse(os.path.exists(os.path.join(self.state, "runs", "sam.json")))
 
 
-class DispatcherLead(LivenessBase):
-    """#2240 (M71 D1): the dispatcher lead reuses ensure, the durable inbox and acks, identity probes, the one restart
-    and quota relaunch; `lead reconcile dispatcher ID` reads the cited decision and live item before any action."""
+class DispatcherBase(LivenessBase):
+    """The dispatcher lead's fakes: GitHub decision comments and live items, its inbox, status and reconcile."""
     SHA = "a" * 40
     URL = "https://github.com/acme/widgets/issues/985#issuecomment-501"
 
@@ -813,6 +812,11 @@ class DispatcherLead(LivenessBase):
             return []
         with open(self.gh_log) as f:
             return [json.loads(line) for line in f]
+
+
+class DispatcherLead(DispatcherBase):
+    """#2240 (M71 D1): the dispatcher lead reuses ensure, the durable inbox and acks, identity probes, the one restart
+    and quota relaunch; `lead reconcile dispatcher ID` reads the cited decision and live item before any action."""
 
     def test_ensure_takes_window_4_under_the_coordinator_login_and_up_never_starts_it(self):
         self.assertNotIn("dispatcher", self.lead.POOLS)  # mdstack up's lead loop: the unsplit default is unchanged
@@ -942,6 +946,136 @@ class DispatcherLead(LivenessBase):
         self.assertEqual(len(self.windows()), windows)  # no restart without ownership
         self.assertEqual(self.status(), "ack: %s\n" % msg)
         self.assertEqual([m["refs"][1] for m in self.lead.pending(self.state, "dispatcher-lead")], ["#12"])
+
+
+class SplitChannel(DispatcherBase):
+    """#2242 (M71 I1): the dispatcher -> front desk ask channel under wake_target = "dispatcher-lead", on fakes. The
+    dispatcher posts its ask on GitHub and enqueues only the reference in window 0's inbox; the front desk's `ack:` is
+    receipt only; the owner's answer is recorded on the control item and handed back as a dispatcher inbox reference,
+    which `lead reconcile` reads before action. Replays after a lost receipt or a restart of either session keep one
+    message per ask and per answer, and the dispatcher never reaches the owner itself."""
+    ASK = "https://github.com/acme/widgets/issues/12#issuecomment-601"
+
+    def setUp(self):
+        super().setUp()
+        with open(self.project) as f:
+            text = f.read()
+        with open(self.project, "w") as f:
+            f.write(text.replace('name = "tmux"\n', 'name = "tmux"\noptions = { wake_target = "dispatcher-lead" }\n', 1))
+        self.front_inbox = os.path.join(self.state, "inbox", "ash.jsonl")
+        self.front_status = os.path.join(self.state, "status", "ash.status")
+        self.put("render/runtime/synthesizer-lead.md", "Land approved PRs; never build.\n")  # the action's lead
+
+    def ask(self):
+        """The dispatcher's ask handoff, as its brief runs it from window 4."""
+        r = self.crew("send", "ash", "ask", self.ASK, "#12", self.SHA, "--project", self.project,
+                      CREW_ID="dispatcher-lead", CREW_ROLE="dispatcher-lead")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r.stdout
+
+    def front(self, line):
+        os.makedirs(os.path.dirname(self.front_status), exist_ok=True)
+        with open(self.front_status, "a") as f:
+            f.write(line + "\n")
+
+    def lines(self, path):
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(line) for line in f]
+
+    def front_pending(self):
+        """What a restarted front desk rebuilds without a transcript: window 0's inbox minus its `done:` ids."""
+        done = {line.split()[1] for line in open(self.front_status) if line.startswith("done: ")} \
+            if os.path.exists(self.front_status) else set()
+        return [m["id"] for m in self.lines(self.front_inbox) if m["id"] not in done]
+
+    def act(self, answer):
+        """The dispatcher's action on an `act` reconcile, as its brief runs it: the land handoff to the synthesizer
+        lead (its observable output, replay-safe by the pending-id rule), then `done:` once that output exists."""
+        with mock.patch.dict(os.environ, self.env):
+            self.assertEqual(self.lead.handoff(self.args, "synthesizer", "land", ["#12", self.SHA]), 0)
+        if "done: %s\n" % answer not in self.status():
+            with open(os.path.join(self.state, "status", "dispatcher-lead.status"), "a") as f:
+                f.write("done: %s\n" % answer)
+
+    def actions(self):
+        """Every land handoff the dispatcher produced: the synthesizer lead's inbox messages for #12."""
+        values = self.lead.profile(self.args)[0]
+        path = os.path.join(self.state, "inbox", self.lead.lead_name(values, "synthesizer") + ".jsonl")
+        return [m for m in self.lines(path) if m["kind"] == "land" and m["refs"] == ["#12", self.SHA]]
+
+    def test_ask_receipt_recorded_answer_and_action_without_duplicates(self):
+        del self.github["comments"]["501"]  # no owner answer is recorded yet: it is produced in this round trip
+        self.save_github()
+        self.assertEqual(self.ensure(), 0)
+        out = self.ask()
+        [ask] = self.lines(self.front_inbox)
+        self.assertEqual((ask["kind"], ask["refs"], ask["from"]), ("ask", [self.ASK, "#12", self.SHA], "dispatcher-lead"))
+        self.assertIn("crew: sent %s to ash" % ask["id"], out)
+        self.assertIn(["send-keys", "-t", "=crew-acme-widgets:0", "-l", "inbox: " + ask["id"]], self.calls())
+        self.assertIn("(pending id kept)", self.ask())  # lost receipt: the dispatcher's replay keeps one owner ask
+        self.front("ack: " + ask["id"])
+        self.assertIn("(pending id kept)", self.ask())  # an ack is receipt only: still the same pending ask
+        self.assertEqual([m["id"] for m in self.lines(self.front_inbox)], [ask["id"]])
+        self.assertEqual(self.front_pending(), [ask["id"]])  # a front-desk restart rebuilds the same pending ask
+        # A handoff citing an answer not yet on GitHub is refused and stays pending: inbox text is never authority.
+        early = self.hand([self.URL, "#12", self.SHA])
+        self.ack(early)
+        r = self.reconcile(early)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertEqual((self.status(), self.actions()), ("ack: %s\n" % early, []))
+        # The front desk records the owner's answer verbatim on the control item (comment 501 on #985) and hands
+        # only its reference back; that replay of the same handoff keeps the one dispatcher message.
+        self.github["comments"]["501"] = {"issue_url": "https://api.github.com/repos/acme/widgets/issues/985",
+                                          "body": "Owner, verbatim: merge-ok #12"}
+        self.save_github()
+        answer = self.hand([self.URL, "#12", self.SHA])
+        self.assertEqual(answer, early)
+        self.front("done: " + ask["id"])  # matching GitHub output (the recorded answer) exists
+        self.assertEqual(self.front_pending(), [])
+        self.assertEqual([m["id"] for m in self.lead.pending(self.state, "dispatcher-lead")], [answer])
+        r = self.reconcile(answer)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("act: decision %s read" % self.URL, r.stdout)  # the recorded answer is read before action
+        self.assertEqual((self.status(), self.actions()), ("ack: %s\n" % answer, []))  # receipt alone acts on nothing
+        self.act(answer)
+        [action] = self.actions()
+        self.assertIn("done: %s\n" % answer, self.status())
+        # Lost receipt after the action: the dispatcher crashed before seeing its own `done:` and replays the action;
+        # the pending land handoff keeps its id, so there is still exactly one action.
+        self.act(answer)
+        self.assertEqual([m["id"] for m in self.actions()], [action["id"]])
+        # Independent restart of either session after the action (the dispatcher's one lead restart, the front desk
+        # rebuilding from its inbox minus `done:`): nothing is pending to replay and nothing new is produced.
+        with mock.patch.dict(os.environ, self.env):
+            self.mod.tmux.kill_window("crew-acme-widgets", 4)
+        self.assertEqual(self.ensure(), 0)
+        self.assertEqual(len(self.windows()), 2)  # the dispatcher really relaunched
+        self.assertEqual(self.lead.pending(self.state, "dispatcher-lead"), [])
+        self.assertEqual(self.front_pending(), [])  # nothing replays to the owner after the front-desk restart
+        self.assertEqual(len(self.lines(self.front_inbox)), 1)
+        self.assertEqual([m["id"] for m in self.actions()], [action["id"]])
+        # The dispatcher reached the owner only through window 0's inbox: no owner-channel call, no owner label.
+        self.assertFalse([c for c in self.gh_calls() if "crew:needs-md" in c or c[:2] in (["pr", "review"],
+                                                                                            ["issue", "comment"])])
+
+    def test_unsplit_coordinator_sends_keep_todays_shape(self):
+        with open(self.project) as f:
+            text = f.read()
+        with open(self.project, "w") as f:
+            f.write(text.replace('options = { wake_target = "dispatcher-lead" }\n', ""))
+        self.ask()
+        self.assertNotIn("(pending id kept)", self.ask())  # no split: a repeat send is a new coordinator message
+        self.assertEqual(len(self.lines(self.front_inbox)), 2)
+
+    def test_a_finished_ask_is_never_reused(self):
+        self.ask()
+        [ask] = self.lines(self.front_inbox)
+        self.front("ack: " + ask["id"])
+        self.front("done: " + ask["id"])
+        self.assertNotIn("(pending id kept)", self.ask())  # a done id is closed; a new ask is a new record
+        self.assertEqual(len(self.lines(self.front_inbox)), 2)
 
 
 class BuilderReports(SendBase):

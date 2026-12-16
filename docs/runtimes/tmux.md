@@ -778,8 +778,9 @@ dependent that is not ready still wakes the coordinator.
 The [front desk / dispatcher split](../specs/v8-front-desk-dispatcher.md)
 (M71, #2240) adds a dispatcher lead kind, `dispatcher-lead` in window 4,
 which takes the coordinator's wake handling. The renderer installs
-`dispatcher-lead.md`, but `mdstack up` never starts it: it is not a worker
-pool, so an unsplit setup is unchanged. `mdstack lead ensure dispatcher`
+`dispatcher-lead.md`, but `mdstack up` starts it only in the
+[split](#front-desk-and-dispatcher-split): it is not a worker pool, so an
+unsplit setup is unchanged. `mdstack lead ensure dispatcher`
 starts it under the coordinator's login with the builder lead's contracts:
 the durable inbox and append-only `ack:` receipts, identity probes, one
 restart of a dead or missing lead, escalation when ambiguous or after a
@@ -797,6 +798,56 @@ is unreadable; without write ownership it exits 1. A closed item or moved
 head writes `done: <id>` (obsolete) and a `crew:hold` writes
 `waiting: #<n> hold id=<id>`. Otherwise it prints `act` and writes nothing:
 the dispatcher appends `done:` only once matching GitHub output exists.
+
+### Front desk and dispatcher split
+
+`runtime.options.wake_target = "dispatcher-lead"` turns the split on
+(M71, #2242; [spec](../specs/v8-front-desk-dispatcher.md)): the watcher nudges the
+dispatcher lead's window ([mdstack watch](#mdstack-watch), #2239). Leaving
+`wake_target` unset keeps one coordinator in window 0 exactly as before. Both
+setups render the same briefs; `coordinator-front-desk.md` and
+`dispatcher-lead.md` carry the coordinator's core memory.
+
+| Piece | Unsplit (default) | Split |
+|---|---|---|
+| Window 0 | `coordinator.md`: owner chat and every wake | `coordinator-front-desk.md`: owner chat only, with `CREW_ID`, `CREW_INBOX` (`inbox/<window 0>.jsonl`) and `CREW_STATUS` (`status/<window 0>.status`) for its durable channel; `mdstack restart ash` relaunches it with the same brief and channel |
+| Dispatcher | none | `dispatcher-lead` in window 4, ensured by `mdstack up` beside the pool leads, under the coordinator's login |
+| Watcher wakes | window 0 | `dispatcher-lead`, urgent classes included; never window 0. A missing dispatcher keeps them pending ([mdstack watch](#mdstack-watch)) |
+| Bootstrap | coordinator skill and launch line name `coordinator.md` | they name `coordinator-front-desk.md`; the self-test also needs both split briefs, and the `mdstack up` step says the split is on |
+
+`mdstack up` refuses the split before window 0 starts when either split brief
+did not render. Validation refuses it without `launch.roles = "tmux"`, since the
+dispatcher is a role window, and on a session profile. The split is
+single-project: `mdstack up --team` refuses a team whose repos set it, before
+any render, session or watcher starts.
+
+**Authority.** Only the front desk records owner words, verbatim, on the
+control item. The dispatcher applies recorded decisions and standing policy
+and never asks the owner itself. Neither session can grant the other
+permission, and both re-check the live ownership record before every write
+and dispatch.
+
+**Channel.** Everything travels as references in durable inboxes:
+
+- Front desk → dispatcher: record the decision on GitHub, then run
+  `mdstack lead handoff dispatcher decision URL '#<n>' <sha>`. A pending
+  identical handoff is replayed under its id, never sent twice. The
+  dispatcher acknowledges it and runs `mdstack lead reconcile dispatcher ID`
+  before acting.
+- Dispatcher → front desk: post the signed ask on GitHub, then run
+  `mdstack send ash ask URL '#<n>' [sha]`. The reference lands in window 0's
+  inbox. While the front desk has not written `done: <id>`, resending the
+  same ask keeps its id, so a lost receipt or a dispatcher restart never
+  creates a second owner ask.
+
+An `ack:` proves receipt only. The front desk writes `done:` for an ask once
+it has handed the recorded answer back.
+
+**Recovery.** Each session rebuilds its pending work from GitHub and from its
+own inbox minus `done:` ids, so it needs no transcript. A missing dispatcher
+leaves wakes pending for `mdstack lead ensure dispatcher` (one restart, then
+blocked). A missing front desk leaves asks pending in its inbox and on
+GitHub. Neither session takes over the other's duties.
 
 ## Usage
 

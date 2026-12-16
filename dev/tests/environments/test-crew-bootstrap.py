@@ -499,6 +499,23 @@ class Bootstrap(doctor_tests.DoctorBase):
         self.assertNotIn("no changes", r.stdout)
         self.assertIn("self-test failed: briefs", r.stderr)
 
+    def test_split_self_test_needs_the_front_desk_and_dispatcher_briefs(self):  # #2242
+        self.own_bundle()
+        self.real_git()
+        subprocess.run(["git", "init", "-q", self.project_dir], check=True)
+        (self.bundle / "templates/runtimes/tmux/dispatcher-lead.md").unlink()
+        r = self.bootstrap("--yes")  # unsplit: the dispatcher brief is not needed
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(json.loads(self.manifest.read_text())["self_test"]["briefs"], "ok")
+        self.assertIn("Human step: Run MDSTACK_CONFIG=%s mdstack up\n" % self.project, r.stdout)
+        self.project_path.write_text(self.project_path.read_text() + '\n[runtime.options]\nwake_target = "dispatcher-lead"\n')
+        r = self.bootstrap("--yes")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("self-test failed: briefs", r.stderr)
+        self.assertIn("(split: the front desk in window 0, the dispatcher lead in window 4 takes every watcher wake)",
+                      r.stdout)
+        self.assertEqual(json.loads(self.manifest.read_text())["self_test"]["briefs"], "fail")
+
     def test_post_apply_doctor_failure_is_recorded(self):
         self.real_git()
         subprocess.run(["git", "init", "-q", self.project_dir], check=True)
@@ -1300,6 +1317,22 @@ class HarnessTargets(Bootstrap):
         r = self.bootstrap("--yes")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(json.loads(self.manifest.read_text()), record)
+
+    def test_split_points_the_coordinator_skill_and_launch_at_the_front_desk(self):  # #2242
+        r = self.bootstrap("--harness", "claude-code", "--yes")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        skill = self.claude / "skills/crew-coordinator/SKILL.md"
+        live = Path(self.state) / "render/runtime"
+        self.assertIn(str(live / "coordinator.md"), skill.read_text())
+        self.project_path.write_text(self.project_path.read_text() + '\n[runtime.options]\nwake_target = "dispatcher-lead"\n')
+        r = self.bootstrap("--harness", "claude-code", "--harness", "codex", "--yes")  # codex prints a launch line
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(str(live / "coordinator-front-desk.md"), skill.read_text())
+        self.assertNotIn(str(live / "coordinator.md"), skill.read_text())
+        record = json.loads(self.manifest.read_text())
+        [launch] = record["launches"]
+        self.assertIn(str(live / "coordinator-front-desk.md"), launch)
+        self.assertEqual(record["self_test"]["briefs"], "ok")
 
     def test_harness_plan_and_repeat_install(self):
         before = self.exclude.read_text()

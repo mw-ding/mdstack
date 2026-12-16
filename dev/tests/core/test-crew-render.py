@@ -615,7 +615,7 @@ class TmuxBriefs(unittest.TestCase):
                      "— 🔥 Ash (CTO)", "Never accept `wake: watcher`",
                      "Never drain, route, dispatch workers or command pool leads",
                      "configured dispatcher through its durable inbox",
-                     "$CREW_BIN send DISPATCHER decision",
+                     "$CREW_BIN lead handoff dispatcher decision URL",
                      "hand that answer reference back to the dispatcher",
                      "dispatcher never asks the owner directly"):
             self.assertIn(rule, text)
@@ -624,6 +624,25 @@ class TmuxBriefs(unittest.TestCase):
         self.assertIn("$CREW_BIN drain", got["coordinator.md"])
         with open(os.path.join(FIX, "tmux", "runtime", "coordinator.md")) as f:
             self.assertEqual(got["coordinator.md"], f.read())
+
+    def test_split_profile_renders_the_same_briefs_as_the_unsplit_default(self):
+        """#2242 (M71 I1): wake_target selects which brief window 0 runs and starts the dispatcher lead; the render is
+        the same tree either way, so both setups carry the front-desk and dispatcher-lead briefs."""
+        trees = []
+        for options in ('options = { permission_mode = "bypass", researchers = 2 }',
+                        'options = { permission_mode = "bypass", researchers = 2, wake_target = "dispatcher" }'):
+            with tempfile.TemporaryDirectory() as tmp:
+                project = example_profile(tmp)
+                with open(project, encoding="utf-8") as f:
+                    text = f.read()
+                self.assertIn('options = { permission_mode = "bypass", researchers = 2 }', text)
+                with open(project, "w", encoding="utf-8") as f:
+                    f.write(text.replace('options = { permission_mode = "bypass", researchers = 2 }', options))
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(cr.main(["--project", project, "--out", os.path.join(tmp, "out")]), 0)
+                trees.append(tree(os.path.join(tmp, "out", "runtime")))
+        self.assertEqual(trees[0], trees[1])
+        self.assertTrue({"coordinator.md", "coordinator-front-desk.md", "dispatcher-lead.md"} <= set(trees[1]))
 
     def test_precheck_runtime_briefs_and_org_override(self):
         root = os.path.dirname(SCRIPTS)
@@ -1531,12 +1550,13 @@ class PackOverlay(unittest.TestCase):
         self.assertEqual(got["runtime/builder.md"], before["runtime/builder.md"][:-len(note)] + section("builder") + note)
         self.assertEqual(got["runtime/builder-lead.md"], before["runtime/builder-lead.md"] + section("builder"))
         self.assertEqual(got["runtime/coordinator.md"], before["runtime/coordinator.md"] + section("coordinator"))
+        for split in ("runtime/coordinator-front-desk.md", "runtime/dispatcher-lead.md"):  # #2242: both act as coordinator
+            self.assertEqual(got[split], before[split] + section("coordinator"))
         self.assertEqual(got["runtime/reviewer.md"], before["runtime/reviewer.md"] + section("reviewer"))
         self.assertEqual({rel for rel in got if got[rel] != before[rel]},
                          set(got) - {"runtime/solo.md", "runtime/builder-fix.md", "runtime/researcher-triage.md",
                                      "runtime/synthesizer-land.md", "runtime/coordinator-upgrade.md",
-                                     "runtime/coordinator-ask.md", "runtime/coordinator-front-desk.md",
-                                     "runtime/dispatcher-lead.md"})
+                                     "runtime/coordinator-ask.md"})
         budget = os.path.join(self.tmp, "budget")
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(cr.main(["--project", tmux, "--out", budget], normalize_paths=True), 0)

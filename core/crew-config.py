@@ -1079,6 +1079,8 @@ def validate(profile, err, backends=BACKENDS, pack_dir=None, item=None, status_i
                     err("runtime.options.launch.resume", "expected fresh, ask or a session id ([A-Za-z0-9._:-])")
                 if rt["name"] == "tmux" and launch.get("coordinator") == "none" and launch.get("roles", "tmux") == "tmux":
                     err("runtime.options.launch.roles", "roles = tmux needs coordinator = tmux (role windows join its session)")
+            if opts.get("wake_target") == "dispatcher-lead" and opts.get("launch", {}).get("roles", "tmux") != "tmux":
+                err("runtime.options.wake_target", "dispatcher-lead needs launch.roles = tmux (the dispatcher lead is a role window)")
             for key, minimum in (("present_builders", 1), ("present_reviewers", 1), *((k, 0) for k in ZERO_CAPS),
                                  ("max_active_milestones", 1), ("train_min", 2), ("train_window", 1),
                                  ("max_suites", 1), ("idle_builder_ttl", 0), *((k, 0) for k in ZERO_OPTIONS), ("slack_digest_interval", 1),

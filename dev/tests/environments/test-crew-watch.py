@@ -1769,14 +1769,14 @@ class Watch(LivenessBase):
     # Configurable wake target (#2239, docs/specs/v8-front-desk-dispatcher.md W1).
     TARGET = ["send-keys", "-t", "=crew-acme-widgets:11", "-l", "wake: watcher"]
 
-    def dispatcher(self, window=True, draft=None, **kv):
-        """Window 0's idle coordinator plus, when window, a `dispatcher` window 11 whose pane is idle with draft."""
+    def dispatcher(self, window=True, draft=None, name="dispatcher", **kv):
+        """Window 0's idle coordinator plus, when window, a `name` window 11 whose pane is idle with draft."""
         with open(self.state_file) as f:
             tmux_state = json.load(f)
         windows = tmux_state["crew-acme-widgets"]
         windows.pop("11", None)
         if window:
-            windows["11"] = "dispatcher"
+            windows["11"] = name
         with open(self.state_file + ".tmp", "w") as f:
             json.dump(tmux_state, f)
         os.replace(self.state_file + ".tmp", self.state_file)
@@ -1888,6 +1888,29 @@ class Watch(LivenessBase):
         self.assertGreaterEqual(time.monotonic() - start, 2)
         self.assertEqual(self.calls().count(self.TARGET), 1)
         self.assertNotIn(self.NUDGE, self.calls())
+
+    def test_split_profile_wakes_only_the_dispatcher_lead(self):  # #2242 M71 I1: the integrated split
+        """The split key `mdstack up` reads (wake_target = "dispatcher-lead", the window `lead ensure dispatcher`
+        names) is the watcher's target: routine and urgent wakes reach the dispatcher lead, never window 0, and a
+        missing dispatcher lead keeps them pending rather than waking the front desk."""
+        self.target_profile('wake_target = "dispatcher-lead"\n')
+        self.dispatcher(name="dispatcher-lead")
+        p, log = self.logged(*self.once())
+        _, err = p.communicate(timeout=20)
+        self.assertEqual((p.returncode, self.read(log)), (0, "poll: pr-merged #9\n"), err)
+        self.assertEqual([c for c in self.calls() if "wake: watcher" in c], [self.TARGET])
+        for left in ("watch-state.json", "queue.jsonl"):
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(os.path.join(self.state, "wake", left))
+        os.remove(self.log)
+        self.dispatcher(window=False)  # the dispatcher lead is down: an urgent ask deadline stays pending
+        self.ask("12", "2020-01-01T09:00:00-08:00")
+        p, log = self.logged(*self.once())
+        _, err = p.communicate(timeout=20)
+        self.assertEqual(p.returncode, 0, err)
+        self.assertIn("wake target dispatcher-lead missing", self.read(log))
+        self.assertNotIn(self.NUDGE, self.calls())
+        self.assertIn("ask", [w["reason"] for w in self.queue_lines()])
 
     def test_wake_target_option_refusals(self):  # #2239 W1 AC1: a profile empty name is refused, nothing armed
         self.target_profile('wake_target = ""\n')

@@ -1292,6 +1292,16 @@ class ResolveTest(unittest.TestCase):
         self.assertFails("crew.toml:runtime.options.auto_upgrade: unknown value 'auto' (expected one of: off, notify, "
                          "apply)", VALID.replace("builders = 3", 'auto_upgrade = "auto"'))
 
+    def test_wake_target_split_needs_tmux_role_windows(self):  # #2242: dispatcher-lead turns on the M71 split
+        self.assertEqual(validate(VALID.replace("builders = 3", 'wake_target = "dispatcher-lead"'))[0], 0)
+        self.assertFails("crew.toml:runtime.options.wake_target: dispatcher-lead needs launch.roles = tmux (the "
+                         "dispatcher lead is a role window)",
+                         VALID.replace("builders = 3", 'wake_target = "dispatcher-lead", launch = { roles = "hosted" }'))
+        self.assertEqual(validate(VALID.replace("builders = 3", 'wake_target = "other", launch = { roles = "hosted" }'))[0],
+                         0, "only the dispatcher lead's window needs tmux role windows")
+        session = VALID.replace('name = "tmux"\noptions = { builders = 3 }', 'name = "session"\noptions = { %s }')
+        self.assertFails("crew.toml:runtime.options.wake_target: unknown key", session % 'wake_target = "dispatcher-lead"')
+
     def test_mirror_option(self):
         """runtime.options.mirror (#877 B1): live-copy by default, none is an opt-in that conflicts with a deferral."""
         self.assertResolves(['runtime.options.mirror = "live-copy"  # core'], VALID)
