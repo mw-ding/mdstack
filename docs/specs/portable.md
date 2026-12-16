@@ -4071,10 +4071,13 @@ another merge-up and a recheck.
 `9f1b743`, with every member landed, and records the commands, results and
 SHA on #2237. The 7 test files named by O1, Q1, W1 and D1 (crew-render,
 tmux-briefs, render-parity, crew-bootstrap, crew-config, crew-watch and
-crew-route) ran under `scripts/run-tests.py`; results are on #2237. D1
-changed no poll record, so its conditional crew-poll test was not
-required. O1 AC3's sentence comparison is in PR #2252. No check was left
-unrun.
+crew-route) ran under `scripts/run-tests.py` on the builder host: 6
+passed. One crew-bootstrap case errored there only because the host's
+`/usr/bin/git` is a launcher shim that fails once the test renames it, as
+at M69; it is not a member AC case, and the whole file passed in `main` CI
+at the same SHA (131 files, 0 failed). D1 changed no poll record, so its
+conditional crew-poll test did not apply. O1 AC3's sentence comparison is
+in PR #2252. No check was left unrun.
 
 **Settled at S1.** No S0 text needed correcting. W1 AC3's combined
 quiet/hold tests went to whichever of Q1 and W1 landed second; W1
