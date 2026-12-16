@@ -4069,7 +4069,7 @@ shown; none was dropped. The acceptance ledger and lessons are in
 | D1 | #2240 | Dispatcher lead and wake-duty brief (PR #2253) | #2238 | default | done |
 | F1 | #2241 | Owner-facing front-desk brief and decision recording (PR #2250) | #2238 | default | done |
 | I1 | #2242 | Render, bootstrap, runtime docs and channel tests (PR #2266) | #2238; W1, D1, F1 integrated before acceptance | default | done |
-| S1 | #2243 | Acceptance ledger, statuses, lessons and tracker sync (PR TBD) | Every admitted member landed | default | done |
+| S1 | #2243 | Acceptance ledger, statuses, lessons and tracker sync (PR #2267) | Every admitted member landed | default | done |
 
 S0 and brief work proceed beside M70; W1 builds on its owner-quiet and
 batching items. The four implementation members may build in parallel after
