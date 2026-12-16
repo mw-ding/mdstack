@@ -875,6 +875,33 @@ class TeamUp(Base):
         self.assertIn("crew-team-ext already running", r.stdout)
         self.new_session()
 
+    def test_team_refuses_the_split_before_startup(self):
+        """#2242 review r1: a team file whose repos set wake_target = "dispatcher-lead" is refused before any render,
+        session or watcher, instead of starting a team coordinator with no dispatcher; also once the team runs."""
+        team = self.write_team()
+        with open(team) as f:
+            unsplit = f.read()
+        refusal = ("crew: refusing to start: wake_target = dispatcher-lead (the front desk / dispatcher split) is not "
+                   "supported with up --team (%s#widgets, %s#gadgets)" % (team, team))
+
+        def split_up():
+            with open(team, "w") as f:
+                f.write(unsplit.replace('[team.runtime]\nname = "tmux"\n',
+                                        '[team.runtime]\nname = "tmux"\n[team.runtime.options]\n'
+                                        'wake_target = "dispatcher-lead"\n'))
+            before = len(self.calls())
+            r = self.crew("up", "--team", team, "--inputs", INPUTS)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn(refusal, r.stdout)
+            self.assertFalse([c for c in self.calls()[before:] if c[:1] in (["new-session"], ["new-window"])])
+        split_up()
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "state", "ext", "acme__widgets", "render")))
+        self.assertEqual([c for c in self.calls() if c[0] == "new-session"], [])
+        with open(team, "w") as f:
+            f.write(unsplit)
+        self.assertEqual(self.crew("up", "--team", team, "--inputs", INPUTS).returncode, 0)  # the team now runs
+        split_up()
+
     def test_team_coordinator_none_is_preflight_only(self):
         """#606: launch.coordinator = none renders every repo and starts no session or Stop hook in team mode too."""
         team = self.write_team()

@@ -572,6 +572,11 @@ def team(args):
         return 1
     for _, v, _ in repos:
         builder_warnings(v)
+    split_refs = [ref for ref, v, _ in repos if split(v)]
+    if split_refs:  # #2242: the front desk / dispatcher split is single-project only; never start it half-wired
+        print("crew: refusing to start: wake_target = dispatcher-lead (the front desk / dispatcher split) is not "
+              "supported with up --team (%s); unset it or run each project with mdstack up --project" % ", ".join(split_refs))
+        return 1
     if tmux.has_session(session):
         print("crew: %s already running; attach with: %s" % (session, attach_hint(session)))
         return team_reconcile(args, repos, root, session) or team_roles(args, repos)

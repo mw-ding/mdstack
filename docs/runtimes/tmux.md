@@ -817,7 +817,9 @@ setups render the same briefs; `coordinator-front-desk.md` and
 
 `mdstack up` refuses the split before window 0 starts when either split brief
 did not render. Validation refuses it without `launch.roles = "tmux"`, since the
-dispatcher is a role window, and on a session profile.
+dispatcher is a role window, and on a session profile. The split is
+single-project: `mdstack up --team` refuses a team whose repos set it, before
+any render, session or watcher starts.
 
 **Authority.** Only the front desk records owner words, verbatim, on the
 control item. The dispatcher applies recorded decisions and standing policy
