@@ -11,6 +11,7 @@ import contextlib
 import fcntl
 import glob
 import importlib.util
+import inspect
 import io
 import json
 import os
@@ -285,10 +286,13 @@ def harness(engine, model, effort, wt, state, mode, values, local=True, confined
 
 
 def coordinator_harness(engine, project_dir, state, mode, values, resume="fresh"):
-    """Coordinator argv from the engine's adapter, after the core's launch policy; resume (launch.resume) appends the
-    adapter's resume verb and, unless ask, the conversation id."""
+    """Coordinator argv from the engine's adapter, after the core's launch policy; an adapter whose coordinator_argv
+    takes effort gets the default tier's (#2273). resume (launch.resume) appends the adapter's resume verb and, unless
+    ask, the conversation id."""
     adapter, flags = launch_policy(engine, mode, values)
-    argv = adapter.coordinator_argv(project_dir, state, flags)
+    effort = {"effort": values["engines.default.effort"]} if "effort" in inspect.signature(
+        adapter.coordinator_argv).parameters else {}
+    argv = adapter.coordinator_argv(project_dir, state, flags, **effort)
     return argv if resume == "fresh" else argv + adapter.RESUME + ([] if resume == "ask" else [resume])
 
 

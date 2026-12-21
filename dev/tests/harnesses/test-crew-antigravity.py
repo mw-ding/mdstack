@@ -1,4 +1,5 @@
-"""Antigravity adapter tests (docs/specs/agy-runtime.md G1 #2115, G2 #2116, G4 #2118) using a fake `agy` and the tmux
+"""Antigravity adapter tests (docs/specs/agy-runtime.md G1 #2115, G2 #2116, G4 #2118; docs/specs/antigravity.md §2 #2273:
+every role, lead and the coordinator, Neon then Codex, with no Claude executable) using a fake `agy` and the tmux
 fixtures."""
 import importlib.util
 import json
@@ -6,16 +7,19 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
 from unittest import mock
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # dev/tests/: crew_testlib
-from crew_testlib import DeliveryBase, FAKE_COMPOSER, LivenessBase, ROOT_DIR, screen, SECRET, SendBase, SpawnBase
+from crew_testlib import DeliveryBase, FAKE_COMPOSER, INPUTS, LivenessBase, ROOT_DIR, screen, SECRET, SendBase, SpawnBase
 
 ADAPTER = os.path.join(ROOT_DIR, "harnesses", "antigravity", "adapter.py")
 POINTER = '"Read your brief at $CREW_BRIEF and follow it."'
+NEON = '["antigravity/gemini-4-neon", "codex/gpt-6.1-sol"]'  # the M72 target order (antigravity.md §2.2)
+WORKERS = ("builder", "reviewer", "synthesizer", "researcher")
 SENTINEL = "AIza" + "SentinelKeyValue000000000000000000000"  # built at run time; never in a file
 # The --log-file line `agy models` writes per $FAKE_AGY_AUTH, as agy 1.5.20 logs it signed in (U7); api_key and gcp are
 # unverified (U14). Signed out it prints SIGN_IN_ERROR and exits 1, its log carrying no authMethod.
@@ -60,6 +64,14 @@ class Fields(unittest.TestCase):
         self.assertEqual(argv, ["agy", "--model", "gemini-4-neon", "--effort", "medium", "--add-dir", "/s",
                                 "--settings", '{"trustedWorkspaces": ["/w"]}', "--dangerously-skip-permissions", "-i"])
         self.assertFalse([a for a in argv if "key" in a.lower() or "=" in a])
+
+    def test_coordinator_argv_is_neon_at_the_given_effort_with_no_resume(self):  # #2273
+        mod = module()
+        argv = mod.coordinator_argv("/p", "/s", ["--dangerously-skip-permissions"], "high")
+        self.assertEqual(argv, ["agy", "--model", "gemini-4-neon", "--effort", "high", "--add-dir", "/s",
+                                "--settings", '{"trustedWorkspaces": ["/p"]}', "--dangerously-skip-permissions", "-i"])
+        for absent in ("ROLES", "RESUME", "coordinator_setup"):  # every role; launch.resume refused; no turn-end guard
+            self.assertFalse(hasattr(mod, absent), absent)
 
     def test_trust_screen_probe_pattern(self):  # U9: the 1.5.20 trust screen ends on the bare mode footer
         head, foot = [tuple(map(re.compile, p)) for p in module().PROMPTS if "trust" in p[0]][0]
@@ -269,6 +281,167 @@ class Probe(LivenessBase):  # AC5
         self.assertIn("already restarted once; escalate", r.stdout)
 
 
+class NeonFirst:
+    """The M72 target profile (antigravity.md §2.2): coordinator antigravity, Neon then Codex in every tier and worker
+    role order, fallback_engine codex, and no `claude` executable on PATH (no stub, no installed CLI)."""
+
+    def write_profile(self, runtime="tmux", engine="antigravity", extra=""):
+        super().write_profile(runtime, engine)
+        text = Path(self.project).read_text().replace('coordinator = "antigravity"\n', 'coordinator = "antigravity"\n'
+                                                      'fallback_engine = "codex"\n' + "".join(
+            "%s = { order = %s }\n" % (t, NEON) for t in ("trivial", "default", "deep")))
+        Path(self.project).write_text(text + "".join("\n[engines.roles.%s]\norder = %s\n" % (r, NEON)
+                                                     for r in WORKERS) + extra)
+        if os.path.exists(os.path.join(self.engines, "claude")):
+            os.remove(os.path.join(self.engines, "claude"))
+        self.env["PATH"] = os.pathsep.join(d for d in self.env["PATH"].split(os.pathsep)
+                                           if not os.path.exists(os.path.join(d, "claude")))
+        self.assertIsNone(shutil.which("claude", path=self.env["PATH"]))
+        fake_agy(os.path.join(self.tmp, "bin"))
+        self.env.update(FAKE_AGY_AUTH="pro", CODEX_HOME=os.path.join(self.tmp, "codex-home"))
+
+    def launches(self):
+        return [c[-1] for c in self.calls() if c[0] in ("new-session", "new-window", "respawn-window")]
+
+
+class AllRoles(NeonFirst, LivenessBase):
+    """Coordinator, leads and every worker role launch, wake and restart on Neon, fall back to Codex, and refuse what
+    agy cannot do, all with Claude absent (antigravity.md §2, slice 2)."""
+
+    def setUp(self):
+        super().setUp()  # mdstack up, then spawn builder --issue 7, on this profile
+        self.lead = self.mod.commands()["lead"]
+
+    def agy(self, effort="medium"):
+        return "exec agy --model gemini-4-neon --effort %s --add-dir %s --settings " % (effort, self.state)
+
+    def name(self, call):
+        return call[call.index("-n") + 1]
+
+    def test_coordinator_launches_on_neon_at_the_default_tier_effort(self):
+        launch = self.new_session()[-1]
+        trust = shlex.quote(json.dumps({"trustedWorkspaces": [self.project_dir]}))
+        self.assertTrue(launch.endswith("%s%s --dangerously-skip-permissions -i %s" % (self.agy(), trust, POINTER)), launch)
+        self.assertFalse([c for c in self.launches() if "claude" in c])
+
+    def test_every_lead_launches_on_neon_and_restarts_once(self):
+        args = mock.Mock(project=self.project, org_profile=None, timeout=1)
+        for role, window in (("builder", 2), ("reviewer", 3), ("synthesizer", 1), ("dispatcher", 4)):
+            with self.subTest(lead=role):
+                self.put("render/runtime/%s-lead.md" % role, "Lead the %s pool.\n" % role)
+                with mock.patch.dict(os.environ, self.env):
+                    self.assertEqual(self.lead.ensure(args, role), 0)
+                    name, rec = [(n, r) for n, r in self.lead.records(self.state) if r["index"] == window][0]
+                    self.assertEqual((rec["engine"], rec["harness"]), ("antigravity", "agy"))
+                    self.assertIn(self.agy(), self.windows()[-1][-1])
+                    self.mod.tmux.kill_window("crew-acme-widgets", window)
+                    self.assertEqual(self.lead.ensure(args, role), 0)  # the one restart, on Neon again
+                    self.assertEqual(dict(self.lead.records(self.state))[name]["restarts"], 1)
+                    self.assertIn(self.agy(), self.windows()[-1][-1])
+        self.assertFalse([c for c in self.launches() if "claude" in c])
+
+    def test_every_worker_role_on_neon_with_its_tier_effort(self):
+        self.assertEqual((self.record("ben-7")["harness"], self.record("ben-7")["effort"]), ("agy", "medium"))
+        self.pr(9, "codex gpt-6.1-sol medium")
+        for args, effort in ((("reviewer", "--pr", "9", "--tier", "trivial"), "low"),
+                             (("researcher", "--issue", "8", "--tier", "deep"), "high"),
+                             (("synthesizer", "--pr", "9"), "medium")):
+            with self.subTest(role=args[0]):
+                r = self.spawn(*args)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertIn(self.agy(effort), self.windows()[-1][-1])
+                self.assertEqual(self.record(self.name(self.windows()[-1]))["engine"], "antigravity")
+        self.assertFalse([c for c in self.launches() if "claude" in c])
+
+    def test_role_order_replaces_the_tier_order_and_the_tier_keeps_effort(self):
+        text = Path(self.project).read_text()
+        Path(self.project).write_text(text.replace('[engines.roles.builder]\norder = %s' % NEON,
+                                                   '[engines.roles.builder]\norder = ["codex/gpt-6.1-sol"]'))
+        r = self.spawn("builder", "--issue", "8", "--tier", "deep")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("exec codex -m gpt-6.1-sol -c model_reasoning_effort=high ", self.windows()[-1][-1])
+
+    def test_codex_takes_every_launch_when_agy_is_missing(self):
+        os.remove(os.path.join(self.tmp, "bin", "agy"))
+        r = self.spawn("builder", "--issue", "8")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("exec codex -m gpt-6.1-sol -c model_reasoning_effort=medium ", self.windows()[-1][-1])
+        self.put("render/runtime/builder-lead.md", "Lead the builder pool.\n")
+        with mock.patch.dict(os.environ, self.env):
+            self.assertEqual(self.lead.ensure(mock.Mock(project=self.project, org_profile=None, timeout=1), "builder"), 0)
+        self.assertEqual(dict(self.lead.records(self.state))["ben-lead"]["engine"], "codex")
+
+    def test_reviewer_waits_when_the_builder_used_both_engines(self):  # §2.6: never a silent same-engine reviewer
+        self.pr(9, "antigravity gemini-4-neon medium\nEngine: codex gpt-6.1-sol medium")
+        r = self.spawn("reviewer", "--pr", "9")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("no eligible", r.stdout)
+        self.assertIn("['antigravity', 'codex']", r.stdout)
+        self.assertFalse(os.path.exists(os.path.join(self.state, "runs", "vera-9-r1-review.json")))
+
+    def test_quota_restart_walks_the_order_to_codex(self):  # one restart on the next engine, work kept
+        wt = self.record("ben-7")["worktree"]
+        Path(wt, "draft.txt").write_text("dirty\n")
+        self.set_pane(10, command="agy", screen=screen("agy-quota"))
+        self.assertEqual(self.probe(), "quota")
+        r = self.crew("restart", "ben-7", "--project", self.project, "--timeout", "1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rec = self.record("ben-7")
+        self.assertEqual((rec["engine"], rec["exhausted"], rec["worktree"]), ("codex", ["antigravity"], wt))
+        self.assertEqual(Path(wt, "draft.txt").read_text(), "dirty\n")
+
+    def coordinator(self, *args):
+        with open(self.state_file) as f:
+            state = json.load(f)
+        state.setdefault("_panes", {})["crew-acme-widgets:0"] = "agy"  # window 0's foreground after the respawn
+        with open(self.state_file, "w") as f:
+            json.dump(state, f)
+        r = self.crew("restart", "ash", "--project", self.project, "--timeout", "1", *args)
+        return r, [c for c in self.calls() if c[0] == "respawn-window"]
+
+    def test_coordinator_restarts_fresh_and_refuses_resume(self):
+        text = Path(self.project).read_text()
+        Path(self.project).write_text(text.replace("default = { order = %s }" % NEON,
+                                                   'default = { order = %s, effort = "low" }' % NEON))
+        r, calls = self.coordinator()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("crew: relaunched ash in place (window 0, resume fresh)", r.stdout)
+        self.assertTrue(calls[-1][-1].endswith("--dangerously-skip-permissions -i %s" % POINTER), calls[-1][-1])
+        self.assertIn(self.agy("low"), calls[-1][-1])  # restart re-resolves the profile's default effort
+        for resume in ("ask", "d3af8514-565a"):
+            r, again = self.coordinator("--resume", resume)
+            self.assertEqual((r.returncode, len(again)), (1, len(calls)), r.stdout)
+            self.assertIn("refusing coordinator relaunch: antigravity cannot resume", r.stdout)
+
+    def test_up_refuses_resume_and_non_bypass_modes_for_the_coordinator(self):
+        self.crew("down", "--project", self.project)
+        sessions = len([c for c in self.calls() if c[0] == "new-session"])
+        r = self.crew("up", "--project", self.project, "--inputs", INPUTS, "--resume", "ask")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("launch.resume needs a claude-code or codex coordinator, not antigravity", r.stdout)
+        for mode in ("auto", "safe"):
+            Path(self.project).write_text(Path(self.project).read_text().replace(
+                'name = "tmux"', 'name = "tmux"\noptions = { permission_mode = "%s" }' % mode, 1))
+            r = self.up()
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("Antigravity supports only permission_mode=bypass", r.stdout)
+            Path(self.project).write_text(Path(self.project).read_text().replace(
+                '\noptions = { permission_mode = "%s" }' % mode, "", 1))
+        self.assertEqual(len([c for c in self.calls() if c[0] == "new-session"]), sessions)
+
+    def test_invalid_models_refuse_before_any_launch(self):
+        before = self.launches()
+        for old, new in (('coordinator = "antigravity"', 'coordinator = "agy"'),
+                         ('[engines.roles.builder]\norder = ["antigravity/gemini-4-neon"',
+                          '[engines.roles.builder]\norder = ["antigravity/gemini-4-neon-high"')):
+            Path(self.project).write_text(Path(self.project).read_text().replace(old, new, 1))
+            r = self.spawn("builder", "--issue", "8")
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertTrue("unknown value 'agy'" in r.stdout or "unknown antigravity model" in r.stdout, r.stdout)
+            Path(self.project).write_text(Path(self.project).read_text().replace(new, old, 1))
+        self.assertEqual(self.launches(), before)
+
+
 def agy_record(test, name="ben-7"):
     rec = test.record(name)
     rec.update(engine="antigravity", harness="agy")
@@ -297,6 +470,18 @@ class WakeComposer(SendBase):  # G3 AC1: a typed wake into the idle composer, co
         self.assertEqual([c[3:] for c in self.calls() if c[0] == "send-keys"], [["-l", nudge], ["Enter"]])
         c = json.loads(Path(self.composer).read_text())
         self.assertEqual((c["draft"], c["history"][-1]), ([], "> " + nudge))  # left the composer, into the transcript
+        self.assertIn("sent ", r.stdout)
+
+    def test_idle_agy_coordinator_takes_a_typed_wake(self):  # #2273: window 0 on agy, the same composer check
+        self.write_profile(engine="antigravity")
+        self.env["CREW_ROLE"] = "builder"
+        r = self.send("ash", "blocked", "#12")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        nudge = "inbox: " + self.inbox("ash")[0]["id"]
+        self.assertEqual([c[1:] for c in self.calls() if c[0] == "send-keys"],
+                         [["-t", "=crew-acme-widgets:0", "-l", nudge], ["-t", "=crew-acme-widgets:0", "Enter"]])
+        c = json.loads(Path(self.composer).read_text())
+        self.assertEqual((c["draft"], c["history"][-1]), ([], "> " + nudge))
         self.assertIn("sent ", r.stdout)
 
     def test_unsubmitted_wake_is_reported_not_retyped(self):  # negative control: the composer still holds it
