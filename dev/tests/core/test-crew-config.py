@@ -693,27 +693,32 @@ class ValidateTest(unittest.TestCase):
             self.assertEqual(code, 1, lines)
             self.assertTrue(any(line.startswith(expected) for line in lines), lines)
 
-    def test_restricted_engine_models_and_roles(self):  # agy-runtime.md G2 (#2116)
-        roles = '\n[engines.roles]\nreviewer = { order = ["antigravity/gemini-4-neon"] }\nresearcher = { order = ["antigravity/gemini-4-neon"] }\n'
-        self.assertEqual(validate(VALID + roles)[0], 0)
-        only = "antigravity runs only in the reviewer and researcher orders (engines.roles.<role>.order)"
-        for text, expected in (
-                (VALID + roles.replace("gemini-4-neon", "gemini-4-neon-xhigh", 1),
+    def test_restricted_engine_models(self):  # agy-runtime.md G2 (#2116); every role, tier and fallback (#2273)
+        neon = '["antigravity/gemini-4-neon", "codex/gpt-6.1-sol"]'
+        engines = VALID[VALID.index("[engines]"):VALID.index("[paths]")]
+        target = VALID.replace(engines, '[engines]\ncoordinator = "antigravity"\nfallback_engine = "codex"\n' + "".join(
+            '%s = { order = %s }\n' % (t, neon) for t in ("trivial", "default", "deep")) + "".join(
+            '\n[engines.roles.%s]\norder = %s\n' % (r, neon) for r in ("builder", "reviewer", "synthesizer", "researcher")) + "\n")
+        for text in (target, target.replace('fallback_engine = "codex"', 'fallback_engine = "antigravity"'),
+                     target + '\n[flavor.custom.x]\nbase = "standard"\nengines = { default = { order = %s } }\n' % neon):
+            self.assertEqual(validate(text), (0, ["crew-config: OK (crew.toml)"]))
+        for old, new, expected in (
+                ('[engines.roles.reviewer]\norder = ["antigravity/gemini-4-neon"', '[engines.roles.reviewer]\norder = ["antigravity/gemini-4-neon-xhigh"',
                  "crew.toml:engines.roles.reviewer.order[0]: unknown antigravity model 'gemini-4-neon-xhigh' (known: gemini-4-neon)"),
-                (VALID + roles.replace('neon"] }\nresearcher', 'pro"] }\nresearcher'),
-                 "crew.toml:engines.roles.reviewer.order[0]: unknown antigravity model 'gemini-4-pro' (known: gemini-4-neon)"),
-                (VALID.replace('trivial = { order = ["claude-code/sonnet"] }', 'trivial = { order = ["antigravity/gemini-4-neon"] }'),
-                 "crew.toml:engines.trivial.order[0]: " + only),
-                (VALID.replace('coordinator = "codex"', 'coordinator = "codex"\nfallback_engine = "antigravity"'),
-                 "crew.toml:engines.fallback_engine: " + only),
-                (VALID.replace('coordinator = "codex"', 'coordinator = "antigravity"'), "crew.toml:engines.coordinator: " + only),
-                (VALID + roles.replace("reviewer =", "builder ="), "crew.toml:engines.roles.builder.order[0]: " + only),
-                (VALID + roles.replace("reviewer =", "synthesizer ="), "crew.toml:engines.roles.synthesizer.order[0]: " + only),
-                (VALID + '\n[flavor.custom.x]\nbase = "standard"\nengines = { default = { order = ["antigravity/gemini-4-neon"] } }\n',
-                 "crew.toml:flavor.custom.x.engines.default.order[0]: " + only)):
-            code, lines = validate(text)
+                ('deep = { order = ["antigravity/gemini-4-neon"', 'deep = { order = ["antigravity/gemini-4-pro"',
+                 "crew.toml:engines.deep.order[0]: unknown antigravity model 'gemini-4-pro' (known: gemini-4-neon)"),
+                ('default = { order = %s }' % neon, 'default = { order = %s, effort = "xhigh" }' % neon,
+                 "crew.toml:engines.default.effort: unknown value 'xhigh' (expected one of: low, medium, high)"),
+                ('coordinator = "antigravity"', 'coordinator = "agy"',
+                 "crew.toml:engines.coordinator: unknown value 'agy' (expected one of: claude-code, codex, pi, cursor, muse, antigravity)"),
+                ('fallback_engine = "codex"', 'fallback_engine = "gemini"',
+                 "crew.toml:engines.fallback_engine: unknown value 'gemini' (expected one of: claude-code, codex, muse, opencode, pi, cursor, antigravity)"),
+                ('[engines.roles.researcher]', '[engines.roles.lead]', "crew.toml:engines.roles.lead: unknown key")):
+            code, lines = validate(target.replace(old, new, 1))
             self.assertEqual(code, 1, lines)
             self.assertIn(expected, lines)
+        code, lines = validate(target + '\n[flavor.custom.x]\nbase = "standard"\nengines = { trivial = { order = ["antigravity/gemini-4-neon-low"] } }\n')
+        self.assertIn("crew.toml:flavor.custom.x.engines.trivial.order[0]: unknown antigravity model 'gemini-4-neon-low' (known: gemini-4-neon)", lines)
 
     def test_tool_probes(self):
         tools = '\n[tools.example]\nrunning = ["session", "version"]\ninstalled = ["example", "--version"]\npin = "2.10.0"\n'

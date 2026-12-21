@@ -56,7 +56,7 @@ them names a harness. A module states:
 | `role_env(wt)` | no | extra window environment for a local role launch or restart, never argv; absent means none. Claude Code sets `CLAUDE_CODE_SANDBOXED=1` for a run copy it adds by `--add-dir`, so its untrusted-folder prompt never parks the run (#2210) |
 | `builder_checks(values)` | no | run-copy trust rows: doctor reports them; up, local builder spawn and restart warn before launch |
 | `role_argv(model, effort, wt, state, flags)` | with a launch | role launch line (C3); without it the engine is schema-only and `mdstack spawn` skips it |
-| `coordinator_argv(project_dir, state, flags)`, `RESUME` | with a launch | coordinator launch line, and its `launch.resume` verb (none: refused) |
+| `coordinator_argv(project_dir, state, flags[, effort])`, `RESUME` | with a launch | coordinator launch line, and its `launch.resume` verb (none: refused); an adapter whose `coordinator_argv` takes `effort` receives the default tier's effort (#2273) |
 | `coordinator_setup(project_dir, state)` | no | turn-end guard `mdstack up` installs for this coordinator (C1) |
 | `host_checks()`, `coordinator_checks(values, project_dir)`, `role_checks(values, checkout)` | no | trust and preflight rows: `mdstack up` refuses on a failed host check; `mdstack doctor` prints all three, role checks against the checkout role worktrees come from (C5) |
 | `sandbox_roots(values)` | no | the writable roots its launcher grants a session by default, or `None` when it sandboxes none: `mdstack doctor`'s `sandbox` row and `mdstack up` refuse when none covers the checkout's `.git` and no `sandbox_env` is set ([mdstack doctor](tmux.md#mdstack-doctor), #1544) |
@@ -210,8 +210,9 @@ it is not a coordinator choice. Its non-interactive review command is in
 
 ## Antigravity (`antigravity`)
 
-The Google Antigravity CLI, `agy`, for reviewer and researcher runs only
-([agy runtime spec](../specs/agy-runtime.md), M66). Values marked (U*n*)
+The Google Antigravity CLI, `agy`, for every role, lead and the coordinator
+([agy runtime spec](../specs/agy-runtime.md), M66;
+[all-role spec](../specs/antigravity.md), M72). Values marked (U*n*)
 were checked on the real `agy` 1.5.20 on the Pro login (#2150, and the S1
 live smoke on #2121): U1, U2, U6, U7, U9's trust screen and U10–U13. U3,
 U4, U9's welcome and sign-in screens and U14 are still read from the `agy`
@@ -220,9 +221,9 @@ declared gaps ([spec §4](../specs/agy-runtime.md#4-open-facts-on-the-real-cli))
 
 | Field | Antigravity |
 |---|---|
-| Launch line (C3) | Role: `agy --model <model> --effort <effort> --add-dir <state-dir>/<owner>__<repo> --settings '{"trustedWorkspaces": ["<worktree>"]}' <mode-flags> -i <pointer>` in the assigned worktree (U10, U12, U13). `agy` refuses a positional prompt (exit 2), so `-i` carries the pointer; `--settings` trusts the worktree for that session only and is never written to `settings.json` (U9, U11). `<model>` is `gemini-4-neon`, the only model the adapter declares; the tier's `low`, `medium` or `high` effort passes through, and an effort-suffixed id such as `gemini-4-neon-xhigh` is refused at validation. `<mode-flags>` for `bypass`: `--dangerously-skip-permissions` (U11); `auto` and `safe` are refused before a window opens, naming bypass. No coordinator launch and no `launch.resume` verb: the adapter declares no `coordinator_argv` or `RESUME`. Each variable named in `[engines.env]` goes to the role window's environment, never argv; spawn refuses while one is unset. |
+| Launch line (C3) | Role: `agy --model <model> --effort <effort> --add-dir <state-dir>/<owner>__<repo> --settings '{"trustedWorkspaces": ["<worktree>"]}' <mode-flags> -i <pointer>` in the assigned worktree (U10, U12, U13). `agy` refuses a positional prompt (exit 2), so `-i` carries the pointer; `--settings` trusts the worktree for that session only and is never written to `settings.json` (U9, U11). `<model>` is `gemini-4-neon`, the only model the adapter declares; the tier's `low`, `medium` or `high` effort passes through, and an effort-suffixed id such as `gemini-4-neon-xhigh` is refused at validation. `<mode-flags>` for `bypass`: `--dangerously-skip-permissions` (U11); `auto` and `safe` are refused before a window opens, naming bypass. Coordinator: the same line on `gemini-4-neon` at the default tier's effort, trusting the project dir, from `coordinator_argv` (#2273). No `launch.resume` verb: the adapter declares no `RESUME`, so `mdstack up` and `mdstack restart` refuse any `launch.resume` but `fresh`, and a restarted coordinator rebuilds its work from its inbox and status files. Each variable named in `[engines.env]` goes to the role window's environment, never argv; spawn refuses while one is unset. |
 | Trust and first-run dialogs (C5) | Sign in, or set up API-key or Cloud auth, and run `agy` once in the checkout with the owner attached before dispatch ([auth setup](#antigravity-auth-setup)). `--dangerously-skip-permissions` does not skip workspace trust (U11); the launch line's session-only `--settings` does, so a role run never meets the trust screen. Screens that probe `ambiguous` (U9): `Do you trust the contents of this project?` over the bare mode footer (checked live), and, unverified, `Welcome to Antigravity …` over a `Press Enter to continue` last line and `Sign in with Google …` over `Esc to cancel`; and a fatal `✕ [API Error: 4xx` line other than 429 (U4). No dialog is answered automatically. |
-| Turn-end and wake recipe (C1) | Role: a typed `inbox: <msg-id>` line plus Enter starts a turn in an idle session; the watcher's typed wake covers the rest. No coordinator runs on `agy`, so no turn-end guard and no `coordinator_setup`. The S1 live smoke delivered one typed wake through `mdstack send`, acked by the composer, and the run wrote its `ack` and `done:` lines. |
+| Turn-end and wake recipe (C1) | Role: a typed `inbox: <msg-id>` line plus Enter starts a turn in an idle session; the watcher's typed wake covers the rest. A coordinator on `agy` takes the same typed wake into window 0; the adapter declares no `coordinator_setup`, so no turn-end guard is installed. The S1 live smoke delivered one typed wake through `mdstack send`, acked by the composer, and the run wrote its `ack` and `done:` lines. |
 | Idle detection (C1) | `agy` in the foreground and no pane output for `--idle` seconds (default 30), from tmux's window activity time, as for every adapter. |
 | Busy and composer screen (C1) | Composer row `>` and a space, then its placeholder (`> Auto mode: …`), between two rules above a `? for shortcuts` footer (U1); `mdstack send` confirms a nudge by it. Busy: the footer opens with lowercase `esc to cancel`, then the mode after a run of spaces (U2), so a dialog's `Esc to cancel` never matches; `mdstack upgrade` waits it out. |
 | Transient-error text (C5) | At the line start (U4): the retry countdown `Model unavailable (attempt <n>/<m>), retrying in <n>s`, after an optional spinner glyph, or `✕ [API Error: 429` or a 5xx code without the usage-limit words. A `RESOURCE_EXHAUSTED` that `agy` retries is transient, not quota. Tool output, file names, diffs and quoted text never match. |
@@ -233,15 +234,18 @@ declared gaps ([spec §4](../specs/agy-runtime.md#4-open-facts-on-the-real-cli))
 | Code-review skill | Gap: none declared, so a self-gate review on this harness uses the protocol §3 rubric alone. |
 | Install pointer (C3) | Only the launch prompt points to `$CREW_BRIEF`; no discovery or home files are written. Gap: `mdstack bootstrap --harness antigravity` is not implemented. Use rendered tmux briefs with `mdstack up` / `mdstack spawn`. |
 
-**Roles and independence.** The adapter declares
-`ROLES = ("reviewer", "researcher")`. Config validation refuses an
-`antigravity/<model>` entry anywhere but `[engines.roles.reviewer]` and
-`[engines.roles.researcher]` orders: in a tier order, `fallback_engine`,
-`engines.coordinator` or the builder or synthesizer order. `antigravity` is
-an engine distinct from `claude-code` and `codex` for
-[reviewer engine selection](../roles.md#reviewer-engine-selection). No
-shipped profile names it; a crew opts in by adding it to a reviewer or
-researcher order.
+**Roles and independence.** The adapter declares no `ROLES`, so an
+`antigravity/<model>` entry is valid in any tier order, flavor tier order or
+`[engines.roles]` order, and `antigravity` is a valid `engines.coordinator`
+or `fallback_engine` (#2273). Validation still refuses any model but
+`gemini-4-neon`, an effort-suffixed id and an effort outside `low`,
+`medium` and `high`. `antigravity` is an engine distinct from `claude-code`
+and `codex` for
+[reviewer engine selection](../roles.md#reviewer-engine-selection): with a
+builder that used both Neon and Codex in an order of only those two, the
+reviewer spawn refuses, naming both, and never falls back to the builder's
+engine. No shipped profile names it; a crew opts in by adding it to its
+orders and `engines.coordinator`.
 
 **Login check.** `agy` has no auth subcommand. `host_checks()` runs
 `agy --log-file <temp> models` (U7) and reads only the `authMethod` its log
