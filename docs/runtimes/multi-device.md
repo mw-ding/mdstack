@@ -3,7 +3,7 @@
 > - **Status:** partly built
 > - **Applies to:** a tmux primary plus forge-less runner hosts
 > - **Current rules:** [tmux binding](tmux.md), [protocol](../protocol.md)
-> - **Built:** host inventory, `mdstack host check`, `mdstack hosts`, `mdstack host prepare`, the remote call and runner, [Forge-less hosts](#forge-less-hosts-remote-test-runner) and its [runbook](#runbook-add-a-runner-host), the [role-host runbook](#runbook-add-or-remove-a-role-host), the [host OS adapter](#host-os-adapters) dispatch and the `macos` and `linux` adapters, [placement](#placement) in `mdstack spawn`, the [remote run lifecycle](#remote-run-lifecycle) (`spawn`, `kill`, `restart`, `down`), [remote attach and logs](#observability), [remote wakes and messages](#remote-wakes-and-messages) (`pull`, `send`, `host_scan_interval`), the owner's [`mdstack connect`](#connect-to-a-host) login, [partition handling](#failure-and-partition) (`unreachable`, reconcile, abandon with a tombstone), proved on fakes, and the pull through a disconnect and a placed run's partition on lab C (#204–#208, #345–#349, #726–#729, #1358, #1359, #1363), plus the two-host dry run on lab C as a simulated host (#209, #1442), a declared [command checkout](#command-checkout) on the primary (#1723), and M69's runner-session engine login probes in [host readiness](#host-readiness), the `ordered` [placement](#placement) mode and the host-readable ownership profile for [remote runs](#remote-run-lifecycle) (#2204, #2205, #2209), and M71's [front desk and dispatcher split](#front-desk-and-dispatcher-split) on the primary host (#2239–#2242)
+> - **Built:** host inventory, `mdstack host check`, `mdstack hosts`, `mdstack host prepare`, the remote call and runner, [Forge-less hosts](#forge-less-hosts-remote-test-runner) and its [runbook](#runbook-add-a-runner-host), the [role-host runbook](#runbook-add-or-remove-a-role-host), the [host OS adapter](#host-os-adapters) dispatch and the `macos` and `linux` adapters, [placement](#placement) in `mdstack spawn`, the [remote run lifecycle](#remote-run-lifecycle) (`spawn`, `kill`, `restart`, `down`), [remote attach and logs](#observability), [remote wakes and messages](#remote-wakes-and-messages) (`pull`, `send`, `host_scan_interval`), the owner's [`mdstack connect`](#connect-to-a-host) login, [partition handling](#failure-and-partition) (`unreachable`, reconcile, abandon with a tombstone), proved on fakes, and the pull through a disconnect and a placed run's partition on lab C (#204–#208, #345–#349, #726–#729, #1358, #1359, #1363), plus the two-host dry run on lab C as a simulated host (#209, #1442), a declared [command checkout](#command-checkout) on the primary (#1723), and M69's runner-session engine login probes in [host readiness](#host-readiness), the `ordered` [placement](#placement) mode and the host-readable ownership profile for [remote runs](#remote-run-lifecycle) (#2204, #2205, #2209), M72's shared engine policy in that profile (#2275), and M71's [front desk and dispatcher split](#front-desk-and-dispatcher-split) on the primary host (#2239–#2242)
 > - **Last checked:** 2026-12-16 at `ec7c4a8`
 
 How one coordinator runs role sessions on several hosts (laptops, a
@@ -398,7 +398,21 @@ the resolved repo/control item, authorized identities and owning runtime name
 and instance, with host-local state paths and no credentials or primary
 filesystem dependencies. `mdstack ownership` re-reads the live control item
 before each push, post, label and land; moved or unreadable ownership refuses.
-Remote builder briefs omit the claim heartbeat command because the claim
+Spawn and restart also carry the primary's resolved engine policy (#2275,
+[spec §4](../specs/antigravity.md#4-shared-engine-policy-across-hosts)):
+every `engines.*` key (selectors, tier orders and efforts, role orders,
+`fallback_engine`, `[engines.env]` variable names, never values) with its
+source layer and a content revision. The host writes those keys into the same
+profile, so its CLI resolves the primary's engine keys, and records the
+revision; the primary's run record keeps it, and a restart under a changed
+policy keeps the old one as `engine_policy_from` without changing the run's
+engine. The host refuses before any window stops or worktree is added on an
+unsupported schema, a revision that does not match its keys, a relaunch whose
+recorded revision differs from the host's (naming the differing keys), an
+engine/model/effort outside the role's (else the tier's) order and effort, a
+model or role its adapter does not declare, or an `[engines.env]` name unset on
+that host. Refusals name keys, layers and the tuple, never values. Remote
+builder briefs omit the claim heartbeat command because the claim
 stays on the primary; status and liveness use the existing pull and probe
 path. Local heartbeat instructions stay unchanged. Worktrees
 come from a `--mirror` clone, so they have no `refs/remotes/origin/*`; spawn
