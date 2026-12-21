@@ -57,7 +57,7 @@ def spawn(values, state, name, rec, brief, worktree=None, ref=None, tier=None, p
     """Start the run on its host in wt/<worktree> at rec's head fetched from ref, carrying the brief and the PR's
     review files; with no worktree, relaunch the kept run in its own worktree with this brief. Both carry the
     primary's engine policy (prov: resolve_profile's key-to-layer map); on ok rec records its revision, and a
-    relaunch under a changed revision keeps the previous one as engine_policy_from (antigravity.md §4)."""
+    relaunch under a changed revision keeps the previous one as engine_policy_from (multi-device.md)."""
     policy = engine_policy(values, prov)
     with open(brief, encoding="utf-8") as f:
         fields = dict(window=name, role=rec["role"], engine=rec["engine"], model=rec["model"], effort=rec["effort"],

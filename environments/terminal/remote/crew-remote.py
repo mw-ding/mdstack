@@ -750,7 +750,7 @@ def policy_revision(keys):
 
 
 def engine_policy(request, rec, adapter):
-    """(keys, None) or (None, refusal) for the primary's engine policy (docs/specs/antigravity.md §4). A request
+    """(keys, None) or (None, refusal) for the primary's engine policy (docs/runtimes/multi-device.md). A request
     without one keeps host defaults. Refuse an unsupported schema, a revision that does not match its keys, a
     relaunch whose recorded revision differs from this host's, a tuple outside the role's (else the tier's) order
     and effort, a model or role the host's adapter does not declare, or an unset [engines.env] name. Diagnostics name
