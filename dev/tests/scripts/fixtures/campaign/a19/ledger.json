@@ -826,11 +826,16 @@
      ]
     },
     "coordinator_argv": {
-     "unsupported": "No `coordinator_argv` and no `RESUME` (§2)."
+     "oracle": true,
+     "tests": [
+      "harnesses/test-crew-antigravity.py:test_coordinator_argv_is_neon_at_the_given_effort_with_no_resume",
+      "harnesses/test-crew-antigravity.py:test_coordinator_launches_on_neon_at_the_default_tier_effort"
+     ],
+     "spec": "docs/specs/antigravity.md#2-selection-and-compatibility-contract"
     },
     "coordinator_setup": {
-     "unsupported": "No turn-end guard and no `coordinator_setup`: no coordinator runs on `agy`.",
-     "spec": "docs/specs/agy-runtime.md#g3-wake-idle-and-status-2117"
+     "unsupported": "the adapter declares no `coordinator_setup`, so no turn-end guard is installed",
+     "spec": "docs/runtimes/harness-adapters.md#antigravity-antigravity"
     },
     "host_checks": {
      "oracle": true,
