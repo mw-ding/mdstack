@@ -1,7 +1,7 @@
 ---
 type: changed
 issue: 2289
-pr: TBD
+pr: 2298
 date: 2026-12-21
 box-skill: none
 ---
