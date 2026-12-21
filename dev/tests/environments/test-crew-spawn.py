@@ -1317,6 +1317,73 @@ class RemoteRun(KillLandedBase):  # #345: spawn, kill, restart, down and status 
         with open(os.path.join(self.state, "wake", "queue.jsonl")) as f:
             return [w["line"] for w in map(json.loads, f) if w["reason"] == "status"]
 
+    def engine_keys(self, project):
+        spec = importlib.util.spec_from_file_location("render", os.path.join(os.path.dirname(self.ENTRY), "..", "..",
+                                                                               "..", "core", "crew-render.py"))
+        render = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(render)
+        values, problems = render.resolve(project, None)
+        self.assertEqual(problems, [])
+        return {k: v for k, v in values.items() if k.startswith("engines.")}
+
+    def host_files(self):
+        found = []
+        for d, _, names in os.walk(self.root):
+            for n in names:
+                with open(os.path.join(d, n), "rb") as f:
+                    found.append(f.read())
+        return b"\n".join(found)
+
+    def test_engine_policy_matches_on_the_host_across_restart_and_rollback(self):  # #2275, antigravity.md §4
+        with open(self.project, "a") as f:
+            f.write('\n[engines.roles.builder]\norder = ["claude-code/opus", "codex/gpt-6.1-sol"]\n')
+        self.spawned()
+        rec, host = self.record("ben-7"), os.path.join(self.root, "state", "acme__widgets", "runs", "ben-7.project.toml")
+        self.assertEqual(self.engine_keys(host), self.engine_keys(self.project))
+        first = rec["engine_policy"]
+        with open(os.path.join(self.root, "state", "acme__widgets", "runs", "ben-7.json")) as f:
+            self.assertEqual(json.load(f)["engine_policy"]["revision"], first)
+        with open(os.path.join(self.wt, "wip.txt"), "w") as f:
+            f.write("x\n")
+        with open(self.project, "a") as f:  # a policy change between launch and restart
+            f.write('[engines.roles.reviewer]\norder = ["codex/gpt-6.1-sol", "claude-code/opus"]\n')
+        self.set_host_pane(self.env["FAKE_TMUX_PANE"].replace(" 0 0 ", " 1 0 "))
+        self.pane()
+        r = self.crew("restart", "ben-7", "--project", self.project)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rec = self.record("ben-7")
+        self.assertEqual((rec["engine_policy_from"], rec["engine"]), (first, "claude-code"))
+        self.assertNotEqual(rec["engine_policy"], first)
+        self.assertEqual(self.engine_keys(host), self.engine_keys(self.project))
+        with open(self.project) as f:  # rollback that drops the running engine: refused, work and record kept
+            text = f.read().replace('order = ["claude-code/opus", "codex/gpt-6.1-sol"]', 'order = ["codex/gpt-6.1-sol"]')
+        with open(self.project, "w") as f:
+            f.write(text)
+        rec.pop("restarts")
+        with open(os.path.join(self.state, "runs", "ben-7.json"), "w") as f:
+            json.dump(rec, f)
+        self.set_host_pane(self.env["FAKE_TMUX_PANE"].replace(" 0 0 ", " 1 0 "))
+        r = self.crew("restart", "ben-7", "--project", self.project)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        print("restart after rollback: exit %d; stdout=%r" % (r.returncode, r.stdout))
+        self.assertIn("refusing restart on host-b: refused: engine policy mismatch: claude-code/opus/", r.stdout)
+        self.assertIn("not in engines.roles.builder.order (from project)", r.stdout)
+        self.assertIn("worktree, claim and run record kept", r.stdout)
+        self.assertTrue(os.path.exists(os.path.join(self.wt, "wip.txt")))
+        self.assertEqual(self.record("ben-7")["engine_policy"], rec["engine_policy"])
+
+    def test_engine_env_values_stay_on_their_host(self):  # #2275: names travel, values never
+        with open(self.project, "a") as f:
+            f.write('\n[engines.env]\nclaude-code = ["CREW_POLICY_SENTINEL"]\n')
+        self.env["CREW_POLICY_SENTINEL"] = SECRET
+        r = self.spawn("builder", "--issue", "7")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("engine claude-code needs CREW_POLICY_SENTINEL set on this host ([engines.env]), never copied "
+                      "from the primary; role builder, tier default, claude-code/", r.stdout)
+        self.assertNotIn(SECRET, r.stdout + r.stderr)
+        self.assertNotIn(SECRET.encode(), self.host_files())
+        self.assertEqual(self.host_windows(), {"0": "runner"})
+
     def test_watch_pulls_remote_status_lines_once_across_a_drop_and_a_restart(self):  # #346 C1, C4
         self.spawned()
         self.host_status("step: 1\nblocked: #7 hold\n")
