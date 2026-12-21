@@ -1,10 +1,10 @@
 # Project docs consolidation
 
-> - **Status:** partly built
+> - **Status:** built
 > - **Applies to:** the repos a crew works on (its project repo, plus any packs or upstreams the profile lists); mdstack's own docs are [Track A](README.md#documentation-principles) ([#676](https://github.com/mw-ding/mdstack/issues/676))
 > - **Current rules:** the [`[docs]`](profile.md#docs) profile table and the [project doc set](project-doc-set.md); the [Documentation principles](README.md#documentation-principles) guide mdstack's own docs only
-> - **Built:** P1 ([#1024](https://github.com/mw-ding/mdstack/issues/1024)), P2 `scripts/docs-scan.py` ([#1025](https://github.com/mw-ding/mdstack/issues/1025)), P3 timer, `mdstack spawn researcher --docs-pass`, brief and record ([#1026](https://github.com/mw-ding/mdstack/issues/1026)); [Build issues](#build-issues) P4 not yet
-> - **Last checked:** 2026-11-05 at `9b83dad`
+> - **Built:** P1 ([#1024](https://github.com/mw-ding/mdstack/issues/1024)), P2 `scripts/docs-scan.py` ([#1025](https://github.com/mw-ding/mdstack/issues/1025)), P3 timer, `mdstack spawn researcher --docs-pass`, brief and record ([#1026](https://github.com/mw-ding/mdstack/issues/1026)), P4 dogfood pilot on mdstack ([#1028](https://github.com/mw-ding/mdstack/issues/1028)): passed. Two passes, at `7b4d06a` ([pass 1](https://github.com/mw-ding/mdstack/issues/2285#issuecomment-7906970802)) and `f5f5c12` ([pass 2](https://github.com/mw-ding/mdstack/issues/2285#issuecomment-7910599839)), both scanned 0 missing essentials, so none was falsely flagged. The coordinator accepted all 5 drafts and rejected none ([pass 1 dispositions](https://github.com/mw-ding/mdstack/issues/2285#issuecomment-7907018355), [pass 2 dispositions](https://github.com/mw-ding/mdstack/issues/2285#issuecomment-7910747433)) under the owner's standing direction; the owner reviews later. The owner has not yet named the first target project
+> - **Last checked:** 2026-12-21 at `f5f5c12`
 
 How a crew keeps the essential docs of the projects it works on consolidated:
 which docs every crew-run project should have and where they live, how a
@@ -154,10 +154,9 @@ already meet the set, and its banners follow principle 3. The pilot passes
 when the scan reports no false missing essential and the owner accepts at
 least half of the drafts from the first two passes. The owner then names
 the first target project ([#676 option 4](https://github.com/mw-ding/mdstack/issues/676#issuecomment-6640367783)),
-which runs it next. mdstack has no `docs/runbook.md` or
-`docs/decisions.md` of its own; the pilot maps them in `homes`
-(`docs/runbook-new-repo.md` and `docs/metrics/decisions.md` are candidates)
-or files a stub, and that choice is the pilot's first decision.
+which runs it next. mdstack's own `docs/runbook.md` and
+`docs/decisions.md` came with [#1244](https://github.com/mw-ding/mdstack/pull/1244),
+so the pilot ran with the default homes and needed no mapping or stub.
 
 ## Build issues
 
