@@ -111,12 +111,17 @@ def waiting(home):
 
 def detect(home, window, role, engine, line, now, tz, sessions):
     """Record a quota stop of window on engine, and mark every other session in `sessions` ({window: (role, engine)})
-    on the same account quota-wait with the same reset. Returns window's new record."""
+    on the same account quota-wait with the same reset. A window hit again on another engine (a worker restarted on
+    its fallback) keeps its earlier account's active record as <window>-<account> until that reset (#2274). Returns
+    window's new record."""
     reset = resets_at(line, now, tz)
     base = dict(engine=engine, account=engine, detected_at=iso(now), resets_at=iso(reset), source_line=line)
     rec = dict(base, window=window, role=role, status="wait")
     if reset is None:
         rec.update(probe_at=iso(now + PROBE), probe_step=0)
+    old = records(home).get(window)
+    if old and old.get("account") != engine and now < until(old):
+        save(home, "%s-%s" % (window, old["account"]), dict(old, status="fallback", fallback=engine))
     save(home, window, rec)
     for other, (other_role, other_engine) in sorted(sessions.items()):
         if other != window and other_engine == engine and other not in records(home):

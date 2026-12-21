@@ -1,6 +1,7 @@
 """Antigravity adapter tests (docs/specs/agy-runtime.md G1 #2115, G2 #2116, G4 #2118; docs/specs/antigravity.md §2 #2273:
-every role, lead and the coordinator, Neon then Codex, with no Claude executable) using a fake `agy` and the tmux
-fixtures."""
+every role, lead and the coordinator, Neon then Codex, with no Claude executable; §3 #2274: quota recovery) using a fake
+`agy` and the tmux fixtures."""
+import argparse
 import importlib.util
 import json
 import os
@@ -10,11 +11,13 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest import mock
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # dev/tests/: crew_testlib
-from crew_testlib import DeliveryBase, FAKE_COMPOSER, INPUTS, LivenessBase, ROOT_DIR, screen, SECRET, SendBase, SpawnBase
+from crew_testlib import DeliveryBase, FAKE_COMPOSER, INPUTS, LivenessBase, ROOT_DIR, screen, SECRET, SendBase, SpawnBase, \
+    TESTS
 
 ADAPTER = os.path.join(ROOT_DIR, "harnesses", "antigravity", "adapter.py")
 POINTER = '"Read your brief at $CREW_BRIEF and follow it."'
@@ -571,6 +574,185 @@ class WakeDelivery(DeliveryBase):  # G3 AC2-AC4 on recorded agy screens (U1, U2 
         self.assertEqual(row.split()[7:9], ["alive", "done:"])
         with mock.patch.dict(os.environ, self.env):
             self.assertEqual(self.mod.heartbeat(self.state, "ben-7")[0], "done: #7 #12 " + "a" * 40)
+
+
+def quota_pane(name):
+    return Path(TESTS, "environments", "fixtures", "quota", name + ".txt").read_text(encoding="utf-8")
+
+
+AGY_IDLE = "✦ Done.\n\n> \n\n ? for shortcuts\n"
+# Neon's stop text on screen without being its own stop line: tool output, a diff, a prompt echo and prose (§3).
+INCIDENTAL = ("> Read your brief at $CREW_BRIEF and follow it.\n\n● Bash(grep -rn 'Usage limit reached' harnesses/)\n"
+              "  ✕ Usage limit reached. Your quota resets in 4h 12m.\n+✕ Usage limit reached\n> ✕ Usage limit reached\n"
+              "The adapter reads \"✕ Usage limit reached\" only at the line start.\n\n> \n")
+CODEX_OUT = "■ You've hit your usage limit. Upgrade to Pro or try again in 2 days."
+
+
+class QuotaRecovery(NeonFirst, LivenessBase):
+    """Neon's usage limit recovered as Codex's is (antigravity.md §3, #2274): only agy's own stop line, its reset or the
+    unknown-reset probe, Neon to Codex for a lead and a worker, both engines out, records and receipts kept across
+    watcher and lead restarts, and each unfinished inbox id replayed once, never a completed one. ben-7 is a builder on
+    Neon; sam-lead a synthesizer lead whose inbox holds a completed land and one delivered without a receipt."""
+    LAND, DONE = "20261221T080000Z-a1b2c3", "20261221T070000Z-d4e5f6"
+
+    def setUp(self):
+        super().setUp()
+        self.quota = self.mod.load("crew_quota", "environments/terminal/crew.d/_quota.py")
+        self.watch, self.lead = self.mod.commands()["watch"], self.mod.commands()["lead"]
+        self.args = argparse.Namespace(project=self.project, org_profile=None, timeout=1)
+        self.now = float(int(time.time()))  # spawn and restart read the real clock for active records
+        self.reset = self.now + 4 * 3600 + 12 * 60  # agy-in: "resets in 4h 12m"
+        self.put("render/runtime/synthesizer-lead.md", "Land the queue; never build.\n")
+
+    def set_panes(self, **by_index):
+        with open(self.panes, "w") as f:
+            json.dump({"crew-acme-widgets:%s" % i: kv for i, kv in by_index.items()}, f)
+
+    def start_lead(self, lead_screen):
+        with mock.patch.dict(os.environ, self.env):
+            self.assertEqual(self.lead.ensure(self.args, "synthesizer"), 0)
+        self.assertEqual(dict(self.lead.records(self.state))["sam-lead"]["engine"], "antigravity")
+        self.put("inbox/sam-lead.jsonl", "".join(json.dumps({"id": i, "kind": "land", "refs": [ref, "a" * 40]}) + "\n"
+                                                 for i, ref in ((self.DONE, "#2139"), (self.LAND, "#2140"))))
+        self.put("status/sam-lead.status", "ack: %s\ndone: %s\n" % (self.DONE, self.DONE))  # LAND: no receipt yet
+        self.set_pane(1, screen=lead_screen)
+
+    def tick(self, now):
+        with mock.patch.dict(os.environ, self.env):
+            values, session, state = self.mod.profile(self.args)
+            return self.watch.quota_tick(self.args, values, session, state, now)
+
+    def lead_windows(self):
+        return [c for c in self.calls() if c[0] == "new-window" and c[c.index("-n") + 1] == "sam-lead"]
+
+    def nudges(self, msg_id):
+        return len([c for c in self.calls() if c[0] == "send-keys" and any("inbox: " + msg_id in a for a in c)])
+
+    def quota_wakes(self, now, seen=None):
+        return [(w["window"], w["action"]) for w in self.scan(now, seen) if w["reason"] == "quota"]
+
+    def relaunched_clear(self, command):
+        """lead.start, its new pane clear of the limit."""
+        start = self.lead.start
+
+        def fresh(*a, **kw):
+            start(*a, **kw)
+            self.set_pane(1, command=command, screen=AGY_IDLE)
+        return mock.patch.object(self.lead, "start", fresh)
+
+    def test_only_agys_own_stop_line_is_a_quota_stop(self):
+        for name, text, want in (("incidental", INCIDENTAL, "alive"), ("transient", screen("agy-transient"), "alive"),
+                                 ("fatal", "✕ [API Error: 403 Permission denied on resource project.]\n> \n",
+                                  "ambiguous")):
+            with self.subTest(name):
+                self.set_pane(10, command="agy", screen=text)
+                self.assertEqual(self.probe(), want)
+                self.assertEqual(self.quota_wakes(self.now), [])
+                self.assertEqual(self.quota.records(self.state), {})  # a fatal stop never moves engines
+        self.set_pane(10, command="agy", screen=quota_pane("agy-in"))
+        self.assertEqual(self.probe(), "quota")
+        self.assertEqual(self.quota_wakes(self.now), [("ben-7", "restart")])
+        rec = self.quota.records(self.state)["ben-7"]
+        self.assertEqual((rec["engine"], rec["account"], rec["resets_at"], rec["source_line"]),
+                         ("antigravity", "antigravity", self.quota.iso(self.reset),
+                          "✕ Usage limit reached. Your quota resets in 4h 12m."))
+
+    def test_lead_falls_back_from_neon_to_codex_at_once(self):
+        self.put("runs/ben-9.json", json.dumps(dict(self.record("ben-7"), engine="codex", harness="codex",
+                                                    model="gpt-6.1-sol", item="issue #9")))  # on its own account
+        self.start_lead(quota_pane("agy-in"))
+        wakes = self.tick(self.now)
+        self.assertEqual([(w["reason"], w["action"], w["engine"]) for w in wakes], [("quota", "fallback", "antigravity")])
+        self.assertIn("relaunched on codex", wakes[0]["event"])
+        self.assertIn("exec codex ", self.lead_windows()[-1][-1])
+        rec = dict(self.lead.records(self.state))["sam-lead"]
+        self.assertEqual((rec["engine"], rec["harness"], rec["restarts"]), ("codex", "codex", 0))
+        self.assertEqual((self.nudges(self.LAND), self.nudges(self.DONE)), (1, 0))  # unfinished id only
+        self.assertEqual(self.quota.waiting(self.state), {"ben-7": self.quota.iso(self.reset)})  # Neon's builder only
+        self.assertEqual(self.quota.exhausted(self.state, self.now), {"antigravity"})
+        r = self.spawn("builder", "--issue", "8")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.record("ben-8")["engine"], "codex")  # Neon stays out until its reset
+        self.assertEqual(self.quota.exhausted(self.state, self.reset), set())
+
+    def test_both_engines_out_waits_once_then_resumes_on_neon_at_its_reset(self):
+        self.quota.detect(self.state, "ben-9", "builder", "codex", CODEX_OUT, self.now, None, {})
+        self.start_lead(quota_pane("agy-in"))
+        wakes = self.tick(self.now)
+        self.assertEqual([(w["reason"], w["action"]) for w in wakes], [("quota", "quota-wait")])
+        self.assertIn("waits until %s" % self.quota.iso(self.reset), wakes[0]["event"])
+        self.assertEqual(len(self.lead_windows()), 1)  # no engine left: the window stays
+        self.set_panes(**{"1": dict(screen=quota_pane("agy-in")), "10": dict(command="agy", screen=quota_pane("agy-in"))})
+        windows = len(self.windows())
+        r = self.crew("restart", "ben-7", "--project", self.project, "--timeout", "1")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)  # the worker escalates: no loop, claim or new run
+        self.assertIn("refusing restart: antigravity is out of quota", r.stdout)
+        self.assertIn("resets %s; escalate" % self.quota.iso(self.reset), r.stdout)
+        self.assertEqual((len(self.windows()), self.record("ben-7")["engine"]), (windows, "antigravity"))
+        for later in (self.now + 60, self.now + 3600):  # each tick reads the records afresh, as a restarted watcher
+            self.assertEqual(self.tick(later), [])
+        self.assertEqual((len(self.lead_windows()), self.nudges(self.LAND)), (1, 0))
+        with self.relaunched_clear("agy"):
+            self.assertEqual(self.tick(self.reset), [])
+        self.assertIn("exec agy ", self.lead_windows()[-1][-1])  # Neon's reset passed; Codex's has not
+        self.assertEqual(self.nudges(self.LAND), 1)
+        self.assertEqual([w["reason"] for w in self.tick(self.reset + 60)], ["quota-resumed"])
+        self.assertEqual(self.tick(self.reset + 120), [])
+        self.assertEqual((len(self.lead_windows()), self.nudges(self.LAND), self.nudges(self.DONE)), (2, 1, 0))
+
+    def test_unknown_reset_probes_on_the_backoff_with_both_engines_out(self):
+        self.quota.detect(self.state, "ben-9", "builder", "codex", CODEX_OUT, self.now, None, {})
+        self.start_lead(quota_pane("agy-none"))
+        wakes = self.tick(self.now)
+        self.assertEqual([w["action"] for w in wakes], ["quota-wait"])
+        self.assertIn("a retry every 15 min", wakes[0]["event"])
+        self.assertEqual(self.tick(self.now + 600), [])
+        self.assertEqual(self.tick(self.now + 900), [])  # the first probe relaunches it on Neon
+        self.assertIn("exec agy ", self.lead_windows()[-1][-1])
+        self.assertEqual(self.tick(self.now + 905), [])  # hit again: waits on, no second wake
+        rec = self.quota.records(self.state)["sam-lead"]
+        self.assertEqual((rec["probe_step"], rec["probe_at"]), (1, self.quota.iso(self.now + 905 + 1800)))
+
+    def test_worker_falls_back_to_codex_and_a_second_limit_keeps_neon_out(self):
+        self.set_pane(10, command="agy", screen=quota_pane("agy-in"))
+        self.assertEqual(self.quota_wakes(self.now), [("ben-7", "restart")])
+        seen = json.loads(json.dumps(self.seen))  # watch-state.json across a watcher restart
+        self.assertEqual(self.quota_wakes(self.now + 60, seen), [])
+        r = self.crew("restart", "ben-7", "--project", self.project, "--timeout", "1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rec = self.record("ben-7")
+        self.assertEqual((rec["engine"], rec["exhausted"]), ("codex", ["antigravity"]))
+        self.set_pane(rec["index"], command="codex", screen=quota_pane("codex-in"))
+        self.assertEqual(self.quota_wakes(self.now + 120, self.seen), [("ben-7", "escalate")])
+        self.assertEqual(self.quota.exhausted(self.state, self.now + 120), {"antigravity", "codex"})
+        self.assertEqual(self.quota.exhausted(self.state, self.reset), {"codex"})  # each account to its own reset
+
+    def test_worker_restart_replays_only_the_unreceipted_inbox_id(self):
+        self.put("inbox/ben-7.jsonl", "".join(json.dumps({"id": i, "kind": "fix", "refs": ["#12", "b" * 40]}) + "\n"
+                                              for i in (self.DONE, self.LAND)))
+        self.put("status/ben-7.status", "ack: %s\ndone: #7 #12 %s\n" % (self.DONE, "b" * 40))  # LAND: delivered,
+        self.set_pane(10, command="agy", screen=quota_pane("agy-in"))  # then the limit before its receipt
+        r = self.crew("restart", "ben-7", "--project", self.project, "--timeout", "1")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        brief = Path(self.state, "runs", "ben-7.brief.md").read_text()
+        self.assertIn("- Pending: inbox: %s\n" % self.LAND, brief)
+        self.assertNotIn(self.DONE, brief)
+        self.assertEqual(len(Path(self.state, "inbox", "ben-7.jsonl").read_text().splitlines()), 2)  # no new message
+
+    def test_lead_replays_an_unreceipted_id_until_done_and_never_a_completed_one(self):
+        self.start_lead(quota_pane("agy-in"))
+        self.tick(self.now)  # on Codex, LAND re-delivered
+        self.assertEqual((self.nudges(self.LAND), self.nudges(self.DONE)), (1, 0))
+        self.set_pane(1, command="codex", screen="• Done.\n\n› Ask Codex to do anything\n")
+        with mock.patch.dict(os.environ, self.env):  # receipt lost again: the backstop re-types the same id
+            self.lead.retry_pending(self.args, "sam-lead")
+        self.assertEqual((self.nudges(self.LAND), self.nudges(self.DONE)), (2, 0))
+        with open(os.path.join(self.state, "status", "sam-lead.status"), "a") as f:
+            f.write("ack: %s\ndone: %s\n" % (self.LAND, self.LAND))
+        with mock.patch.dict(os.environ, self.env):
+            self.lead.retry_pending(self.args, "sam-lead")
+            self.watch.redeliver(self.args, "sam-lead")
+        self.assertEqual((self.nudges(self.LAND), self.nudges(self.DONE)), (2, 0))  # completed: never again
 
 
 if __name__ == "__main__":
