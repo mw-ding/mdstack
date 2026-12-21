@@ -2,7 +2,8 @@
 with and without one, `at 3:45 AM` across midnight), the per-session records and account sharing, and the watcher's
 lead quota tick end to end on fake tmux: a synthesizer lead out of quota with no fallback engine waits and its pending
 land resumes by itself at the faked reset; with a fallback engine it relaunches on it at once. Spawn and the scheduler
-skip an account out of quota. No model or network calls. Run in CI.
+skip an account out of quota; a second engine's stop keeps the first account's record (#2274). No model or network
+calls. Run in CI.
 """
 import argparse
 import datetime
@@ -54,6 +55,7 @@ class Quota(LivenessBase):
                 ("claude-none", "claude", None),
                 ("cursor-in", "cursor-agent", seen + 86400),
                 ("cursor-none", "cursor-agent", None),
+                ("agy-at", "agy", pt(2026, 11, 29, 12, 45)),  # 3:45 PM in the zone it names (#2274)
                 ("agy-in", "agy", seen + 4 * 3600 + 12 * 60),
                 ("agy-none", "agy", None)]
         for fixture, harness, want in rows:
@@ -83,6 +85,17 @@ class Quota(LivenessBase):
         self.assertEqual(later["probe_at"], "2026-11-29T09:04:00Z")  # 15 min, then 30
         capped = self.quota.next_probe(dict(unknown, probe_step=9), now + 900)
         self.assertEqual(capped["probe_at"], "2026-11-29T13:19:00Z")  # never past the 5-hour window
+
+    def test_a_stop_on_a_second_engine_keeps_the_first_accounts_record(self):  # a worker on its fallback (#2274)
+        home, now = self.state, utc(2026, 11, 29, 8, 19)
+        self.quota.detect(home, "ben-7", "builder", "antigravity", self.line("agy-in", "agy"), now, PT, {})
+        for later in (now + 60, now + 120):  # the same account again replaces its record, never adds one
+            self.quota.detect(home, "ben-7", "builder", "codex", self.line("codex-in", "codex"), later, PT, {})
+        self.assertEqual(sorted(self.quota.records(home)), ["ben-7", "ben-7-antigravity"])
+        self.assertEqual(self.quota.records(home)["ben-7-antigravity"]["status"], "fallback")
+        self.assertEqual(self.quota.waiting(home), {"ben-7": "2026-12-01T08:21:00Z"})
+        self.assertEqual(self.quota.exhausted(home, now + 120), {"antigravity", "codex"})
+        self.assertEqual(self.quota.exhausted(home, now + 4 * 3600 + 12 * 60), {"codex"})
 
     def test_detection_marks_same_account_sessions_in_every_team_repo(self):
         top, beta = os.path.dirname(self.state), os.path.join(os.path.dirname(self.state), "acme__gadgets")
