@@ -194,9 +194,10 @@ def relaunch(values, session, state, name, rec, items, timeout, project, restart
     return 0
 
 
-def relaunch_remote(values, state, name, rec, items, restarts=1):
-    """Restart a run on its role host in its own worktree, which holds unlanded work; the brief travels again."""
-    reply = remote_run.spawn(values, state, name, rec, os.path.join(state, "runs", name + ".brief.md"))
+def relaunch_remote(values, state, name, rec, items, restarts=1, prov=None):
+    """Restart a run on its role host in its own worktree, which holds unlanded work; the brief and the re-resolved
+    engine policy travel again, keeping the run's engine."""
+    reply = remote_run.spawn(values, state, name, rec, os.path.join(state, "runs", name + ".brief.md"), prov=prov)
     if reply["result"] != "ok":
         print("crew: refusing restart on %s: %s: %s; worktree, claim and run record kept" % (
             rec["host"], reply["result"], reply.get("reason") or reply.get("error")))
@@ -306,7 +307,8 @@ def run(args):
             with open(os.path.join(state, "runs", args.window + ".brief.md"), "a", encoding="utf-8") as f:
                 f.write("- Restarted after done: as Pass fix, Item %s\n" % rec["item"])
         if host:
-            return relaunch_remote(values, state, args.window, rec, items, budget)
+            return relaunch_remote(values, state, args.window, rec, items, budget,
+                                   crew_render.crew_config.resolve_profile(args.project, args.org_profile)[1])
         return relaunch(values, session, state, args.window, rec, items, args.timeout, args.project, budget)
     carried = commands()["send"].carry(state, args.window)  # kill_run removes the inbox: pending ids survive (#1850)
     if kill_run(values, session, state, args.window):

@@ -1331,6 +1331,106 @@ class Observe(RunBase):
                          "logs run ben-7 belongs to primary host-a")
 
 
+class EnginePolicy(RunBase):
+    """#2275: the primary's engine policy resolves in the host-local profile; bad or stale policy refuses first."""
+    KEYS = {"engines.coordinator": "codex", "engines.default.order": ["codex/gpt-6.1-sol", "claude-code/opus"],
+            "engines.default.effort": "high", "engines.roles.builder.order": ["claude-code/opus"],
+            "engines.fallback_engine": "codex", "engines.env.codex": ["CREW_POLICY_NAME"]}
+
+    def policy(self, keys=None, **fields):
+        keys = dict(self.KEYS if keys is None else keys)
+        return dict(dict(schema=1, revision=remote.policy_revision(keys), keys=keys,
+                         provenance={k: "project" for k in keys}), **fields)
+
+    def run_spawn(self, policy=None, **fields):
+        return self.spawn(**dict(dict(tier="default", engine_policy=policy or self.policy()), **fields))
+
+    def host_engines(self):
+        spec = importlib.util.spec_from_file_location("render", os.path.join(remote.ROOT, "core", "crew-render.py"))
+        render = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(render)
+        values, problems = render.resolve(os.path.join(self.state, "runs", "ben-7.project.toml"), None)
+        self.assertEqual(problems, [])
+        return {k: values.get(k) for k in self.KEYS}
+
+    def test_profile_resolves_the_primary_engine_keys(self):
+        reply = self.run_spawn()
+        self.assertEqual(reply["result"], "ok", reply)
+        self.assertEqual(self.host_engines(), self.KEYS)
+        rec = self.load(os.path.join(self.state, "runs", "ben-7.json"))
+        self.assertEqual(rec["engine_policy"], dict(revision=self.policy()["revision"], keys=self.KEYS))
+
+    def test_bad_policy_refuses_before_any_window_or_worktree(self):
+        rev = self.policy()["revision"]
+        diag = "role builder, tier default, claude-code/opus/high"
+        secret = dict(self.KEYS, **{"engines.env.codex": ["TOKEN=sk-sentinel-2275"]})
+        unlisted = dict(self.KEYS, **{"engines.roles.builder.order": ["antigravity/gemini-4-pro"]})
+        for fields, reason in (
+                (dict(policy=self.policy(schema=2)), "unsupported engine policy schema 2"),
+                (dict(policy=self.policy(revision="0" * 16)),
+                 "engine policy drift: expected revision %s, observed %s; %s" % ("0" * 16, rev, diag)),
+                (dict(policy=self.policy(secret)), "invalid engine policy"),
+                (dict(policy=self.policy(dict(self.KEYS, **{"paths.state_dir": "/x"}))), "invalid engine policy"),
+                (dict(tier="de fault"), "invalid engine policy"),
+                (dict(model="sonnet"), "engine policy mismatch: claude-code/sonnet/high not in "
+                 "engines.roles.builder.order (from project) at engines.default.effort; role builder, tier default, "
+                 "claude-code/sonnet/high"),
+                (dict(effort="low"), "engine policy mismatch: claude-code/opus/low not in engines.roles.builder.order "
+                 "(from project) at engines.default.effort; role builder, tier default, claude-code/opus/low"),
+                (dict(policy=self.policy(unlisted), engine="antigravity", model="gemini-4-pro"),
+                 "capability mismatch: this host's antigravity adapter does not run model gemini-4-pro; role builder, "
+                 "tier default, antigravity/gemini-4-pro/high")):
+            reply = self.run_spawn(**fields)
+            self.assertEqual(reply, dict(result="refused", reason=reason))
+            self.assertNotIn("sk-sentinel", json.dumps(reply))
+        self.assertEqual(self.windows(), {"0": "runner"})
+        self.assertFalse(os.path.exists(self.wt))
+        self.assertEqual(os.listdir(os.path.join(self.state, "runs")) if os.path.isdir(
+            os.path.join(self.state, "runs")) else [], [])
+
+    def test_env_names_need_host_values(self):
+        request = dict(project="acme__widgets", window="ben-7", primary="host-a", role="builder", engine="codex",
+                       model="gpt-6.1-sol", effort="high", permission_mode="bypass", identity="acme-bot",
+                       brief="# Brief\n", tier="default", engine_policy=self.policy(dict(
+                           self.KEYS, **{"engines.roles.builder.order": ["codex/gpt-6.1-sol"]})),
+                       ownership={"repo.owner": "acme", "repo.name": "widgets", "repo.default_branch": "main",
+                                  "runtime.name": "tmux", "identities.owners": ["acme-owner"]},
+                       worktree_path="wt/" + os.path.basename(self.wt), sha=self.sha, ref="refs/heads/main", verdicts={})
+        with mock.patch.dict(remote.os.environ, {"CREW_POLICY_NAME": ""}):
+            self.assertEqual(remote.spawn_verb(request, self.root), dict(result="refused", reason=(
+                "engine codex needs CREW_POLICY_NAME set on this host ([engines.env]), never copied from the primary; "
+                "role builder, tier default, codex/gpt-6.1-sol/high")))
+            self.assertFalse(os.path.lexists(self.wt))
+        with mock.patch.dict(remote.os.environ, {"CREW_POLICY_NAME": "host-local-value"}):
+            self.assertEqual(remote.spawn_verb(request, self.root)["result"], "ok")
+        with open(os.path.join(self.state, "runs", "ben-7.project.toml")) as f:
+            profile = f.read()
+        self.assertIn('"codex" = ["CREW_POLICY_NAME"]', profile)
+        self.assertNotIn("host-local-value", profile)
+
+    def test_relaunch_refreshes_policy_and_refuses_stale_or_unlisted_engine(self):
+        first = self.policy()
+        self.assertEqual(self.run_spawn(first)["result"], "ok")
+        self.pane()
+        rolled = dict(self.KEYS, **{"engines.roles.builder.order": ["codex/gpt-6.1-sol", "claude-code/opus"]})
+        stale = self.run_spawn(self.policy(rolled), relaunch=True, policy_base="f" * 16)
+        self.assertEqual(stale, dict(result="refused", reason=(
+            "stale engine policy: host revision %s, primary recorded %s; role builder, tier default, claude-code/opus/high;"
+            " differing keys: engines.roles.builder.order" % (first["revision"], "f" * 16))))
+        self.assertEqual(self.windows(), {"0": "runner", "1": "acme__widgets/ben-7"})  # the running window stays
+        reply = self.run_spawn(self.policy(rolled), relaunch=True, policy_base=first["revision"])
+        self.assertEqual(reply["result"], "ok", reply)
+        self.assertEqual(self.host_engines()["engines.roles.builder.order"], ["codex/gpt-6.1-sol", "claude-code/opus"])
+        rec = self.load(os.path.join(self.state, "runs", "ben-7.json"))
+        self.assertEqual((rec["engine_policy"]["revision"], rec["engine"]), (self.policy(rolled)["revision"], "claude-code"))
+        dropped = dict(self.KEYS, **{"engines.roles.builder.order": ["codex/gpt-6.1-sol"]})
+        reply = self.run_spawn(self.policy(dropped), relaunch=True, policy_base=self.policy(rolled)["revision"])
+        self.assertEqual(reply["result"], "refused")
+        self.assertTrue(reply["reason"].startswith("engine policy mismatch: claude-code/opus/high not in "
+                                                   "engines.roles.builder.order (from project)"), reply)
+        self.assertEqual(self.host_engines()["engines.roles.builder.order"], ["codex/gpt-6.1-sol", "claude-code/opus"])
+
+
 class Runner(Base):
     def test_runner_owns_one_session_and_beats(self):
         os.environ["TMUX_TMPDIR"] = os.path.join(self.tmp, "tmux-tmp")
