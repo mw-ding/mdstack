@@ -480,7 +480,8 @@ def run(args):
             rec["worktree"] = wt
             save()
             reply = remote_run.spawn(values, state, name, rec, brief, wt_name, "refs/pull/%d/head" % args.pr
-                                    if args.pr else "refs/heads/" + values["repo.default_branch"])
+                                    if args.pr else "refs/heads/" + values["repo.default_branch"], args.tier,
+                                    crew_render.crew_config.resolve_profile(args.project, args.org_profile)[1])
             if reply["result"] != "ok":
                 raise RuntimeError("crew: refusing spawn on %s: %s: %s" % (remote, reply["result"], reply.get(
                     "reason") or reply.get("error")))
