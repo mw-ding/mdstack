@@ -5,7 +5,8 @@ runs again. A reflection run first rechecks its window's posted report and, when
 restarts with the same run ID, log issue, input SHA and window. A run probing quota (its harness shows its adapter's
 usage-limit line, #631) is stopped and relaunched in place, in its own worktree, claim and inbox at its head, on the next
 eligible engine in its role's order, skipping every engine it has exhausted; the brief lists the inbox IDs it never
-acknowledged. A reviewer whose PR head moved, or a run with no eligible engine left, refuses and stays for escalation.
+acknowledged. A reviewer whose PR head moved, or a run with no eligible engine left, refuses and stays for escalation;
+the latter names its quota record's reset (#2274).
 Claude Code run copies keep the stable-parent startup and warn about missing trust before opening a window (#1792).
 In a team, a relaunch in its own worktree takes a new team run ID and slot under the team lock and refuses, changing
 nothing, when the run's window shows another process (pane, pid or start time differ) (#1858).
@@ -106,7 +107,10 @@ def quota_relaunch(values, session, state, args, rec, exhausted):
                     rec["args"]["pr"], rec["head"][:7], live[:7]))
         engine, model = next_engine(values, state, rec, exhausted)
     except RuntimeError as e:
-        print("crew: refusing restart: %s is out of quota: %s; escalate" % (rec["engine"], e))
+        book = quota.records(team_module.lead_state(state)).get(name)
+        reset = "" if not book else "; resets %s" % book["resets_at"] if book.get("resets_at") else \
+            "; reset unknown, out until %s" % quota.iso(quota.until(book))
+        print("crew: refusing restart: %s is out of quota: %s%s; escalate" % (rec["engine"], e, reset))
         return 1
     if stop_pane(session, rec["index"]):  # kill-window alone leaves Codex running (#139 F2)
         print("crew: refusing restart: %s's process group survived the stop" % name)
