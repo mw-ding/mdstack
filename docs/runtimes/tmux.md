@@ -20,23 +20,23 @@ M57's review readiness (PR #1904), busy-worker delivery (PR #1906), relay
 disposition (PR #1909), `mdstack up --attach` (PR #1894) and shared-status
 publishing and `status --all` (PR #1905) are built in source.
 [M57 status](../specs/portable.md#m57-outcome-and-lessons) records the
-evidence. They landed after the 7.13.0 cut and are in no release; this
+evidence. They landed after the 7.13.0 cut and are released in 7.14.0; this
 binding claims no installed crew or live terminal adoption.
 
 M59's native `mdstack start` (PR #1930) is built in source.
 [M59 status](../specs/portable.md#m59-outcome-and-lessons) records the
-evidence. It landed after the 7.14.0 cut and is in no release; this binding
+evidence. It landed after the 7.14.0 cut and is released in 7.15.0; this binding
 claims no installed crew or live terminal adoption.
 
 M60's bare `mdstack attach` (PR #1954) is built in source.
 [M60 status](../specs/portable.md#m60-outcome-and-lessons) records the
-evidence. It landed after the 7.15.0 cut and is in no release; this binding
+evidence. It landed after the 7.15.0 cut and is released in 7.16.0; this binding
 claims no installed crew or live terminal adoption.
 
 M61's team reconcile on `up --team` (PR #1975) and the owner shell without
 `--project` (PR #1976) are built in source.
 [M61 status](../specs/portable.md#m61-outcome-and-lessons) records the
-evidence. They landed after the 7.16.0 cut and are in no release; this
+evidence. They landed after the 7.16.0 cut and are released in 8.0.0; this
 binding claims no installed crew or live terminal adoption.
 
 M70's owner-first coordinator rule (PR #2252), owner-quiet window and
