@@ -738,8 +738,67 @@ def stop(pid, grace=2.0):
     return pgid
 
 
-def ownership_profile(request, root, state):
-    """Write a validated, host-local profile, never an ownership verdict. The CLI reads GitHub live."""
+POLICY_SCHEMA = 1
+POLICY_KEY = re.compile(r"engines(\.[a-z][a-z0-9_-]*){1,3}")
+ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+POLICY_VALUE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:\[\]-]{0,127}")  # an engine, <engine>/<model> or effort
+
+
+def policy_revision(keys):
+    """The content revision of an engine-policy subset, the same on the primary (_remote.py) and here."""
+    return hashlib.sha256(json.dumps(keys, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:16]
+
+
+def engine_policy(request, rec, adapter):
+    """(keys, None) or (None, refusal) for the primary's engine policy (docs/specs/antigravity.md §4). A request
+    without one keeps host defaults. Refuse an unsupported schema, a revision that does not match its keys, a
+    relaunch whose recorded revision differs from this host's, a tuple outside the role's (else the tier's) order
+    and effort, a model or role the host's adapter does not declare, or an unset [engines.env] name. Diagnostics name
+    keys, never values."""
+    policy = request.get("engine_policy")
+    if policy is None:
+        return {}, None
+    if not isinstance(policy, dict) or policy.get("schema") != POLICY_SCHEMA:
+        return None, "unsupported engine policy schema %r" % (policy.get("schema") if isinstance(policy, dict) else None)
+    keys, prov = policy.get("keys"), policy.get("provenance")
+    if not isinstance(keys, dict) or not isinstance(prov, dict) or not all(
+            POLICY_KEY.fullmatch(k) and (isinstance(v, str) and POLICY_VALUE.fullmatch(v) or isinstance(v, list) and all(
+                isinstance(e, str) and (ENV_NAME if k.startswith("engines.env.") else POLICY_VALUE).fullmatch(e)
+                for e in v))
+            for k, v in keys.items()) or not all(isinstance(v, str) and WORD.fullmatch(v) for v in prov.values()) or \
+            not (isinstance(request.get("tier"), str) and WORD.fullmatch(request["tier"])):
+        return None, "invalid engine policy"
+    role, tier = request["role"], request.get("tier")
+    tuple_ = "%s/%s/%s" % (request["engine"], request["model"], request["effort"])
+    diag = "role %s, tier %s, %s" % (role, tier, tuple_)
+    observed = policy_revision(keys)
+    if observed != policy.get("revision"):
+        return None, "engine policy drift: expected revision %s, observed %s; %s" % (policy.get("revision"), observed, diag)
+    held = (rec or {}).get("engine_policy") if request.get("relaunch") else None
+    if held and held.get("revision") != request.get("policy_base"):
+        differ = sorted(k for k in set(keys) | set(held.get("keys", {})) if keys.get(k) != held.get("keys", {}).get(k))
+        return None, "stale engine policy: host revision %s, primary recorded %s; %s; differing keys: %s" % (
+            held.get("revision"), request.get("policy_base"), diag, ", ".join(differ) or "none")
+    key = "engines.roles.%s.order" % role if "engines.roles.%s.order" % role in keys else "engines.%s.order" % tier
+    if request["engine"] + "/" + request["model"] not in keys.get(key, []) or \
+            request["effort"] != keys.get("engines.%s.effort" % tier):
+        return None, "engine policy mismatch: %s not in %s (from %s) at %s; %s" % (
+            tuple_, key, prov.get(key, "unknown"), "engines.%s.effort" % tier, diag)
+    models, roles = getattr(adapter, "MODELS", None), getattr(adapter, "ROLES", None)
+    if models and request["model"] not in models or roles and role not in roles:
+        return None, "capability mismatch: this host's %s adapter does not run %s; %s" % (
+            request["engine"], "model " + request["model"] if models and request["model"] not in models
+            else "role " + role, diag)
+    unset = [n for n in keys.get("engines.env." + request["engine"], []) if not os.environ.get(n)]
+    if unset:  # names travel; each host supplies its own values
+        return None, "engine %s needs %s set on this host ([engines.env]), never copied from the primary; %s" % (
+            request["engine"], unset[0], diag)
+    return keys, None
+
+
+def ownership_profile(request, root, state, policy=None):
+    """Write a validated, host-local profile, never an ownership verdict. The CLI reads GitHub live. The engine
+    policy's keys resolve here as on the primary."""
     inputs = request.get("ownership")
     required = {"repo.owner", "repo.name", "repo.default_branch", "runtime.name", "identities.owners"}
     allowed = required | {"repo.control_item", "runtime.instance"}
@@ -750,7 +809,7 @@ def ownership_profile(request, root, state):
             inputs["repo.owner"] + "__" + inputs["repo.name"] != request["project"]:
         return None, "ownership project mismatch"
     tables = {}
-    for key, value in inputs.items():
+    for key, value in {**inputs, **(policy or {})}.items():
         table, leaf = key.rsplit(".", 1)
         tables.setdefault(table, {})[leaf] = value
     tables["paths"] = dict(state_dir=os.path.join(root, "state"), worktree_root=os.path.join(root, "wt"),
@@ -796,6 +855,9 @@ def spawn_verb(request, root):
     if not all(isinstance(request.get(k), str) and WORD.fullmatch(request[k]) for k in ("role", "model", "effort", "identity")) \
             or not isinstance(request.get("brief"), str):
         return dict(result="refused", reason="spawn needs role, model, effort, identity and brief")
+    policy, refusal = engine_policy(request, rec, adapter)
+    if refusal:  # before any window stops or worktree is added
+        return dict(result="refused", reason=refusal)
     window, index = request["window"], find_window(request)
     if request.get("relaunch"):
         if rec is None:
@@ -843,10 +905,12 @@ def spawn_verb(request, root):
         for name, text in verdicts.items():
             with open(os.path.join(state, "verdicts", name), "w", encoding="utf-8") as f:
                 f.write(text)
-    project, refusal = ownership_profile(request, root, state)
+    project, refusal = ownership_profile(request, root, state, policy)
     if refusal:
         return dict(result="refused", reason=refusal)
     rec.update({k: request[k] for k in ("role", "engine", "model", "effort", "permission_mode", "identity")})
+    if policy:
+        rec["engine_policy"] = dict(revision=request["engine_policy"]["revision"], keys=policy)
     brief = os.path.join(state, "runs", window + ".brief.md")
     with open(brief, "w", encoding="utf-8") as f:
         f.write(request["brief"])
