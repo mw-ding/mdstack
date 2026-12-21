@@ -1,14 +1,15 @@
-"""Antigravity harness adapter (docs/specs/agy-runtime.md G1). Checked on the real agy 1.5.20 (#2150, spec §4): the
-launch line (U10, U13), --add-dir write access (U12), workspace trust (U9, U11), the auth readout (U7, U8), the composer
-(U1), the busy footer (U2) and the foreground name `agy` (U6). Still unverified: the API-key and Cloud auth methods
-(U14), the welcome and sign-in screens (U9), and the fatal, retried and usage-limit lines (U3, U4). A Node launcher's
-`node` probes ambiguous. No coordinator_argv, no RESUME and no coordinator_setup: no coordinator runs on agy (spec §2),
-so no turn-end guard; a typed `inbox:` line wakes a run (G3). No usage reader (U5): agy 1.5.19 keeps no token log, only
-schema-less protobuf blobs in its SQLite conversation store, so run-usage.py prints `tokens n/a`. No TRANSPORT
-line (spec §6).
-MODELS and ROLES (G2): an order names the base model and the tier's effort passes through as --effort (U10: agy 1.5.20
-takes the pair, banner `Gemini 4 Neon (Medium)`, though `agy models` lists only suffixed ids); config validation
-refuses another model, an effort-suffixed id, and any order but the reviewer's and researcher's."""
+"""Antigravity harness adapter (docs/specs/agy-runtime.md G1, docs/specs/antigravity.md §2). Checked on the real agy
+1.5.20 (#2150, spec §4): the launch line (U10, U13), --add-dir write access (U12), workspace trust (U9, U11), the auth
+readout (U7, U8), the composer (U1), the busy footer (U2) and the foreground name `agy` (U6). Still unverified: the
+API-key and Cloud auth methods (U14), the welcome and sign-in screens (U9), and the fatal, retried and usage-limit lines
+(U3, U4). A Node launcher's `node` probes ambiguous. Every role, lead, tier order and fallback_engine may name it, and
+coordinator_argv launches a coordinator on it (M72, #2273). No RESUME, so launch.resume other than fresh is refused and
+a restarted coordinator rebuilds its work from its inbox and status; no coordinator_setup, so no turn-end guard: a typed
+`inbox:` line wakes a session (G3). No usage reader (U5): agy 1.5.19 keeps no token log, only schema-less protobuf
+blobs in its SQLite conversation store, so run-usage.py prints `tokens n/a`. No TRANSPORT line (spec §6).
+MODELS (G2): an order names the base model and the tier's effort passes through as --effort (U10: agy 1.5.20 takes the
+pair, banner `Gemini 4 Neon (Medium)`, though `agy models` lists only suffixed ids); config validation refuses another
+model and an effort-suffixed id."""
 import json
 import os
 from pathlib import Path
@@ -20,7 +21,6 @@ EXECUTABLE = "agy"
 TITLE = "Antigravity"
 ENGINE_RANK = 6
 MODELS = ("gemini-4-neon",)  # (U10)
-ROLES = ("reviewer", "researcher")
 LOGIN_STATUS = ["models"]  # no auth subcommand (U7): exits 0 only when signed in, 1 with "Please sign in" when not
 PERMISSION = {"bypass": ["--dangerously-skip-permissions"]}  # (U11)
 PERMISSION_REFUSAL = ("crew: Antigravity supports only permission_mode=bypass; auto and safe wait for a live proof "
@@ -59,6 +59,12 @@ def role_argv(model, effort, wt, state, flags):
     with -i and the core's launch line appends the pointer last (U13)."""
     trust = json.dumps({"trustedWorkspaces": [wt]})
     return ["agy", "--model", model, "--effort", effort, "--add-dir", state, "--settings", trust, *flags, "-i"]
+
+
+def coordinator_argv(project_dir, state, flags, effort):
+    """The coordinator on the only declared model at the default tier's effort (antigravity.md §2.3), with the role
+    launch's state-dir access and session-only trust, here of the project dir; the pointer follows -i (U13)."""
+    return role_argv(MODELS[0], effort, project_dir, state, flags)
 
 
 def host_checks():

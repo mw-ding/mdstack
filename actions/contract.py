@@ -16,6 +16,7 @@ stdout is one `<outcome>: <action>` line. Harness: the adapter keeps the module 
 Python 3.11+ stdlib only.
 """
 import importlib.util
+import inspect
 import json
 import os
 import re
@@ -205,7 +206,8 @@ def harness(name, mod):
         if hasattr(mod, "role_argv"):
             argvs.append(("role launch", mod.role_argv(FAKE_MODEL, "medium", fake, fake, [])))
         if hasattr(mod, "coordinator_argv"):
-            argvs.append(("coordinator launch", mod.coordinator_argv(fake, fake, [])))
+            effort = {"effort": "medium"} if "effort" in inspect.signature(mod.coordinator_argv).parameters else {}
+            argvs.append(("coordinator launch", mod.coordinator_argv(fake, fake, [], **effort)))  # [, effort] (#2273)
         for label, argv in argvs:
             out = []
             if not isinstance(argv, list) or not argv or not all(isinstance(a, str) for a in argv) or argv[0] != exe:
