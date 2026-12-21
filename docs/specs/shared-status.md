@@ -2,8 +2,9 @@
 
 **Status: design delivered (SD, [#1889](https://github.com/mw-ding/mdstack/issues/1889),
 PR #1896); built in source by ST ([#1313](https://github.com/mw-ding/mdstack/issues/1313),
-PR #1905), M57.** Source delivery is not a release: v7.13.0 predates both, so
-no release carries shared status yet. Nor is it an installation: no crew is
+PR #1905), M57.** Source delivery is not a release: v7.13.0 predates both,
+and release 7.14.0 is the first to carry shared status (see
+[CHANGELOG.md](../../CHANGELOG.md)). Nor is a release an installation: no crew is
 claimed to be registered or publishing to a real issue. Milestone row and decision record:
 [portable spec, M57](portable.md#sd-and-st-shared-status-1889-1313).
 
