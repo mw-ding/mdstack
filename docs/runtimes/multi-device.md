@@ -100,34 +100,26 @@ paths = ["ios/**"]
 needs = { devices = ["ios-simulator"] }
 ```
 
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `hosts.<name>` | table; `<name>` is a DNS label (`[a-z0-9-]`, 1–63 characters) | none | The host's overlay name, also its SSH destination unless `address` is set; user, port and key come from the primary's SSH config, by mechanism |
-| `hosts.<name>.address` | string: a dotted DNS name (`[a-z0-9-]` labels, no IP literal, `user@` or `:port`) | the label | The SSH destination when the label is not reachable by itself, such as `host-a.region.example.com`; the label stays the key everywhere else (#1034) |
-| `hosts.<name>.primary` | boolean | `false` | Exactly one host is `true` |
-| `hosts.<name>.capabilities.os` | `linux` or `macos` | *required* | Checked against the host by `mdstack host check` |
-| `hosts.<name>.capabilities.arch` | `x86_64` or `arm64` | *required* | Same |
-| `hosts.<name>.capabilities.devices` | list from `ios-simulator`, `ios-device`, `android-emulator`, `android-device` | `[]` | Attached devices; a new kind is a schema change |
-| `hosts.<name>.capabilities.engines` | non-empty list of `<engine>` ([profile](../profile.md#engines)) | *required* | Engines logged in on that host |
-| `hosts.<name>.max_runs` | integer ≥ 1 | *required* | This crew's concurrent role runs on that host, on top of the band caps |
-| `hosts.<name>.roles` | list from `builder`, `reviewer` | both | Roles placed there; the primary also runs the coordinator and synthesizer |
-| `hosts.<name>.root` | string: path on that host | `~/.mdstack` | Mirrors, worktrees and host state; ignored on the primary, which uses [`[paths]`](../profile.md#paths) |
-| `hosts.<name>.toolchain_bin` | string: path on that host | none | `<toolchain-bin>` for builders there |
-| `hosts.<name>.connect` | `{ alias?, transport?, proxy?, options? }` | `ssh`, no alias | The owner's [`mdstack connect`](#connect-to-a-host) login; not crew traffic ([profile](../profile.md#hostsname-and-placement)) |
-| `placement.hosts` | non-empty list of host names, preferred first | the primary | Project affinity |
-| `placement.mode` | `least-loaded` or `ordered` | `least-loaded` | Lowest live-runs/`max_runs` ratio, or first eligible host in candidate order |
-| `placement.rules` | array of `{ role, pass?, paths?, needs }` | `[]` | Capability exceptions; first match wins; `needs` takes `os`, `arch`, `devices` |
-| `runtime.options.host_scan_interval` | integer ≥ 1 (seconds) | `15` | How often the watcher pulls each role host |
+The keys, types, defaults and `validate` failures are defined once, in the
+profile reference ([`[hosts.<name>]` and `[placement]`](../profile.md#hostsname-and-placement));
+`host_scan_interval` is in [runtime options](../configuration/runtime-options.md).
+This page adds only how the multi-device runtime uses them:
 
-`validate` also fails on: an IP literal, `@` or `:` in a host name; zero or
-several primaries; `placement` without `hosts`; a `placement.hosts` entry
-that names no host; a role host listing a coordinator or synthesizer role;
-a role (`builder`, `reviewer`) that no `placement.hosts` host takes; a rule
-whose `needs` no host taking that role can meet; `[hosts]` with a runtime
-other than `tmux` or `session`; `[placement]` with runtime `session`, whose
-inventory serves only host checks and preparation
-([session runtime](session.md), #1122); and the existing secret-pattern and
-unknown-key checks.
+- `hosts.<name>`: user, port and key for the SSH destination come from the
+  primary's SSH config, by mechanism; `address` is the destination when the
+  label is not reachable by itself, such as `host-a.region.example.com`, and
+  the label stays the key everywhere else (#1034).
+- `capabilities.os` and `capabilities.arch` are checked against the host by
+  `mdstack host check`.
+- `hosts.<name>.root` is ignored on the primary, which uses
+  [`[paths]`](../profile.md#paths).
+- `connect` is the owner's [`mdstack connect`](#connect-to-a-host) login; not
+  crew traffic.
+- `runtime.options.host_scan_interval` sets how often the watcher pulls each
+  role host ([remote wakes](#remote-wakes-and-messages)).
+- `validate` also runs the existing secret-pattern and unknown-key checks on
+  these tables; with runtime `session`, the inventory serves only host checks
+  and preparation ([session runtime](session.md), #1122).
 
 **Where it lives.** Host names are not secrets, but they are environment
 facts. Keep `[hosts]` and `[placement]` in the project `config.toml`, which is
