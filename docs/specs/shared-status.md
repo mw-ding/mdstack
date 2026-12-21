@@ -1,5 +1,11 @@
 # Spec: shared status for independent crews
 
+> - **Status:** partly built
+> - **Applies to:** the shared-status contract S.1–S.6 for independent crews publishing to one owner-chosen issue
+> - **Current rules:** this spec; the [portable spec, M57](portable.md#sd-and-st-shared-status-1889-1313)
+> - **Built:** design [#1889](https://github.com/mw-ding/mdstack/issues/1889); source implementation [#1313](https://github.com/mw-ding/mdstack/issues/1313)
+> - **Last checked:** 2026-12-21 at `7b4d06a`
+
 **Status: design delivered (SD, [#1889](https://github.com/mw-ding/mdstack/issues/1889),
 PR #1896); built in source by ST ([#1313](https://github.com/mw-ding/mdstack/issues/1313),
 PR #1905), M57.** Source delivery is not a release: v7.13.0 predates both, so
