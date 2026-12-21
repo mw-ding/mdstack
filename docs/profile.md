@@ -735,8 +735,8 @@ literal, `@` or `:`); zero or several primaries; `[placement]` without
 `[hosts]`; a `placement.hosts` entry that names no host; a `roles` entry
 other than `builder` or `reviewer` (the coordinator and synthesizer run on
 the primary only); a role that no `placement.hosts` host takes; a rule whose
-`needs` no host taking its role meets; and `[hosts]` with a runtime other
-than `tmux`.
+`needs` no host taking its role meets; `[hosts]` with a runtime other than
+`tmux` or `session`; and `[placement]` with runtime `session` (#1122).
 
 ### Pack manifest
 

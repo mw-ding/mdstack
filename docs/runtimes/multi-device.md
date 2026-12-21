@@ -124,7 +124,10 @@ several primaries; `placement` without `hosts`; a `placement.hosts` entry
 that names no host; a role host listing a coordinator or synthesizer role;
 a role (`builder`, `reviewer`) that no `placement.hosts` host takes; a rule
 whose `needs` no host taking that role can meet; `[hosts]` with a runtime
-other than `tmux`; and the existing secret-pattern and unknown-key checks.
+other than `tmux` or `session`; `[placement]` with runtime `session`, whose
+inventory serves only host checks and preparation
+([session runtime](session.md), #1122); and the existing secret-pattern and
+unknown-key checks.
 
 **Where it lives.** Host names are not secrets, but they are environment
 facts. Keep `[hosts]` and `[placement]` in the project `config.toml`, which is
