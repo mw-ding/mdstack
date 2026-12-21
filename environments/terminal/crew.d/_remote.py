@@ -53,23 +53,50 @@ def call(values, host, verb, attempts=3, **fields):
     return reply
 
 
-def spawn(values, state, name, rec, brief, worktree=None, ref=None):
+def spawn(values, state, name, rec, brief, worktree=None, ref=None, tier=None, prov=None):
     """Start the run on its host in wt/<worktree> at rec's head fetched from ref, carrying the brief and the PR's
-    review files; with no worktree, relaunch the kept run in its own worktree with this brief."""
+    review files; with no worktree, relaunch the kept run in its own worktree with this brief. Both carry the
+    primary's engine policy (prov: resolve_profile's key-to-layer map); on ok rec records its revision, and a
+    relaunch under a changed revision keeps the previous one as engine_policy_from (antigravity.md §4)."""
+    policy = engine_policy(values, prov)
     with open(brief, encoding="utf-8") as f:
         fields = dict(window=name, role=rec["role"], engine=rec["engine"], model=rec["model"], effort=rec["effort"],
                       permission_mode=values["runtime.options.permission_mode"], brief=remote_brief(f.read()),
-                      ownership=ownership_profile(values),
+                      ownership=ownership_profile(values), engine_policy=policy,
+                      tier=tier or rec.get("args", {}).get("tier"),
                       identity=values["identities.%s.gh_user" % rec["role"]])
     if worktree is None:
-        return call(values, rec["host"], "spawn", relaunch=True, **fields)
-    pr, verdicts, folder = re.search(r"PR #(\d+)", rec["item"]), {}, os.path.join(state, "verdicts")
-    for n in sorted(os.listdir(folder)) if pr and os.path.isdir(folder) else []:
-        if n.startswith("pr%s-%s-" % (pr.group(1), rec["head"][:7])) and n.endswith("-review.md"):
-            with open(os.path.join(folder, n), encoding="utf-8") as f:
-                verdicts[n] = f.read()
-    return call(values, rec["host"], "spawn", worktree_path="wt/" + worktree, sha=rec["head"], ref=ref,
-                verdicts=verdicts, **fields)
+        reply = call(values, rec["host"], "spawn", relaunch=True, policy_base=rec.get("engine_policy"), **fields)
+    else:
+        pr, verdicts, folder = re.search(r"PR #(\d+)", rec["item"]), {}, os.path.join(state, "verdicts")
+        for n in sorted(os.listdir(folder)) if pr and os.path.isdir(folder) else []:
+            if n.startswith("pr%s-%s-" % (pr.group(1), rec["head"][:7])) and n.endswith("-review.md"):
+                with open(os.path.join(folder, n), encoding="utf-8") as f:
+                    verdicts[n] = f.read()
+        reply = call(values, rec["host"], "spawn", worktree_path="wt/" + worktree, sha=rec["head"], ref=ref,
+                     verdicts=verdicts, **fields)
+    if reply["result"] == "ok":
+        if rec.get("engine_policy") not in (None, policy["revision"]):
+            rec["engine_policy_from"] = rec["engine_policy"]
+        rec["engine_policy"] = policy["revision"]
+    return reply
+
+
+POLICY_SCHEMA = 1  # crew-remote.py refuses any other
+
+
+def engine_policy(values, prov=None):
+    """The non-secret engine keys a host-local CLI resolves: engine selectors, tier orders and efforts, role orders,
+    fallback engine and [engines.env] variable names (never values), with each key's source layer and a content
+    revision the host recomputes."""
+    keys = {k: v for k, v in values.items() if k.startswith("engines.") and isinstance(v, (str, list))}
+    layers = {}
+    for k in keys:
+        up = k
+        while up not in (prov or {}) and "." in up:
+            up = up.rsplit(".", 1)[0]
+        layers[k] = (prov or {}).get(up) or "resolved"
+    return dict(schema=POLICY_SCHEMA, revision=REMOTE.policy_revision(keys), keys=keys, provenance=layers)
 
 
 def ownership_profile(values):
