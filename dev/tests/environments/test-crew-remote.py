@@ -1364,7 +1364,7 @@ class EnginePolicy(RunBase):
         rev = self.policy()["revision"]
         diag = "role builder, tier default, claude-code/opus/high"
         secret = dict(self.KEYS, **{"engines.env.codex": ["TOKEN=sk-sentinel-2275"]})
-        neon = dict(self.KEYS, **{"engines.roles.builder.order": ["antigravity/gemini-4-neon"]})
+        unlisted = dict(self.KEYS, **{"engines.roles.builder.order": ["antigravity/gemini-4-pro"]})
         for fields, reason in (
                 (dict(policy=self.policy(schema=2)), "unsupported engine policy schema 2"),
                 (dict(policy=self.policy(revision="0" * 16)),
@@ -1377,9 +1377,9 @@ class EnginePolicy(RunBase):
                  "claude-code/sonnet/high"),
                 (dict(effort="low"), "engine policy mismatch: claude-code/opus/low not in engines.roles.builder.order "
                  "(from project) at engines.default.effort; role builder, tier default, claude-code/opus/low"),
-                (dict(policy=self.policy(neon), engine="antigravity", model="gemini-4-neon"),
-                 "capability mismatch: this host's antigravity adapter does not run role builder; role builder, "
-                 "tier default, antigravity/gemini-4-neon/high")):
+                (dict(policy=self.policy(unlisted), engine="antigravity", model="gemini-4-pro"),
+                 "capability mismatch: this host's antigravity adapter does not run model gemini-4-pro; role builder, "
+                 "tier default, antigravity/gemini-4-pro/high")):
             reply = self.run_spawn(**fields)
             self.assertEqual(reply, dict(result="refused", reason=reason))
             self.assertNotIn("sk-sentinel", json.dumps(reply))
