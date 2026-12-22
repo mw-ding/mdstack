@@ -14,8 +14,9 @@ It then prints the dated host facts (model, OS, arch, mdstack, agy and codex ver
 presence), each with the command that showed it.
 selection reads `core/crew-config.py resolve` and refuses unless the coordinator is antigravity, fallback_engine is
 codex, every tier and configured role order starts antigravity/gemini-4-neon then codex/gpt-6.1-sol and names no
-claude-code model, and no claude executable is on PATH. redact copies FILE (default stdin) to stdout with secrets,
-e-mail addresses and home-directory user names masked.
+claude-code model, and no claude executable is on PATH. redact copies FILE (default stdin) to stdout with secrets
+(a whole private-key block; an unfinished one to the end of input), e-mail addresses and home-directory user names
+masked.
 Every line printed passes through redact. Login states come from exit codes and the adapter's auth mode only; no
 command output that may carry an account is shown. The helper runs no login, logout or credential command and
 writes nothing. Exit 0 on pass, 3 on a refusal, 2 on bad usage. Python 3 standard library only.
@@ -45,9 +46,13 @@ def module(name, rel):
 SECRETS = module("secret_patterns", "core/secret-patterns.py")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 HOME = re.compile(r"(/Users/|/home/)[^/\s:]+")
+# The shared private-key pattern matches only the opener; mask the whole block, an unfinished one to the end of input.
+KEY_BLOCK = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*-----|\Z)",
+                       re.S)
 
 
 def redact(text):
+    text = KEY_BLOCK.sub("<redacted>", text)
     for _, pattern, _ in SECRETS.PATTERNS:
         text = pattern.sub("<redacted>", text)
     text = SECRETS.BEARER.sub(lambda m: m.group(0).replace(m.group(1), "<redacted>"), text)

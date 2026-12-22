@@ -208,6 +208,15 @@ class NeonHostProof(unittest.TestCase):
         self.assertEqual(out, "token <redacted>\n" + bearer % "<redacted>" + url % "<redacted>"
                          + "<email> at /Users/<user>/w\n")
 
+    def test_redact_masks_the_whole_private_key_block(self):  # review r1 (#2311)
+        d = "-" * 5  # built at run time: the repo guard flags a literal PEM opener
+        begin, end = d + "BEGIN RSA PRIVATE KEY" + d, d + "END RSA PRIVATE KEY" + d
+        raw = "before\n%s\nSENTINEL_BODY_1\nSENTINEL_BODY_2\n%s\nafter\n%s\nSENTINEL_TAIL\n" % (begin, end, begin)
+        code, out, err = self.run_proof("redact", stdin=raw)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(out, "before\n<redacted>\nafter\n<redacted>")
+        self.assertNotIn("SENTINEL", out)
+
 
 if __name__ == "__main__":
     unittest.main()
