@@ -174,6 +174,9 @@ baseline matches, obtain dated matching M72 source/build identifiers before
 the M72 proof. Use approved local login or locally supplied billed API/Cloud
 credentials; M66's API/Cloud gaps remain until separately demonstrated. No
 install, login, paid credential change or device run occurs in slice 1.
+The owner runs these steps with the
+[Neon-first host proof runbook](../runbooks/neon-host-proof.md) and its
+`scripts/neon-host-proof.py` helper (#2309).
 
 ## 6. Members, acceptance and status strategy
 

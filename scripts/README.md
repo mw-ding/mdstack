@@ -275,6 +275,25 @@ python3 scripts/size-meter.py --base origin/main
 python3 dev/tests/scripts/test-size-meter.py
 ```
 
+## Neon host proof helper
+
+`neon-host-proof.py` is the owner's helper for the M72 slice 5 proof
+([runbook](../docs/runbooks/neon-host-proof.md), #2276, #2309), run outside
+tmux on each host. `preflight --expect <version> [--role-host <host>]`
+refuses, naming the fix, on tmux, a bundle `VERSION` mismatch, a missing or
+signed-out `agy`, or a role host that `mdstack host check` reports
+unreachable, with a failing toolkit pin or not ready; on a pass it prints the
+dated host facts, each with its command. `selection` refuses unless the
+coordinator, fallback and every resolved order are Neon then Codex and no
+`claude` is on `PATH`. `redact` masks secrets, e-mail addresses and home user
+names; all output passes through it. It reads only: no login, logout or
+credential command. Exit 0 pass, 3 refusal, 2 usage.
+
+```sh
+python3 scripts/neon-host-proof.py preflight --expect v8.8.0 --role-host mbp
+python3 dev/tests/scripts/test-neon-host-proof.py
+```
+
 ## Step summary helper
 
 `step-summary.py` is the thin builder helper for the

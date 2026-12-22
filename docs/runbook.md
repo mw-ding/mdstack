@@ -61,3 +61,4 @@ The other routes start elsewhere: a **user** at
 | Roll back a release | [release.md, Rollback](release.md#rollback) |
 | Take the crew off a repo | [runbooks/offboarding.md](runbooks/offboarding.md) |
 | Rename the repo (owner-run) | [runbooks/repo-rename.md](runbooks/repo-rename.md) |
+| Prove Neon-first engines on both hosts (owner-run, M72) | [runbooks/neon-host-proof.md](runbooks/neon-host-proof.md) |

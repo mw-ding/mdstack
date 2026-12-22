@@ -135,6 +135,7 @@ conflicts on ([#325](https://github.com/mw-ding/mdstack/issues/325)).
 | `docs/runbooks/github-reviewer-access.md` | Deliverable | all | Install and upgrade docs: onboarding Step 2, reviewer collaborator access, split from the runbook ([#844](https://github.com/mw-ding/mdstack/issues/844)) |
 | `docs/runbooks/github-tracking.md` | Deliverable | all | Install and upgrade docs: onboarding Step 1 `crew:*` label setup, split from the runbook ([#854](https://github.com/mw-ding/mdstack/issues/854)) |
 | `docs/runbooks/grok-onboarding.md` | Deliverable | all | Install and upgrade docs: onboarding Step 6 Grok Bot install-state verification and wiring setup, split from the runbook ([#900](https://github.com/mw-ding/mdstack/issues/900)) |
+| `docs/runbooks/neon-host-proof.md` | Deliverable | tmux | Owner runbook: M72 Neon-first host proof steps, preflight, selection, forced remote completion, evidence and rollback ([#2309](https://github.com/mw-ding/mdstack/issues/2309)) |
 | `docs/runbooks/offboarding.md` | Deliverable | all | Install and upgrade docs: onboarding rollback and offboarding, bootstrap uninstall and the ordered manual steps, split from the runbook ([#908](https://github.com/mw-ding/mdstack/issues/908)) |
 | `docs/runbooks/onboarding-proof.md` | Deliverable | all | Install and upgrade docs: onboarding Step 8 first smoke issue template and dispatch, split from the runbook ([#904](https://github.com/mw-ding/mdstack/issues/904)) |
 | `docs/runbooks/prerequisites.md` | Deliverable | all | Install and upgrade docs: onboarding prerequisites, identities and per-identity `gh` usage, split from the runbook ([#891](https://github.com/mw-ding/mdstack/issues/891)) |
@@ -203,6 +204,7 @@ conflicts on ([#325](https://github.com/mw-ding/mdstack/issues/325)).
 | `scripts/metrics-baseline.py` | Internal | n/a | Maintainer tool: baseline pipeline metrics before the reorganization ([#1220](https://github.com/mw-ding/mdstack/issues/1220)) |
 | `scripts/metrics-decide.py` | Deliverable | all | Role helpers: builder and coordinator helpers |
 | `scripts/metrics-refresh.py` | Deliverable | all | Role helpers: builder and coordinator helpers |
+| `scripts/neon-host-proof.py` | Deliverable | tmux | Owner helper: Neon-first host proof preflight refusals, dated host facts, selection check and redaction ([#2309](https://github.com/mw-ding/mdstack/issues/2309)) |
 | `scripts/personnel-bundle.py` | Deliverable | all | Producer-only personnel content exporter (#1180) |
 | `scripts/personnel-files.txt` | Deliverable | all | Explicit personnel content manifest (#1180) |
 | `scripts/reflection-candidates.py` | Deliverable | all | Role helper: offline reflection threshold candidates (findings rows and recurring classes) matched to existing cards ([#1522](https://github.com/mw-ding/mdstack/issues/1522)) |
