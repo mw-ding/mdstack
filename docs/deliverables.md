@@ -135,6 +135,7 @@ conflicts on ([#325](https://github.com/mw-ding/mdstack/issues/325)).
 | `docs/runbooks/github-reviewer-access.md` | Deliverable | all | Install and upgrade docs: onboarding Step 2, reviewer collaborator access, split from the runbook ([#844](https://github.com/mw-ding/mdstack/issues/844)) |
 | `docs/runbooks/github-tracking.md` | Deliverable | all | Install and upgrade docs: onboarding Step 1 `crew:*` label setup, split from the runbook ([#854](https://github.com/mw-ding/mdstack/issues/854)) |
 | `docs/runbooks/grok-onboarding.md` | Deliverable | all | Install and upgrade docs: onboarding Step 6 Grok Bot install-state verification and wiring setup, split from the runbook ([#900](https://github.com/mw-ding/mdstack/issues/900)) |
+| `docs/runbooks/neon-host-proof.md` | Deliverable | tmux | Owner runbook: M72 Neon-first host proof steps, preflight, selection, forced remote completion, evidence and rollback ([#2309](https://github.com/mw-ding/mdstack/issues/2309)) |
 | `docs/runbooks/offboarding.md` | Deliverable | all | Install and upgrade docs: onboarding rollback and offboarding, bootstrap uninstall and the ordered manual steps, split from the runbook ([#908](https://github.com/mw-ding/mdstack/issues/908)) |
 | `docs/runbooks/onboarding-proof.md` | Deliverable | all | Install and upgrade docs: onboarding Step 8 first smoke issue template and dispatch, split from the runbook ([#904](https://github.com/mw-ding/mdstack/issues/904)) |
 | `docs/runbooks/prerequisites.md` | Deliverable | all | Install and upgrade docs: onboarding prerequisites, identities and per-identity `gh` usage, split from the runbook ([#891](https://github.com/mw-ding/mdstack/issues/891)) |
@@ -166,6 +167,7 @@ conflicts on ([#325](https://github.com/mw-ding/mdstack/issues/325)).
 | `environments/terminal/remote/lab/**` | Internal | n/a | Local lab: test-host image spec and PID-1 supervisor for testing remote hosts in containers ([#1356](https://github.com/mw-ding/mdstack/issues/1356)) |
 | `environments/terminal/sessions/**` | Deliverable | tmux | Runtime CLI: one adapter module per session backend ([#1183](https://github.com/mw-ding/mdstack/issues/1183)) |
 | `harnesses/*/adapter.py` | Deliverable | all | Runtime CLI: one adapter module per harness ([#1182](https://github.com/mw-ding/mdstack/issues/1182)) |
+| `harnesses/*/host-proof.py` | Deliverable | tmux | Owner helper: Neon-first host proof preflight refusals, dated host facts, selection check and redaction, beside the adapter it reuses ([#2309](https://github.com/mw-ding/mdstack/issues/2309)) |
 | `harnesses/README.md` | Deliverable | all | Module README: purpose, contents and how the module plugs in ([#1237](https://github.com/mw-ding/mdstack/issues/1237)) |
 | `harnesses/crew-harness.py` | Deliverable | all | Runtime CLI: harness adapter discovery and the engine tables derived from `harnesses/<engine>/adapter.py` ([#1182](https://github.com/mw-ding/mdstack/issues/1182)) |
 | `memory/**` | Internal | n/a | mdstack's own crew core memory (owner profile, per-role files), injected into its briefs; another project keeps its own ([#1230](https://github.com/mw-ding/mdstack/issues/1230)) |
