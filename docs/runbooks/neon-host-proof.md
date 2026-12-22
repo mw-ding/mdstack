@@ -11,9 +11,9 @@ the matching baseline upgrade ([#2201](https://github.com/mw-ding/mdstack/issues
 
 Use the copy of this runbook in the release both hosts run (v8.8.0 or
 later). Run every step from a plain terminal, outside tmux. The helper
-`scripts/neon-host-proof.py` comes with the bundle: on the primary it is
-`<state>/mdstack/scripts/neon-host-proof.py`, and on the role host it is
-`<root>/toolkit/mdstack-<version>/scripts/neon-host-proof.py`. Below, it is
+`harnesses/antigravity/host-proof.py` comes with the bundle: on the primary it is
+`<state>/mdstack/harnesses/antigravity/host-proof.py`, and on the role host it is
+`<root>/toolkit/mdstack-<version>/harnesses/antigravity/host-proof.py`. Below, it is
 written as `proof`. The helper only reads. It runs no login, logout or
 credential command, never prints command output that could carry an
 account, and masks secrets, e-mail addresses and home user names in all it
@@ -31,7 +31,7 @@ prints.
    proof preflight --expect v8.8.0
    ```
 
-   It refuses at the first problem and names the fix: running inside tmux,
+   It refuses at the first problem and names the fix:
    a bundle version other than `--expect`, `agy` missing from `PATH`, or
    `agy` not signed in. Fix the named problem and rerun. On success it
    prints the dated facts table (`FACT | VALUE | COMMAND`): UTC date,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fake-host tests for scripts/neon-host-proof.py (#2309): refusals, facts, selection and redaction.
+"""Fake-host tests for harnesses/antigravity/host-proof.py (#2309): refusals, facts, selection and redaction.
 
 Runs the shipped entry point from a temp bundle (the repo's tree linked in, plus a VERSION and a fake cli/mdstack)
 with fake agy and codex on a bare PATH. No real host, login or device is touched. Run in CI.
@@ -112,7 +112,7 @@ class NeonHostProof(unittest.TestCase):
     def run_proof(self, *args, stdin="", **env):
         base = dict(PATH=self.bin + os.pathsep + "/usr/bin:/bin", HOME=self.tmp.name, CALLS=self.calls,
                     HOST_REPORT=self.report, HOST_CODE=str(self.host_code))
-        script = os.path.join(self.root, "scripts", "neon-host-proof.py")
+        script = os.path.join(self.root, "harnesses", "antigravity", "host-proof.py")
         r = subprocess.run([sys.executable, script, *args], input=stdin, capture_output=True, text=True,
                            env=dict(base, **env), cwd=self.tmp.name)
         return r.returncode, r.stdout, r.stderr
@@ -142,10 +142,6 @@ class NeonHostProof(unittest.TestCase):
         os.remove(os.path.join(self.bin, "agy"))
         self.assert_refused(self.run_proof("preflight", "--expect", "v8.8.0"),
                             "agy is not on PATH", "install the Antigravity CLI")
-
-    def test_refuses_inside_tmux(self):
-        self.assert_refused(self.run_proof("preflight", "--expect", "v8.8.0", TMUX="/tmp/tmux-1/default,1,0"),
-                            "inside tmux", "outside tmux")
 
     def test_refuses_role_host_problems(self):
         self.host_check("fail reachable: SSH unavailable or timed out: timeout\nmbp: not ready\n", 1)

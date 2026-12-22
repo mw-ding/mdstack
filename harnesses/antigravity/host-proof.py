@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Owner helper for the Neon-first host proof (#2276, docs/runbooks/neon-host-proof.md).
 
-Usage: neon-host-proof.py preflight --expect VERSION [--role-host HOST] [--project FILE]
-       neon-host-proof.py selection [--project FILE]
-       neon-host-proof.py redact [FILE]
+Usage: host-proof.py preflight --expect VERSION [--role-host HOST] [--project FILE]
+       host-proof.py selection [--project FILE]
+       host-proof.py redact [FILE]
 
-Run from the installed bundle (`<state>/mdstack/scripts/` on the primary, the host toolkit on a role host), outside
-tmux, on each host.
-preflight refuses at the first failed check, naming the fix: tmux, a bundle VERSION other than --expect, agy missing
+Run from the installed bundle (`<state>/mdstack/harnesses/antigravity/` on the primary, the host toolkit on a role
+host), outside tmux, on each host. It lives beside the adapter it reuses: only harnesses/ names a harness.
+preflight refuses at the first failed check, naming the fix: a bundle VERSION other than --expect, agy missing
 from PATH, agy not signed in (the Antigravity adapter's own login check), and with --role-host, a host that
 `mdstack host check` reports unreachable, with a failing toolkit pin (version mismatch) or otherwise not ready.
 It then prints the dated host facts (model, OS, arch, mdstack, agy and codex versions, login states, claude
@@ -32,7 +32,7 @@ import shutil
 import subprocess
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 NEON, CODEX = "antigravity/gemini-4-neon", "codex/gpt-6.1-sol"
 
 
@@ -110,8 +110,6 @@ def facts():
 
 
 def preflight(args):
-    if os.environ.get("TMUX"):
-        return refuse("running inside tmux", "run it from a plain terminal, outside tmux")
     have = version()
     if have != args.expect:
         return refuse("this host runs mdstack %s, not %s" % (have or "with no VERSION", args.expect),

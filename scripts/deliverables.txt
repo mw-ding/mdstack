@@ -130,6 +130,7 @@ environments/terminal/remote/lab/**	internal	n/a	Local lab: test-host image spec
 environments/terminal/sessions/**	deliverable	tmux	Runtime CLI: one adapter module per session backend ([#1183](https://github.com/mw-ding/mdstack/issues/1183))
 harnesses/*/adapter.py	deliverable	all	Runtime CLI: one adapter module per harness ([#1182](https://github.com/mw-ding/mdstack/issues/1182))
 harnesses/README.md	deliverable	all	Module README: purpose, contents and how the module plugs in ([#1237](https://github.com/mw-ding/mdstack/issues/1237))
+harnesses/antigravity/host-proof.py	deliverable	tmux	Owner helper: Neon-first host proof preflight refusals, dated host facts, selection check and redaction, beside the adapter it reuses ([#2309](https://github.com/mw-ding/mdstack/issues/2309))
 harnesses/crew-harness.py	deliverable	all	Runtime CLI: harness adapter discovery and the engine tables derived from `harnesses/<engine>/adapter.py` ([#1182](https://github.com/mw-ding/mdstack/issues/1182))
 memory/**	internal	n/a	mdstack's own crew core memory (owner profile, per-role files), injected into its briefs; another project keeps its own ([#1230](https://github.com/mw-ding/mdstack/issues/1230))
 packs/README.md	deliverable	all	Module README: purpose, contents and how the module plugs in ([#1237](https://github.com/mw-ding/mdstack/issues/1237))
@@ -166,7 +167,6 @@ scripts/item-flavor.py	deliverable	all	Role helper: item rigor records, defaults
 scripts/metrics-baseline.py	internal	n/a	Maintainer tool: baseline pipeline metrics before the reorganization ([#1220](https://github.com/mw-ding/mdstack/issues/1220))
 scripts/metrics-decide.py	deliverable	all	Role helpers: builder and coordinator helpers
 scripts/metrics-refresh.py	deliverable	all	Role helpers: builder and coordinator helpers
-scripts/neon-host-proof.py	deliverable	tmux	Owner helper: Neon-first host proof preflight refusals, dated host facts, selection check and redaction ([#2309](https://github.com/mw-ding/mdstack/issues/2309))
 scripts/personnel-bundle.py	deliverable	all	Producer-only personnel content exporter (#1180)
 scripts/personnel-files.txt	deliverable	all	Explicit personnel content manifest (#1180)
 scripts/reflection-candidates.py	deliverable	all	Role helper: offline reflection threshold candidates (findings rows and recurring classes) matched to existing cards ([#1522](https://github.com/mw-ding/mdstack/issues/1522))

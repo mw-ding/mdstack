@@ -168,6 +168,7 @@ conflicts on ([#325](https://github.com/mw-ding/mdstack/issues/325)).
 | `environments/terminal/sessions/**` | Deliverable | tmux | Runtime CLI: one adapter module per session backend ([#1183](https://github.com/mw-ding/mdstack/issues/1183)) |
 | `harnesses/*/adapter.py` | Deliverable | all | Runtime CLI: one adapter module per harness ([#1182](https://github.com/mw-ding/mdstack/issues/1182)) |
 | `harnesses/README.md` | Deliverable | all | Module README: purpose, contents and how the module plugs in ([#1237](https://github.com/mw-ding/mdstack/issues/1237)) |
+| `harnesses/antigravity/host-proof.py` | Deliverable | tmux | Owner helper: Neon-first host proof preflight refusals, dated host facts, selection check and redaction, beside the adapter it reuses ([#2309](https://github.com/mw-ding/mdstack/issues/2309)) |
 | `harnesses/crew-harness.py` | Deliverable | all | Runtime CLI: harness adapter discovery and the engine tables derived from `harnesses/<engine>/adapter.py` ([#1182](https://github.com/mw-ding/mdstack/issues/1182)) |
 | `memory/**` | Internal | n/a | mdstack's own crew core memory (owner profile, per-role files), injected into its briefs; another project keeps its own ([#1230](https://github.com/mw-ding/mdstack/issues/1230)) |
 | `packs/README.md` | Deliverable | all | Module README: purpose, contents and how the module plugs in ([#1237](https://github.com/mw-ding/mdstack/issues/1237)) |
@@ -204,7 +205,6 @@ conflicts on ([#325](https://github.com/mw-ding/mdstack/issues/325)).
 | `scripts/metrics-baseline.py` | Internal | n/a | Maintainer tool: baseline pipeline metrics before the reorganization ([#1220](https://github.com/mw-ding/mdstack/issues/1220)) |
 | `scripts/metrics-decide.py` | Deliverable | all | Role helpers: builder and coordinator helpers |
 | `scripts/metrics-refresh.py` | Deliverable | all | Role helpers: builder and coordinator helpers |
-| `scripts/neon-host-proof.py` | Deliverable | tmux | Owner helper: Neon-first host proof preflight refusals, dated host facts, selection check and redaction ([#2309](https://github.com/mw-ding/mdstack/issues/2309)) |
 | `scripts/personnel-bundle.py` | Deliverable | all | Producer-only personnel content exporter (#1180) |
 | `scripts/personnel-files.txt` | Deliverable | all | Explicit personnel content manifest (#1180) |
 | `scripts/reflection-candidates.py` | Deliverable | all | Role helper: offline reflection threshold candidates (findings rows and recurring classes) matched to existing cards ([#1522](https://github.com/mw-ding/mdstack/issues/1522)) |
