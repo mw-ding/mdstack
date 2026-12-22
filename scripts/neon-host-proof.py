@@ -188,7 +188,7 @@ def selection(args):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="Owner helper for the Neon-first host proof (#2276).")
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     pf = sub.add_parser("preflight", help="refuse on a version, agy or role-host problem; else print host facts")
     pf.add_argument("--expect", required=True, help="the release both hosts must run, e.g. v8.8.0")
